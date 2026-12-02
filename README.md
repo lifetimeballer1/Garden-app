@@ -35,7 +35,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 
 1. `node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'));console.log('manifest OK')"` — manifest parses.
 2. `node --check sw.js && echo "sw.js OK"` — worker syntax valid.
-3. Open `index.html` from disk — Today/Garden/Water/Weather/Journal/More/Soil tabs render, no console errors. Confirm v4 and v5 tools still load.
+3. Open `index.html` from disk — Today, Garden, Soil, Water and More render; Weather and Journal open from More and provide a clear return path. Confirm v4 and v5 tools still load. Confirm v4 and v5 tools still load.
 4. In Soil, confirm fall/winter/early-spring tasks follow the current date and saved USDA frost zone; test Rogersville 7b/8a and a colder zone, mark tasks complete, reload, and verify this month's progress persists.
 5. Open the existing v5 wood-chip pile tracker from the Soil coach; verify prior pile records remain visible.
 6. Record a sample soil report with pH, buffer pH, organic matter, CEC, P/K/Ca/Mg, lab nutrient ratings and the lab's exact recommendations; save, reopen history and verify every value and unit is preserved.
@@ -61,15 +61,15 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 
 - Primary mobile navigation is reduced to Today, Garden, Soil, Water and More. Weather, Journal, Plant Library and Planting Calendar remain available from More.
 - Shared visual tokens now cover the dashboard, soil workspace, forms, buttons, cards, dialogs and toasts.
-- Mobile dialogs use bottom-sheet presentation with a constrained scroll area; larger screens use centered dialogs.
+- Mobile dialogs use bottom-sheet presentation with a constrained scroll area; larger screens use centered dialogs. Dialogs include an explicit close control, Escape handling, focus containment/return and keyboard-aware field scrolling.
 - Installed-app theme colors and the service-worker shell cache are updated with the GUI release.
 
 ### GUI regression checks
 
-1. On a narrow iPhone viewport, verify all five primary navigation items fit without clipping and remain reachable above the home indicator.
+1. On a narrow iPhone viewport, verify all five primary navigation items fit without clipping and remain reachable above the home indicator. Weather and Journal must show a visible “Back to More” control.
 2. Open Weather and Journal from More; confirm the More item remains the active navigation context and the correct screen is displayed.
-3. Open plant, rain, soil-test, bed, compost and harvest dialogs; verify each sheet scrolls, controls remain usable with the iOS keyboard open, and save/cancel actions remain visible.
-4. Confirm all existing Soil and Garden extension actions still use the shared button, field and card styling.
+3. Open plant, rain, soil-test, bed, compost and harvest dialogs; verify the close control works, Escape closes on keyboard devices, focus stays inside the dialog, focus returns to the opener, and fields scroll into view with the iOS keyboard open.
+4. Confirm all existing Soil and Garden extension actions still use the shared button, field and card styling. Verify tapping the backdrop closes a dialog without triggering the underlying page.
 5. Verify the app in portrait and landscape, and at tablet/desktop widths; check for horizontal overflow.
 6. Install/update the PWA and confirm the refreshed colors and GUI load after the service-worker cache update.
 7. Repeat key workflows offline and confirm existing local records remain intact.
