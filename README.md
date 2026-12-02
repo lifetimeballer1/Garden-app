@@ -25,7 +25,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 |---|---|
 | `index.html` | App UI + inline logic (single file, premium dark theme) |
 | `garden-enhancements*.js` | Advanced garden toolkit: growth, pests, harvest, seeds, alerts and backups |
-| `garden-soil.js` | Soil workspace: soil tests, bed profiles, amendment volume calculator, organic inputs, compost batches and raw-manure harvest interval tracking |
+| `garden-soil.js` | Soil workspace: soil tests, bed profiles, amendment volume calculator, organic inputs, compost batches, manure safety, and location-aware fall/winter/early-spring soil-preparation checklists |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
 | `icon-192.png` / `icon-512.png` / `icon.svg` | Install + home-screen icons |
@@ -36,6 +36,8 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 2. `node --check sw.js && echo "sw.js OK"` — worker syntax valid.
 3. Open `index.html` from disk — Today/Garden/Water/Weather/Journal/More/Soil tabs render, no console errors.
 4. In Soil, add a bed, calculate a material volume, save a soil test, log an organic input, create/update a compost batch, and record a raw-manure application. Reload and confirm records persist.
-5. Confirm the amendment calculator reports volume only and does not invent fertilizer rates; confirm raw-manure intervals display 120 days for soil-contact crops and 90 days for crops not contacting soil.
-6. Serve over HTTP, open DevTools → Application → Manifest + Service Workers — no errors, icons listed, app installable.
-7. Go offline (DevTools → Network → Offline) and reload — shell and Soil workspace load from cache.
+5. Confirm the seasonal soil plan changes with the device date (fall, early/late winter, early spring, growing season), reads the saved garden location and USDA zone, and remembers completed tasks by month.
+6. Confirm the wood-chip compost coach distinguishes fish liquid products from fish scraps, flags manure herbicide carryover, and keeps fresh wood chips out of the vegetable bed.
+7. Confirm the amendment calculator reports volume only and does not invent fertilizer rates; confirm raw-manure intervals display 120 days for soil-contact crops and 90 days for crops not contacting soil.
+8. Serve over HTTP, open DevTools → Application → Manifest + Service Workers — no errors, icons listed, app installable.
+9. Go offline (DevTools → Network → Offline) and reload — shell and Soil workspace load from cache.
