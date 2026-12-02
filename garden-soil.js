@@ -120,6 +120,18 @@ window.gsSeasonToggle=function(id){
  state.seasonChecks[p.key][id]=!state.seasonChecks[p.key][id];save();render();
 };
 window.gsSeasonReset=function(){var p=seasonProfile();if(confirm('Reset this month’s soil-preparation checklist?')){delete state.seasonChecks[p.key];save();render();}};
+var CROP_FAMILIES={tomato:'nightshade',bellpepper:'nightshade',serrano:'nightshade',eggplant:'nightshade',cucumber:'cucurbit',zucchini:'cucurbit',watermelon:'cucurbit',cantaloupe:'cucurbit',broccoli:'brassica',brussels:'brassica',cabbage:'brassica',cauliflower:'brassica',kale:'brassica',bokchoy:'brassica',bean:'legume',beet:'root',carrot:'root',radish:'root',onion:'allium',lettuce:'leafy',spinach:'leafy',celery:'leafy',strawberry:'berry',basil:'herb',corn:'grass'};
+function cropOptions(){var db=window.GV4&&Array.isArray(window.GV4.DB)?window.GV4.DB:[];return ['Not set'].concat(db.map(function(r){return r[0]+'|'+r[1];}));}
+function cropSelect(label,id,value){var opts=cropOptions();return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><select id="'+id+'">'+opts.map(function(o){var v=o==='Not set'?'':o;return '<option value="'+esc(v)+'" '+(v===value?'selected':'')+'>'+(o==='Not set'?'Not set':esc(o.split('|')[1]))+'</option>';}).join('')+'</select></div>';}
+function cropName(v){if(!v)return 'Not set';var p=String(v).split('|');return p[1]||v;}
+function cropFamily(v){if(!v)return '';var id=String(v).split('|')[0];return CROP_FAMILIES[id]||'other';}
+function cropRotation(b){
+ var entries=[{year:new Date().getFullYear()-2,v:b.crop2},{year:new Date().getFullYear()-1,v:b.crop1},{year:new Date().getFullYear(),v:b.crop0},{year:new Date().getFullYear()+1,v:b.cropNext}],filled=entries.filter(function(x){return !!x.v;}),warnings=[];
+ for(var i=1;i<entries.length;i++){var a=entries[i-1],c=entries[i];if(a.v&&c.v&&cropFamily(a.v)===cropFamily(c.v)&&cropFamily(c.v)!=='other')warnings.push(cropName(a.v)+' and '+cropName(c.v)+' are in the same crop family in consecutive seasons ('+a.year+'–'+c.year+'). Consider a different family if practical.');}
+ var seen={};filled.forEach(function(x){var fam=cropFamily(x.v);if(fam&&fam!=='other')seen[fam]=(seen[fam]||0)+1;});
+ Object.keys(seen).forEach(function(fam){if(seen[fam]>=3)warnings.push('This bed repeats the '+fam+' family in '+seen[fam]+' of the four recorded seasons. Check crop-specific rotation guidance and disease history.');});
+ return {entries:entries,warnings:warnings};
+}
 function bedPlanner(){
  if(!state.beds.length)return '<div class="gs-empty">Add a bed profile to start a bed-by-bed soil plan.</div>';
  var now=today();
@@ -137,7 +149,7 @@ function bedPlanner(){
   if(inputs.length)warnings.push(inputs.length+' organic input record(s) in the last 120 days. Review amounts and nutrient content before adding more.');
   var latest=test?'<b>Soil baseline:</b> '+esc(test.date)+' · '+esc(scope)+' · pH '+esc(test.ph==null?'not recorded':test.ph)+' · P '+esc(test.pRating||'rating not recorded')+' · '+age+' days old':'<b>Soil baseline:</b> none recorded';
   var inputList=inputs.slice(0,3).map(function(x){return esc(x.date)+' '+esc(x.material)+' ('+esc(x.amount)+' '+esc(x.unit)+')';}).join(' · ');
-  return '<div class="card"><div class="row"><div><b>'+esc(b.name)+'</b><div class="gs-muted">'+esc(b.kind)+' · '+n(b.area,0).toFixed(1)+' sq ft</div></div><span class="gs-chip">'+(test?'Test linked':'Needs test')+'</span></div><p class="gs-muted">'+latest+'</p><p class="gs-muted"><b>Crop plan:</b> '+esc(b.crops||'Not set — add planned crops or rotation in bed profile.')+'</p>'+(inputList?'<p class="gs-muted"><b>Recent inputs:</b> '+inputList+'</p>':'<p class="gs-muted">No organic inputs logged for this bed or whole garden in the last 120 days.</p>')+(warnings.length?'<div class="gs-note">'+warnings.map(function(w){return esc(w);}).join(' · ')+'</div>':'<div class="gs-note gs-good">No immediate record-based caution. Continue following the soil lab report and product labels.</div>')+'<div class="gs-actions">'+btn('Edit bed','gsBedForm('+state.beds.indexOf(b)+')')+btn('Add soil test','gsTests()')+btn('Log input','gsInputForm()')+'</div></div>';
+  return '<div class="card"><div class="row"><div><b>'+esc(b.name)+'</b><div class="gs-muted">'+esc(b.kind)+' · '+n(b.area,0).toFixed(1)+' sq ft</div></div><span class="gs-chip">'+(test?'Test linked':'Needs test')+'</span></div><p class="gs-muted">'+latest+'</p><p class="gs-muted"><b>Crop rotation:</b> '+cropRotation(b).entries.map(function(x){return x.year+': '+esc(cropName(x.v));}).join(' · ')+'</p>'+(cropRotation(b).warnings.length?'<div class="gs-note">'+cropRotation(b).warnings.map(function(w){return esc(w);}).join(' · ')+'</div>':'')+(b.crops?'<p class="gs-muted"><b>Crop notes:</b> '+esc(b.crops)+'</p>':'')'+(inputList?'<p class="gs-muted"><b>Recent inputs:</b> '+inputList+'</p>':'<p class="gs-muted">No organic inputs logged for this bed or whole garden in the last 120 days.</p>')+(warnings.length?'<div class="gs-note">'+warnings.map(function(w){return esc(w);}).join(' · ')+'</div>':'<div class="gs-note gs-good">No immediate record-based caution. Continue following the soil lab report and product labels.</div>')+'<div class="gs-actions">'+btn('Edit bed','gsBedForm('+state.beds.indexOf(b)+')')+btn('Add soil test','gsTests()')+btn('Log input','gsInputForm()')+'</div></div>';
  }).join('')+'</div>';
 }
 function render(){
@@ -195,13 +207,13 @@ function gsBeds(){
 window.gsBeds=gsBeds;
 window.gsBedForm=function(i){
  var b=i==null?{}:state.beds[i]||{};
- show('<h3>'+(i==null?'Add garden bed':'Edit garden bed')+'</h3>'+field('Bed name','gsb-name','text',b.name||'')+select('Growing setup','gsb-kind',['In-ground','Raised bed','Container','Grow bag'],b.kind||'In-ground')+'<div class="gsgrid">'+field('Length (feet)','gsb-l','number',b.l||'',{min:'0',step:'0.1'})+field('Width (feet)','gsb-w','number',b.w||'',{min:'0',step:'0.1'})+'</div>'+field('Soil type / texture','gsb-soil','text',b.soil||'')+field('Planned crops / rotation','gsb-crops','text',b.crops||'','placeholder="e.g. tomatoes this year; beans next year"')+'<div class="field"><label>Notes</label><textarea id="gsb-notes">'+esc(b.notes||'')+'</textarea></div><div class="gs-actions">'+btn('Save bed','gsSaveBed('+(i==null?'null':i)+')',true)+btn('Cancel','gsBeds()')+'</div>');
+ show('<h3>'+(i==null?'Add garden bed':'Edit garden bed')+'</h3>'+field('Bed name','gsb-name','text',b.name||'')+select('Growing setup','gsb-kind',['In-ground','Raised bed','Container','Grow bag'],b.kind||'In-ground')+'<div class="gsgrid">'+field('Length (feet)','gsb-l','number',b.l||'',{min:'0',step:'0.1'})+field('Width (feet)','gsb-w','number',b.w||'',{min:'0',step:'0.1'})+'</div>'+field('Soil type / texture','gsb-soil','text',b.soil||'')+'<div class="gs-note">Crop rotation planner · record crop families by season. This flags repeated families; it does not prescribe fertilizer rates.</div>'+cropSelect('Two seasons ago ('+(new Date().getFullYear()-2)+')','gsb-crop2',b.crop2||'')+cropSelect('Last season ('+(new Date().getFullYear()-1)+')','gsb-crop1',b.crop1||'')+cropSelect('Current season ('+new Date().getFullYear()+')','gsb-crop0',b.crop0||'')+cropSelect('Next season ('+(new Date().getFullYear()+1)+')','gsb-cropNext',b.cropNext||'')+field('Other crop / rotation notes','gsb-crops','text',b.crops||'','placeholder="Varieties, succession dates, cover crops…"')+'<div class="field"><label>Notes</label><textarea id="gsb-notes">'+esc(b.notes||'')+'</textarea></div><div class="gs-actions">'+btn('Save bed','gsSaveBed('+(i==null?'null':i)+')',true)+btn('Cancel','gsBeds()')+'</div>');
 };
 window.gsSaveBed=function(i){
  var name=val('gsb-name'),l=numval('gsb-l'),w=numval('gsb-w');
  if(!name||l===null||w===null||l<=0||w<=0)return hostToast('Enter a name and positive length and width.');
  var duplicate=state.beds.some(function(x,j){return j!==i&&String(x.name||'').trim().toLowerCase()===name.trim().toLowerCase();});if(duplicate)return hostToast('Each bed needs a unique name so its soil records stay linked.');
- var b={name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),crops:val('gsb-crops').slice(0,240),notes:val('gsb-notes').slice(0,1000)};
+ var b={name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),crops:val('gsb-crops').slice(0,240),crop2:val('gsb-crop2'),crop1:val('gsb-crop1'),crop0:val('gsb-crop0'),cropNext:val('gsb-cropNext'),notes:val('gsb-notes').slice(0,1000)};
  if(i===null)state.beds.push(b);else {var oldName=state.beds[i]&&state.beds[i].name;if(oldName&&oldName!==b.name){['tests','inputs','manure'].forEach(function(k){state[k].forEach(function(x){if(x.bed===oldName)x.bed=b.name;});});}state.beds[i]=b;}
  save();gsBeds();
 };
