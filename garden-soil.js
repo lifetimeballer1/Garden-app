@@ -120,13 +120,33 @@ window.gsSeasonToggle=function(id){
  state.seasonChecks[p.key][id]=!state.seasonChecks[p.key][id];save();render();
 };
 window.gsSeasonReset=function(){var p=seasonProfile();if(confirm('Reset this month’s soil-preparation checklist?')){delete state.seasonChecks[p.key];save();render();}};
+function bedPlanner(){
+ if(!state.beds.length)return '<div class="gs-empty">Add a bed profile to start a bed-by-bed soil plan.</div>';
+ var now=today();
+ return '<div class="gs-list">'+state.beds.map(function(b){
+  var tests=state.tests.filter(function(t){return t.bed===b.name;}).sort(function(a,c){return (c.date||'').localeCompare(a.date||'');});
+  var whole=state.tests.filter(function(t){return !t.bed||t.bed==='Whole garden';}).sort(function(a,c){return (c.date||'').localeCompare(a.date||'');});
+  var test=tests[0]||whole[0]||null,scope=tests.length?'bed-specific':'garden-wide fallback';
+  var age=test?daysSince(test.date):null;
+  var inputs=state.inputs.filter(function(x){return (x.bed===b.name||x.bed==='Whole garden')&&x.date&&x.date<=now&&daysSince(x.date)<=120;}).sort(function(a,c){return (c.date||'').localeCompare(a.date||'');});
+  var high=!!(test&&(test.pRating==='High'||test.pRating==='Very high')),warnings=[];
+  if(!test)warnings.push('No soil test linked. Sample this bed before making nutrient or lime decisions.');
+  else if(age>730)warnings.push('Soil test is over two years old. Retest before relying on it for current nutrient decisions.');
+  else if(age>365)warnings.push('Soil test is over a year old. Consider retesting.');
+  if(high)warnings.push('Phosphorus is rated '+test.pRating.toLowerCase()+' on the '+scope+' report. Avoid routine manure, compost or phosphorus additions unless the lab plan calls for them.');
+  if(inputs.length)warnings.push(inputs.length+' organic input record(s) in the last 120 days. Review amounts and nutrient content before adding more.');
+  var latest=test?'<b>Soil baseline:</b> '+esc(test.date)+' · '+esc(scope)+' · pH '+esc(test.ph==null?'not recorded':test.ph)+' · P '+esc(test.pRating||'rating not recorded')+' · '+age+' days old':'<b>Soil baseline:</b> none recorded';
+  var inputList=inputs.slice(0,3).map(function(x){return esc(x.date)+' '+esc(x.material)+' ('+esc(x.amount)+' '+esc(x.unit)+')';}).join(' · ');
+  return '<div class="card"><div class="row"><div><b>'+esc(b.name)+'</b><div class="gs-muted">'+esc(b.kind)+' · '+n(b.area,0).toFixed(1)+' sq ft</div></div><span class="gs-chip">'+(test?'Test linked':'Needs test')+'</span></div><p class="gs-muted">'+latest+'</p><p class="gs-muted"><b>Crop plan:</b> '+esc(b.crops||'Not set — add planned crops or rotation in bed profile.')+'</p>'+(inputList?'<p class="gs-muted"><b>Recent inputs:</b> '+inputList+'</p>':'<p class="gs-muted">No organic inputs logged for this bed or whole garden in the last 120 days.</p>')+(warnings.length?'<div class="gs-note">'+warnings.map(function(w){return esc(w);}).join(' · ')+'</div>':'<div class="gs-note gs-good">No immediate record-based caution. Continue following the soil lab report and product labels.</div>')+'<div class="gs-actions">'+btn('Edit bed','gsBedForm('+state.beds.indexOf(b)+')')+btn('Add soil test','gsTests()')+btn('Log input','gsInputForm()')+'</div></div>';
+ }).join('')+'</div>';
+}
 function render(){
  styles();
  var screen=el('soil');if(!screen)return;
  var t=totals(),last=state.tests.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');})[0];
  screen.innerHTML='<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Keep soil tests, beds, compost batches, manure safety dates and every organic input in one place. Recommendations stay grounded in your records—not guesswork.</p></div>'+seasonPanel()+
  '<div class="gsgrid"><div class="gsstat"><span class="label">Garden beds</span><b>'+state.beds.length+'</b><span class="gs-muted">'+t.area.toFixed(0)+' sq ft recorded</span></div><div class="gsstat"><span class="label">Compost batches</span><b>'+t.active+'</b><span class="gs-muted">in progress</span></div><div class="gsstat"><span class="label">Soil tests</span><b>'+state.tests.length+'</b><span class="gs-muted">'+(last?'Latest '+esc(last.date):'No test recorded')+'</span></div><div class="gsstat"><span class="label">Input records</span><b>'+state.inputs.length+'</b><span class="gs-muted">amendments & feeds</span></div></div>'+
- '<div class="section">Your soil workspace</div><div class="card"><div class="gs-actions">'+btn('🧪 Soil test history','gsTests()',true)+btn('🪱 Bed profiles','gsBeds()')+btn('🧮 Amendment calculator','gsCalc()')+btn('🌿 Organic input log','gsInputs()')+btn('♻️ Compost manager','gsCompost()')+btn('🐄 Manure safety tracker','gsManure()')+btn('⬇️ Export soil data','gsExport()')+'</div></div>'+
+ '<div class="section">Bed-by-bed soil planner</div>'+bedPlanner()+'<div class="section">Your soil workspace</div><div class="card"><div class="gs-actions">'+btn('🧪 Soil test history','gsTests()',true)+btn('🪱 Bed profiles','gsBeds()')+btn('🧮 Amendment calculator','gsCalc()')+btn('🌿 Organic input log','gsInputs()')+btn('♻️ Compost manager','gsCompost()')+btn('🐄 Manure safety tracker','gsManure()')+btn('⬇️ Export soil data','gsExport()')+'</div></div>'+
  '<div class="section">Latest soil intelligence</div>'+insights()+
  '<div class="section">Recent activity</div><div class="card"><div class="gs-list">'+recent()+'</div></div>'+
  '<div class="gs-note"><b>Important:</b> Organic does not automatically mean harmless or balanced. Compost and manure can add phosphorus and salts; fish products can supply nutrients quickly. Soil tests and product labels should guide rates.</div>';
@@ -175,12 +195,13 @@ function gsBeds(){
 window.gsBeds=gsBeds;
 window.gsBedForm=function(i){
  var b=i==null?{}:state.beds[i]||{};
- show('<h3>'+(i==null?'Add garden bed':'Edit garden bed')+'</h3>'+field('Bed name','gsb-name','text',b.name||'')+select('Growing setup','gsb-kind',['In-ground','Raised bed','Container','Grow bag'],b.kind||'In-ground')+'<div class="gsgrid">'+field('Length (feet)','gsb-l','number',b.l||'',{min:'0',step:'0.1'})+field('Width (feet)','gsb-w','number',b.w||'',{min:'0',step:'0.1'})+'</div>'+field('Soil type / texture','gsb-soil','text',b.soil||'')+'<div class="field"><label>Notes</label><textarea id="gsb-notes">'+esc(b.notes||'')+'</textarea></div><div class="gs-actions">'+btn('Save bed','gsSaveBed('+(i==null?'null':i)+')',true)+btn('Cancel','gsBeds()')+'</div>');
+ show('<h3>'+(i==null?'Add garden bed':'Edit garden bed')+'</h3>'+field('Bed name','gsb-name','text',b.name||'')+select('Growing setup','gsb-kind',['In-ground','Raised bed','Container','Grow bag'],b.kind||'In-ground')+'<div class="gsgrid">'+field('Length (feet)','gsb-l','number',b.l||'',{min:'0',step:'0.1'})+field('Width (feet)','gsb-w','number',b.w||'',{min:'0',step:'0.1'})+'</div>'+field('Soil type / texture','gsb-soil','text',b.soil||'')+field('Planned crops / rotation','gsb-crops','text',b.crops||'','placeholder="e.g. tomatoes this year; beans next year"')+'<div class="field"><label>Notes</label><textarea id="gsb-notes">'+esc(b.notes||'')+'</textarea></div><div class="gs-actions">'+btn('Save bed','gsSaveBed('+(i==null?'null':i)+')',true)+btn('Cancel','gsBeds()')+'</div>');
 };
 window.gsSaveBed=function(i){
  var name=val('gsb-name'),l=numval('gsb-l'),w=numval('gsb-w');
  if(!name||l===null||w===null||l<=0||w<=0)return hostToast('Enter a name and positive length and width.');
- var b={name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),notes:val('gsb-notes').slice(0,1000)};
+ var duplicate=state.beds.some(function(x,j){return j!==i&&String(x.name||'').trim().toLowerCase()===name.trim().toLowerCase();});if(duplicate)return hostToast('Each bed needs a unique name so its soil records stay linked.');
+ var b={name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),crops:val('gsb-crops').slice(0,240),notes:val('gsb-notes').slice(0,1000)};
  if(i===null)state.beds.push(b);else state.beds[i]=b;
  save();gsBeds();
 };
