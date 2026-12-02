@@ -1,4 +1,4 @@
-const CACHE = 'garden-ai-v11';
+const CACHE = 'garden-ai-v13';
 const SHELL = [
   './',
   './index.html',
@@ -8,7 +8,8 @@ const SHELL = [
   './icon.svg',
   './garden-enhancements.js',
   './garden-enhancements-v2.js',
-  './garden-enhancements-v3.js','./garden-v4.js','./garden-v5.js'
+  './garden-enhancements-v3.js','./garden-v4.js','./garden-v5.js',
+  './garden-soil.js'
 ];
 
 self.addEventListener('install', e => {

@@ -24,7 +24,9 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 | File | Purpose |
 |---|---|
 | `index.html` | App UI + inline logic (single file, premium dark theme) |
-| `garden-enhancements*.js` | Optional stable/advanced toolkits, loaded via the service worker |
+| `garden-enhancements*.js` | Command Center: growth, logs, alerts, seasonal overview and backups |
+| `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
+| `garden-soil.js` | Soil-test records and lab recommendations, bed profiles, organic input log, compost manager, manure safety and USDA-frost-zone-aware seasonal soil-preparation coach |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
 | `icon-192.png` / `icon-512.png` / `icon.svg` | Install + home-screen icons |
@@ -33,6 +35,24 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 
 1. `node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'));console.log('manifest OK')"` — manifest parses.
 2. `node --check sw.js && echo "sw.js OK"` — worker syntax valid.
-3. Open `index.html` from disk — Today/Garden/Water/Weather/Journal/More tabs render, no console errors.
-4. Serve over HTTP, open DevTools → Application → Manifest + Service Workers — no errors, icons listed, app installable.
-5. Go offline (DevTools → Network → Offline) and reload — shell loads from cache.
+3. Open `index.html` from disk — Today/Garden/Water/Weather/Journal/More/Soil tabs render, no console errors. Confirm v4 and v5 tools still load.
+4. In Soil, confirm fall/winter/early-spring tasks follow the current date and saved USDA frost zone; test Rogersville 7b/8a and a colder zone, mark tasks complete, reload, and verify this month's progress persists.
+5. Open the existing v5 wood-chip pile tracker from the Soil coach; verify prior pile records remain visible.
+6. Record a sample soil report with pH, buffer pH, organic matter, CEC, P/K/Ca/Mg, lab nutrient ratings and the lab's exact recommendations; save, reopen history and verify every value and unit is preserved.
+7. Test on an iPhone in a western US time zone after 5 PM: all new soil log dates should show the local calendar day, not tomorrow's UTC date. Confirm age and manure countdowns use calendar days.
+8. Add a bed, open the volume calculator, and confirm Custom area starts at 100 sq ft; select a saved bed and confirm its area fills in. Switch back to Custom area and confirm manual entry still works.
+9. Log raw manure from the organic input form and confirm a matching conservative 120-day record appears in the manure safety tracker automatically.
+10. Add compost temperature readings on multiple dates and confirm the recent readings remain visible after reload; do the same for the v5 wood-chip pile tracker.
+11. Mark phosphorus as High or Very high and confirm the app warns against automatically adding manure, compost or phosphorus fertilizer. Confirm it does not invent a lime or fertilizer rate from pH alone.
+12. Check the wood-chip guidance, fish-product vs fish-scrap warning, cow-manure herbicide carryover warning, and surface-mulch/no-dig advice.
+13. Serve over HTTP, open DevTools → Application → Manifest + Service Workers — no errors, icons listed, app installable.
+14. Go offline (DevTools → Network → Offline) and reload — shell and Soil workspace load from cache.
+
+
+## Harvest tracking follow-up
+
+- Harvest records now capture crop, bed, date, positive amount, explicit unit and optional notes.
+- Existing legacy harvest notes remain readable and deletable; new structured records can be edited or deleted.
+- Totals are grouped by bed, crop and unit. Units are never silently converted or combined.
+- Harvest entries remain part of the existing enhancements backup export/import payload.
+- Manual checks: add/edit/delete a harvest; verify bed choices reflect Soil bed profiles; rename a bed and confirm harvest history follows it; check same-unit totals and separate-unit totals; verify a legacy harvest entry remains visible; export/import a backup and confirm harvest entries survive; test a local date near midnight.
