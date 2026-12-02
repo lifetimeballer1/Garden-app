@@ -98,6 +98,17 @@ Additional manual checks: complete and uncomplete a task and verify the progress
 Additional checks: compare the crop count and average against the saved plants; test zero, one and many crops; verify Dry/Watch/Good/Wet moisture states; open Plant details & edit and save an existing crop; add and delete a crop; follow the watering queue shortcut; confirm notes with special characters display safely; reload and verify all existing plant records are unchanged.
 
 
+### Seasonal crop timeline
+
+- Adds optional planted/sown and target first-harvest dates to each crop; both fields remain blank unless the user enters a date.
+- The Garden screen surfaces crops with saved dates, orders them by their next recorded milestone and shows days until or past a target harvest.
+- Plant profiles show the same saved dates. Editing dates never changes existing crop or watering history.
+- Harvest dates are user-entered planning estimates, not automatic crop predictions; users can revise them as weather and crop development change.
+- Existing saved plants remain compatible; no migration is required.
+- Advances the service-worker cache to v19.
+
+Additional checks: edit an existing crop without entering dates and confirm it remains absent from the timeline; enter only a planted date, only a harvest target, and both; verify date order and day counts around local midnight; edit/clear dates and reload; confirm old plant records and watering history remain intact.
+
 ### Individual plant profiles
 
 - Adds a profile view for each crop with growing conditions, saved moisture, the existing watering score and actual watering-log history.
