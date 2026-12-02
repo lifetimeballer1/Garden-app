@@ -216,7 +216,7 @@ window.gxSaveStage = function (id) {
     { stage: stEl ? stEl.value : 'Growing', harvest: hvEl ? hvEl.value : '' });
   p.stage = X.plantsMeta[id].stage;
   saveX(); saveHost();
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.gardenModalClose === 'function') window.gardenModalClose();
   toastMsg('Growth stage saved');
   rerender();
 };
@@ -272,7 +272,7 @@ window.gxSaveLog = function (kind) {
   X[kind].push({ ts: Date.now(), date: d && d.value ? d.value : todayStr(),
     a: v.slice(0, 500), b: b ? b.value.slice(0, 500) : '', c: c ? c.value.slice(0, 2000) : '' });
   saveX();
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.gardenModalClose === 'function') window.gardenModalClose();
   toastMsg('Garden record saved');
   rerender();
 };
@@ -340,7 +340,7 @@ window.gxEditHarvest = function (index) {
   harvestForm(X.harvest[index]);
 };
 window.gxForm = function (k) {
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.gardenModalClose === 'function') window.gardenModalClose();
   setTimeout(function () { logForm(k); }, 0);
 };
 window.gxDelete = function (k, i) {
@@ -366,7 +366,7 @@ function seedInventory() {
 }
 window.gxSeeds = seedInventory;
 window.gxSeedAdd = function () {
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.gardenModalClose === 'function') window.gardenModalClose();
   setTimeout(function () {
     modal('<h3>Add seed</h3><div class="field"><label>Crop / variety</label><input id="sn"></div>' +
       '<div class="field"><label>Quantity</label><input id="sq"></div>' +
@@ -384,7 +384,7 @@ window.gxSeedSave = function () {
   X.seeds.push({ name: name.slice(0, 200), qty: q ? q.value.slice(0, 100) : '',
     year: y ? y.value.slice(0, 10) : '', notes: x ? x.value.slice(0, 1000) : '' });
   saveX();
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.gardenModalClose === 'function') window.gardenModalClose();
   toastMsg('Seed added');
   rerender();
 };

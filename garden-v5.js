@@ -6,7 +6,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function S(){return (window.S&&typeof window.S==='object')?window.S:null}
 function saveH(){try{window.save()}catch(e){}}function rer(){try{window.render()}catch(e){}}
 function toast(x){try{window.toast(x)}catch(e){}}
-function localDate(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}function modal(h){try{window.open(h)}catch(e){}}
+function localDate(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else{var m=document.getElementById('modal'),s=document.getElementById('sheet');if(m&&s){s.innerHTML=h;m.classList.add('open')}}}catch(e){}}
 function frostLast(zone){try{if(window.GV4)return window.GV4.frostFor(String(zone||'7b/8a'))[0]}catch(e){}return '04-05'}
 function lastFrostDate(){var y=new Date().getFullYear();var z=(S()||{}).settings&&(S().settings.zone||'7b/8a')||'7b/8a';var d=new Date(y+'-'+frostLast(z)+'T12:00:00');if(d<new Date()&& (new Date()-d)/864e5>150)d=new Date((y+1)+'-'+frostLast(z)+'T12:00:00');return d}
 function daysTo(d){return Math.round((d-new Date())/864e5)}
