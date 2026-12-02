@@ -8,14 +8,14 @@ if (window.__gardenSoilLoaded) return;
 window.__gardenSoilLoaded = true;
 var KEY = 'garden-ai-soil-v1';
 var state = load();
-function base(){return {beds:[],tests:[],inputs:[],compost:[],manure:[]};}
+function base(){return {beds:[],tests:[],inputs:[],compost:[],manure:[],seasonChecks:{}};}
 function obj(x){return x&&typeof x==='object'&&!Array.isArray(x);}
 function arr(x){return Array.isArray(x)?x:[];}
 function load(){
   try {
     var x=JSON.parse(localStorage.getItem(KEY)||'null');
     if(!obj(x)) return base();
-    var b=base(); Object.keys(b).forEach(function(k){b[k]=Array.isArray(x[k])?x[k]:[];});
+    var b=base(); Object.keys(b).forEach(function(k){b[k]=Array.isArray(b[k])?(Array.isArray(x[k])?x[k]:[]):(obj(x[k])?x[k]:b[k]);});
     return b;
   } catch(e){return base();}
 }
@@ -45,11 +45,79 @@ function totals(){
  var active=state.compost.filter(function(c){return c.status!=='Finished';}).length;
  return {area:area,active:active};
 }
+function seasonProfile(){
+ var d=new Date(),m=d.getMonth()+1,y=d.getFullYear();
+ var settings=window.S&&window.S.settings?window.S.settings:{};
+ var city=settings.city||'Your garden location',zone=settings.zone||'USDA zone not set';
+ var phase=(m===12||m===1)?'Early winter':m===2?'Late winter':(m===3||m===4)?'Early spring':(m>=9&&m<=11)?'Fall preparation':'Growing season';
+ var tasks={
+  fall:[
+   ['soil-test','Take or review a soil test','Use the result to decide whether pH correction or nutrients are actually needed. Do not add lime, phosphorus or a complete fertilizer by habit.'],
+   ['clean-beds','Clear diseased crop debris','Remove diseased plants from the garden; healthy residue can be chopped for compost if it is free of persistent herbicide contamination.'],
+   ['cover-crop','Protect unused soil','Keep an established cover crop growing where possible. If it is too late to establish one, use clean leaves or surface mulch rather than leaving soil bare.'],
+   ['compost-topdress','Use only finished compost on beds','A thin, even topdress can add organic matter. Keep unfinished wood chips and fresh manure in the composting area, not mixed into vegetable soil.'],
+   ['compost-build','Build the winter compost pile','Blend high-carbon wood chips with nitrogen-rich materials such as cow manure, grass clippings and vegetable scraps; moisten as you build.']
+  ],
+  winter:[
+   ['soil-test','Get the soil test done','Winter is a good time to sample beds and review pH, phosphorus and potassium. Follow the lab recommendations instead of guessing at amendments.'],
+   ['woodchip-balance','Balance the wood-chip pile','Wood chips are very carbon-heavy. Add nitrogen-rich cow manure and green materials in layers; smaller chips break down faster. Aim for a blended starting carbon-to-nitrogen ratio around 25:1–40:1, not a fixed bucket recipe.'],
+   ['pile-moisture','Check pile moisture and airflow','The pile should feel like a wrung-out sponge. If dry, add water while turning; if soggy or sour-smelling, add dry leaves/chips and improve airflow.'],
+   ['pile-temperature','Check the pile’s center temperature','Record the temperature and turn when needed. A hot-compost target is roughly 135–145°F, but a single reading does not certify pathogen destruction or finished compost.'],
+   ['fish-choice','Choose the right fish input','Bottled fish emulsion or hydrolysate is a measured product: follow its label and add only modest amounts to a pile. Fish scraps are different—do not leave them exposed in an open pile; use only a secure, actively managed hot-compost system.'],
+   ['manure-source','Check the cow-manure source','Ask whether pasture or hay was treated with persistent herbicides such as aminopyralid, clopyralid or picloram. Residues can survive composting and injure tomatoes, peppers, beans and other broadleaf crops.'],
+   ['bed-cover','Keep garden soil covered','Keep wood chips on the surface as mulch, roughly 2–3 inches where appropriate; do not till fresh chips into the soil. Pull mulch back from stems and crowns.'],
+   ['wet-soil','Stay off saturated beds','Avoid digging or walking on wet soil. Compaction now can undo the soil structure you are trying to build.']
+  ],
+  lateWinter:[
+   ['soil-results','Turn soil-test results into a plan','List each bed’s actual lime or nutrient recommendation. Apply lime only if the test calls for it and allow time before planting.'],
+   ['compost-check','Check whether compost is truly mature','Finished compost should be dark, crumbly and earthy, with no recognizable fresh ingredients. If it still heats or smells sour/ammoniacal, keep curing it.'],
+   ['cover-crop-plan','Plan cover-crop termination','Choose a termination date that leaves enough time for residue to break down before planting. Do not bury thick, fresh growth immediately before sowing.'],
+   ['bed-map','Map spring beds and rotations','Plan where tomatoes, peppers, cucumbers, watermelons and strawberries will go; avoid repeating the same crop family in the same spot when practical.'],
+   ['input-audit','Review manure and amendment history','Avoid stacking compost, manure, fish products and fertilizers without checking soil-test phosphorus and the nutrient content of each product.']
+  ],
+  spring:[
+   ['soil-workable','Wait until soil is workable','Squeeze a handful: if it smears or forms a wet sticky ball, wait. Work beds when they crumble rather than compact.'],
+   ['finished-compost','Topdress with mature compost if needed','Use only finished, known-source compost. Keep it near the surface for a no-dig bed; do not bury fresh wood chips or raw manure.'],
+   ['mulch-planting','Prepare planting rows through mulch','Pull wood chips aside where seeds need soil contact. Reapply surface mulch after seedlings establish, keeping it off stems.'],
+   ['cover-crop-cut','Finish cover crops before planting','Cut or terminate cover crops in time for residues to settle and decompose; timing depends on species and the next crop.'],
+   ['spring-nutrients','Feed crops only from evidence','Use soil-test recommendations and product labels. Do not automatically add fish, manure, lime or high-phosphorus products to every bed.']
+  ],
+  grow:[
+   ['mulch-check','Maintain surface mulch','Keep beds covered but avoid thick, wet mulch against plant stems or strawberry crowns.'],
+   ['compost-care','Keep the compost process moving','Balance fresh greens with dry browns, maintain moisture and airflow, and record temperature changes.'],
+   ['soil-observe','Record soil and plant observations','Note drainage, compaction, earthworm activity, crop response and any unusual leaf distortion. These observations improve next season’s plan.'],
+   ['input-log','Log every amendment','Record material, source, amount, bed and date so the app can prevent unnecessary repeat applications.']
+  ]
+ };
+ var key=y+'-'+String(m).padStart(2,'0');
+ var list=(phase==='Fall preparation'?tasks.fall:phase==='Early winter'?tasks.winter:phase==='Late winter'?tasks.lateWinter:phase==='Early spring'?tasks.spring:tasks.grow);
+ return {date:d,month:m,year:y,phase:phase,key:key,city:city,zone:zone,tasks:list};
+}
+function seasonPanel(){
+ var p=seasonProfile(),done=state.seasonChecks[p.key]||{},count=p.tasks.filter(function(t){return !!done[t[0]];}).length;
+ var list=p.tasks.map(function(t){
+  var checked=!!done[t[0]];
+  return '<div class="gs-season-task '+(checked?'is-done':'')+'"><button class="gs-check" aria-label="'+(checked?'Mark incomplete':'Mark complete')+'" onclick="gsSeasonToggle(\''+t[0]+'\')">'+(checked?'✓':'○')+'</button><div><b>'+esc(t[1])+'</b><p class="gs-muted">'+esc(t[2])+'</p></div></div>';
+ }).join('');
+ var weatherNote='';
+ var weather=window.S&&window.S.weather&&window.S.weather.daily;
+ if(weather&&Array.isArray(weather.rain)){
+  var rain=weather.rain.slice(0,7).reduce(function(a,v){return a+n(v,0);},0);
+  if(rain>=1.5)weatherNote='<div class="gs-note">Forecast shows about '+rain.toFixed(1)+' inches of rain over 7 days. Avoid spreading loose amendments ahead of heavy rain, and stay off saturated beds.</div>';
+ }
+ return '<div class="section">What to do now · '+esc(p.phase)+'</div><div class="card"><div class="row"><div><div class="eyebrow">'+esc(p.city)+' · '+esc(p.zone)+'</div><h3 style="margin:5px 0">'+esc(p.date.toLocaleDateString(undefined,{month:'long',year:'numeric'}))+' soil-prep plan</h3></div><span class="gs-chip">'+count+'/'+p.tasks.length+' done</span></div><div class="gs-progress"><span style="width:'+(count/p.tasks.length*100)+'%"></span></div><p class="gs-muted">This plan follows the garden’s saved location and USDA zone. Weather and soil conditions still decide when a task is safe to do.</p>'+weatherNote+'<div class="gs-season-list">'+list+'</div><div class="gs-actions">'+btn('Reset this month','gsSeasonReset()')+'</div></div>'+
+ '<div class="section">Your wood-chip compost coach</div><div class="card"><p class="gs-muted">Wood chips are a slow, carbon-rich ingredient—not a complete compost on their own. Alabama Extension lists wood chips around 100–500:1 C:N; the starting blend for compost is roughly 25–40:1.</p><div class="gs-list"><div><b>1. Keep the chips as the brown base.</b><p class="gs-muted">Smaller chips expose more surface area and decompose faster. Mix rather than making one solid, dry chip layer.</p></div><div><b>2. Add nitrogen-rich greens.</b><p class="gs-muted">Cow manure, grass clippings and vegetable scraps can balance the carbon. Add in layers, mix well and moisten each layer. There is no reliable universal bucket ratio because manure moisture and chip size vary.</p></div><div><b>3. Use fish carefully.</b><p class="gs-muted">A labelled liquid fish product can be measured and diluted as directed. Raw fish scraps can attract animals and pests; keep them out of an exposed backyard pile unless the system is secure and actively hot-composted.</p></div><div><b>4. Protect the garden soil.</b><p class="gs-muted">Keep the wood chips as surface mulch, not mixed into the vegetable bed. Surface chips help conserve moisture and suppress weeds; mixing fresh high-carbon chips into soil can temporarily tie up nitrogen.</p></div></div><div class="gs-note"><b>Manure warning:</b> Confirm the cows’ hay and pasture history. Persistent herbicides can pass through livestock and remain active in manure or compost, potentially damaging tomatoes, peppers, beans and other vegetables.</div><div class="gs-actions">'+btn('Open compost manager','gsCompost()',true)+btn('Log an organic input','gsInputs()')+'</div></div>';
+}
+window.gsSeasonToggle=function(id){
+ var p=seasonProfile();if(!state.seasonChecks[p.key])state.seasonChecks[p.key]={};
+ state.seasonChecks[p.key][id]=!state.seasonChecks[p.key][id];save();render();
+};
+window.gsSeasonReset=function(){var p=seasonProfile();if(confirm('Reset this month’s soil-preparation checklist?')){delete state.seasonChecks[p.key];save();render();}};
 function render(){
  styles();
  var screen=el('soil');if(!screen)return;
  var t=totals(),last=state.tests.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');})[0];
- screen.innerHTML='<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Keep soil tests, beds, compost batches, manure safety dates and every organic input in one place. Recommendations stay grounded in your records—not guesswork.</p></div>'+
+ screen.innerHTML='<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Keep soil tests, beds, compost batches, manure safety dates and every organic input in one place. Recommendations stay grounded in your records—not guesswork.</p></div>'+seasonPanel()+
  '<div class="gsgrid"><div class="gsstat"><span class="label">Garden beds</span><b>'+state.beds.length+'</b><span class="gs-muted">'+t.area.toFixed(0)+' sq ft recorded</span></div><div class="gsstat"><span class="label">Compost batches</span><b>'+t.active+'</b><span class="gs-muted">in progress</span></div><div class="gsstat"><span class="label">Soil tests</span><b>'+state.tests.length+'</b><span class="gs-muted">'+(last?'Latest '+esc(last.date):'No test recorded')+'</span></div><div class="gsstat"><span class="label">Input records</span><b>'+state.inputs.length+'</b><span class="gs-muted">amendments & feeds</span></div></div>'+
  '<div class="section">Your soil workspace</div><div class="card"><div class="gs-actions">'+btn('🧪 Soil test history','gsTests()',true)+btn('🪱 Bed profiles','gsBeds()')+btn('🧮 Amendment calculator','gsCalc()')+btn('🌿 Organic input log','gsInputs()')+btn('♻️ Compost manager','gsCompost()')+btn('🐄 Manure safety tracker','gsManure()')+btn('⬇️ Export soil data','gsExport()')+'</div></div>'+
  '<div class="section">Latest soil intelligence</div>'+insights()+
