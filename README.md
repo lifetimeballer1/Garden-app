@@ -96,3 +96,14 @@ Additional manual checks: complete and uncomplete a task and verify the progress
 - Adds a first-crop empty state and advances the service-worker cache to v17.
 
 Additional checks: compare the crop count and average against the saved plants; test zero, one and many crops; verify Dry/Watch/Good/Wet moisture states; open Plant details & edit and save an existing crop; add and delete a crop; follow the watering queue shortcut; confirm notes with special characters display safely; reload and verify all existing plant records are unchanged.
+
+
+### Individual plant profiles
+
+- Adds a profile view for each crop with growing conditions, saved moisture, the existing watering score and actual watering-log history.
+- Shows the six most recent watering records, total logged waterings and last logged date; empty history is explicit.
+- Separates View plant profile from Edit so the main crop card is easier to use.
+- Keeps profile data read-only except for existing Log watering and Edit plant actions; does not invent growth history or change saved data structures.
+- Advances service-worker cache to v18.
+
+Additional checks: open profiles with no watering history and with several watering records; verify the count, dates and last-watered value match saved records; log watering from the profile and confirm history updates; edit a plant and verify profile values refresh; test notes containing HTML-like characters; close/reopen the profile and reload to confirm existing data persists.
