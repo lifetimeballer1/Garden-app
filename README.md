@@ -129,3 +129,14 @@ Additional checks: edit an existing crop without entering dates and confirm it r
 - Advances service-worker cache to v18.
 
 Additional checks: open profiles with no watering history and with several watering records; verify the count, dates and last-watered value match saved records; log watering from the profile and confirm history updates; edit a plant and verify profile values refresh; test notes containing HTML-like characters; close/reopen the profile and reload to confirm existing data persists.
+
+### Local frost and freeze forecast watch
+
+- Adds a Today and Weather-card advisory using the garden's saved latitude/longitude forecast from Open-Meteo, not a hardcoded regional frost date.
+- Forecast overnight lows at or below 36°F are flagged as possible frost risk; lows at or below 32°F are flagged as possible freezing conditions. These are conservative screening thresholds, not crop-specific guarantees.
+- Shows forecast dates, saved garden location, provider and last-download time. Data older than 36 hours is explicitly marked stale and should be refreshed before acting.
+- If no forecast low crosses the threshold, the app says only that the available 10-day forecast has no such lows; it does not claim the season is frost-safe.
+- The USDA-zone last-frost calendar remains a separate historical planning estimate. It is not presented as a live forecast. Existing plant and weather data formats are unchanged.
+- Advances the service-worker cache to v21.
+
+Additional checks: test forecast lows of 37°F, 36°F, 33°F and 32°F; confirm the threshold labels and dates; test missing forecast, stale forecast and refreshed forecast; change saved coordinates and confirm the next weather refresh uses them; verify the advisory never calls a zone-average date a forecast. Confirm plant-specific protection guidance is not inferred where crop tolerance data is unavailable.
