@@ -49,7 +49,14 @@ function seasonProfile(){
  var d=new Date(),m=d.getMonth()+1,y=d.getFullYear();
  var hostState=typeof S!=='undefined'?S:null;var settings=hostState&&hostState.settings?hostState.settings:{};
  var city=settings.city||'Your garden location',zone=settings.zone||'USDA zone not set';
- var phase=(m===12||m===1)?'Early winter':m===2?'Late winter':(m===3||m===4)?'Early spring':(m>=9&&m<=11)?'Fall preparation':'Growing season';
+ var frost=['04-05','10-25'];try{if(window.GV4&&typeof window.GV4.frostFor==='function')frost=window.GV4.frostFor(zone);}catch(e){}
+ function frostDate(mmdd,year){var p=String(mmdd||'04-05').split('-');return new Date(year,Number(p[0])-1,Number(p[1]),12);}
+ function shiftDate(date,days){var q=new Date(date);q.setDate(q.getDate()+days);return q;}
+ var nowDay=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12),firstThis=frostDate(frost[1],y),lastThis=frostDate(frost[0],y);
+ var prevFirst=firstThis>nowDay?frostDate(frost[1],y-1):firstThis;
+ var nextLast=lastThis<=nowDay?frostDate(frost[0],y+1):lastThis;
+ var fallStart=shiftDate(prevFirst,-60),fallEnd=shiftDate(prevFirst,30),lateStart=shiftDate(nextLast,-90),springStart=shiftDate(nextLast,-45),springEnd=shiftDate(nextLast,30);
+ var phase=nowDay>=fallStart&&nowDay<=fallEnd?'Fall preparation':nowDay<lateStart?'Early winter':nowDay<springStart?'Late winter':nowDay<springEnd?'Early spring':'Growing season';
  var tasks={
   fall:[
    ['soil-test','Take or review a soil test','Use the result to decide whether pH correction or nutrients are actually needed. Do not add lime, phosphorus or a complete fertilizer by habit.'],
