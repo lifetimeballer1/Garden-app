@@ -188,7 +188,7 @@ window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.bed
 window.gsCalc=function(){
  var opts=state.beds.map(function(b){return '<option value="'+esc(b.name)+'">'+esc(b.name)+' ('+b.area.toFixed(1)+' sq ft)</option>';}).join('');
  show('<h3>🧮 Amendment volume calculator</h3><p class="gs-muted">Calculates volume only—not a fertilizer recommendation. Choose a target depth based on your soil plan or local extension advice.</p>'+(opts?select('Use saved bed','gsc-bed',['Custom area'].concat(state.beds.map(function(b){return b.name;})),'Custom area'):'')+'<div class="gsgrid">'+field('Area (square feet)','gsc-area','number','100',{min:'0',step:'0.1'})+field('Layer depth (inches)','gsc-depth','number','1',{min:'0',step:'0.25'})+'</div><div class="gs-actions">'+btn('Calculate volume','gsCalcRun()',true)+'</div><div id="gsc-result" class="gs-note">Enter the bed area and planned layer depth.</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
- if(state.beds.length){el('gsc-bed').onchange=function(){var i=state.beds.findIndex(function(b){return b.name===this.value;},this);if(i>=0)el('gsc-area').value=state.beds[i].area;};}
+ if(state.beds.length){el('gsc-bed').onchange=function(){var i=state.beds.findIndex(function(b){return b.name===this.value;},this);if(i>=0)el('gsc-area').value=state.beds[i].area;else el('gsc-area').value='100';};}
 };
 window.gsCalcRun=function(){
  var area=numval('gsc-area'),depth=numval('gsc-depth');
