@@ -85,3 +85,14 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 - Service-worker cache advanced to v16 for the updated app shell and Soil module.
 
 Additional manual checks: complete and uncomplete a task and verify the progress indicator updates; test the no-crops/zero-task empty states; open each Today quick action; navigate to Soil using both the bottom tab and dashboard shortcut and verify the active tab remains correct; confirm soil export still downloads the same records.
+
+
+### Garden screen refinement
+
+- Replaces the crowded crop-name shortcut row with a responsive crop-card overview.
+- Adds tracked-crop count, average of saved moisture readings, and a count of crops worth checking.
+- Each crop card surfaces stage, sun exposure, root depth, saved moisture, watering interval and the existing watering score; plant details/edit and the watering queue remain one tap away.
+- Makes clear that moisture values are saved observations, not live sensor readings. No plant fields or saved-data formats changed.
+- Adds a first-crop empty state and advances the service-worker cache to v17.
+
+Additional checks: compare the crop count and average against the saved plants; test zero, one and many crops; verify Dry/Watch/Good/Wet moisture states; open Plant details & edit and save an existing crop; add and delete a crop; follow the watering queue shortcut; confirm notes with special characters display safely; reload and verify all existing plant records are unchanged.
