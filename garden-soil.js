@@ -216,7 +216,7 @@ window.gsSaveBed=function(i){
  if(!name||l===null||w===null||l<=0||w<=0)return hostToast('Enter a name and positive length and width.');
  var duplicate=state.beds.some(function(x,j){return j!==i&&String(x.name||'').trim().toLowerCase()===name.trim().toLowerCase();});if(duplicate)return hostToast('Each bed needs a unique name so its soil records stay linked.');
  var b={name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),crops:val('gsb-crops').slice(0,240),crop2:val('gsb-crop2'),crop1:val('gsb-crop1'),crop0:val('gsb-crop0'),cropNext:val('gsb-cropNext'),cropYear:new Date().getFullYear(),notes:val('gsb-notes').slice(0,1000)};
- if(i===null)state.beds.push(b);else {var oldName=state.beds[i]&&state.beds[i].name;if(oldName&&oldName!==b.name){['tests','inputs','manure'].forEach(function(k){state[k].forEach(function(x){if(x.bed===oldName)x.bed=b.name;});});}state.beds[i]=b;}
+ if(i===null)state.beds.push(b);else {var oldName=state.beds[i]&&state.beds[i].name;if(oldName&&oldName!==b.name){['tests','inputs','manure'].forEach(function(k){state[k].forEach(function(x){if(x.bed===oldName)x.bed=b.name;});});if(typeof window.gxRenameBedRecords==='function')window.gxRenameBedRecords(oldName,b.name);}state.beds[i]=b;}
  save();gsBeds();
 };
 window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.beds.splice(i,1);save();gsBeds();}};
