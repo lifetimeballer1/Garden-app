@@ -53,7 +53,7 @@ function seasonProfile(){
  function frostDate(mmdd,year){var p=String(mmdd||'04-05').split('-');return new Date(year,Number(p[0])-1,Number(p[1]),12);}
  function shiftDate(date,days){var q=new Date(date);q.setDate(q.getDate()+days);return q;}
  var nowDay=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12),firstThis=frostDate(frost[1],y),lastThis=frostDate(frost[0],y);
- var prevFirst=firstThis>nowDay?frostDate(frost[1],y-1):firstThis;
+ var prevFirst=firstThis;
  var nextLast=lastThis<=nowDay?frostDate(frost[0],y+1):lastThis;
  var fallStart=shiftDate(prevFirst,-60),fallEnd=shiftDate(prevFirst,30),lateStart=shiftDate(nextLast,-90),springStart=shiftDate(nextLast,-45),springEnd=shiftDate(nextLast,30);
  var phase=nowDay>=fallStart&&nowDay<=fallEnd?'Fall preparation':nowDay<lateStart?'Early winter':nowDay<springStart?'Late winter':nowDay<springEnd?'Early spring':'Growing season';
