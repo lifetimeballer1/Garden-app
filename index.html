@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#11180f">
+<meta name="theme-color" content="#0b120d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Garden AI">
@@ -276,7 +276,7 @@ function settingsSave(){S.settings.city=$('city').value.trim()||'My Garden';cons
 function geo(){if(!navigator.geolocation)return toast('Location unavailable');navigator.geolocation.getCurrentPosition(p=>{S.settings.lat=p.coords.latitude;S.settings.lon=p.coords.longitude;S.settings.city='Current location';S.weather=null;S.lastWeather=0;save();render();weather(true)},()=>toast('Location permission was not granted'))}
 function resetAll(){if(confirm('Reset all local garden data?')){localStorage.removeItem(KEY);S=load();window.S=S;render();weather(true)}}
 function open(html){$('sheet').innerHTML=html;$('modal').classList.add('open')}function close(){$('modal').classList.remove('open')}$('modal').onclick=e=>{if(e.target.id==='modal')close()};let tt;function toast(x){clearTimeout(tt);$('toast').textContent=x;$('toast').classList.add('show');tt=setTimeout(()=>$('toast').classList.remove('show'),2200)}
-function goTab(id){const target=document.getElementById(id);if(!target)return;document.querySelectorAll('.nav button').forEach(x=>{const active=x.dataset.tab===id;x.classList.toggle('active',active);if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===id));window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}window.goTab=goTab;document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
+function goTab(id){const target=document.getElementById(id);if(!target)return;document.querySelectorAll('.nav button').forEach(x=>{const active=x.dataset.tab===(id==='weather'||id==='journal'?'more':id);x.classList.toggle('active',active);if(active)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===id));window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}window.goTab=goTab;document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab));
 window.addEventListener('online',()=>weather(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)weather(false)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 render();weather(false);
