@@ -140,3 +140,15 @@ Additional checks: open profiles with no watering history and with several water
 - Advances the service-worker cache to v21.
 
 Additional checks: test forecast lows of 37°F, 36°F, 33°F and 32°F; confirm the threshold labels and dates; test missing forecast, stale forecast and refreshed forecast; change saved coordinates and confirm the next weather refresh uses them; verify the advisory never calls a zone-average date a forecast. Confirm plant-specific protection guidance is not inferred where crop tolerance data is unavailable.
+
+### Rainfall-aware soil workability coach
+
+- Adds a Soil workspace decision aid combining the user's logged rainfall from the last three calendar days with the available three-day Open-Meteo precipitation forecast.
+- A rainfall signal is a heads-up only: soil type, drainage, slope and shade determine how quickly beds dry. The app does not claim a bed is workable based on rainfall or forecast alone.
+- Recent logged rainfall of 1 inch or more, or a fresh forecast of 1 inch or more over three days, triggers a caution to avoid compaction and delay loose amendments when beds are wet.
+- Forecast advice is suppressed when the cached forecast is older than 36 hours. Missing or stale data never means the soil is dry.
+- Includes a practical squeeze test and reminders to keep fresh wood chips out of vegetable-bed soil. No saved data format changed.
+- Frost alerts also hide old temperature warnings when the forecast is stale; the user is asked to refresh before acting.
+- Advances the service-worker cache to v22.
+
+Additional checks: test recent logged rain at 0.99 and 1.00 inches; forecast rain at 0.99 and 1.00 inches over three days; test both sources together; verify stale forecast rainfall is ignored; verify missing forecast plus no rain log produces a manual-check fallback; verify a low-rain fresh forecast never claims the bed is dry or workable.
