@@ -22,8 +22,8 @@ function load(){
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast('Could not save soil records. Export a backup or free device storage.');}}
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function n(x,d){var v=Number(x);return Number.isFinite(v)?v:d||0;}
-function today(){return new Date().toISOString().slice(0,10);}
-function daysSince(d){var t=Date.parse((d||'')+'T12:00:00');return Number.isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/86400000)):0;}
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function daysSince(d){var m=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(d||''));if(!m)return 0;var t=Date.UTC(+m[1],+m[2]-1,+m[3]),now=new Date(),n=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());return Math.max(0,Math.floor((n-t)/86400000));}
 function hostToast(s){if(typeof window.toast==='function')window.toast(s);else alert(s);}
 function show(html){var modal=document.getElementById('modal'),sheet=document.getElementById('sheet');if(modal&&sheet){sheet.innerHTML=html;modal.classList.add('open');}}
 function close(){if(typeof window.close==='function')window.close();else document.getElementById('modal')?.classList.remove('open');}
@@ -180,7 +180,7 @@ window.gsSaveBed=function(i){
 window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.beds.splice(i,1);save();gsBeds();}};
 window.gsCalc=function(){
  var opts=state.beds.map(function(b){return '<option value="'+esc(b.name)+'">'+esc(b.name)+' ('+b.area.toFixed(1)+' sq ft)</option>';}).join('');
- show('<h3>🧮 Amendment volume calculator</h3><p class="gs-muted">Calculates volume only—not a fertilizer recommendation. Choose a target depth based on your soil plan or local extension advice.</p>'+(opts?select('Use saved bed','gsc-bed',['Custom area'].concat(state.beds.map(function(b){return b.name;})),'Custom area'):'')+'<div class="gsgrid">'+field('Area (square feet)','gsc-area','number',opts?'':'100',{min:'0',step:'0.1'})+field('Layer depth (inches)','gsc-depth','number','1',{min:'0',step:'0.25'})+'</div><div class="gs-actions">'+btn('Calculate volume','gsCalcRun()',true)+'</div><div id="gsc-result" class="gs-note">Enter the bed area and planned layer depth.</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
+ show('<h3>🧮 Amendment volume calculator</h3><p class="gs-muted">Calculates volume only—not a fertilizer recommendation. Choose a target depth based on your soil plan or local extension advice.</p>'+(opts?select('Use saved bed','gsc-bed',['Custom area'].concat(state.beds.map(function(b){return b.name;})),'Custom area'):'')+'<div class="gsgrid">'+field('Area (square feet)','gsc-area','number','100',{min:'0',step:'0.1'})+field('Layer depth (inches)','gsc-depth','number','1',{min:'0',step:'0.25'})+'</div><div class="gs-actions">'+btn('Calculate volume','gsCalcRun()',true)+'</div><div id="gsc-result" class="gs-note">Enter the bed area and planned layer depth.</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
  if(state.beds.length){el('gsc-bed').onchange=function(){var i=state.beds.findIndex(function(b){return b.name===this.value;},this);if(i>=0)el('gsc-area').value=state.beds[i].area;};}
 };
 window.gsCalcRun=function(){
@@ -202,8 +202,10 @@ window.gsInputForm=function(){
 window.gsSaveInput=function(){
  var amount=numval('gsi-amount');if(!val('gsi-type')||amount===null||amount<0||!val('gsi-date'))return hostToast('Enter a material, valid amount and date.');
  var x={id:'input-'+Date.now(),material:val('gsi-type')+(val('gsi-name')?' — '+val('gsi-name'):''),amount:amount,unit:val('gsi-unit'),bed:val('gsi-bed'),date:val('gsi-date'),npk:val('gsi-npk'),notes:val('gsi-notes').slice(0,1500)};
- state.inputs.push(x);save();gsInputs();
- if(x.material.indexOf('Raw manure')===0)hostToast('Raw manure logged. Add it to the safety tracker and observe the pre-harvest interval.');
+ state.inputs.push(x);
+ if(x.material.indexOf('Raw manure')===0){state.manure.push({id:'manure-'+Date.now(),material:val('gsi-name')?val('gsi-name')+' raw manure':'Raw manure',date:x.date,contact:'Soil-contact crop',bed:x.bed,notes:'Automatically added from Organic Input Log. Conservative 120-day interval selected; edit the Manure Safety Tracker if the applicable crop category differs. '+(x.notes||'')});}
+ save();gsInputs();
+ if(x.material.indexOf('Raw manure')===0)hostToast('Raw manure logged and added to the safety tracker with a conservative 120-day interval.');
 };
 function gsCompost(){
  show('<h3>♻️ Compost manager</h3><p class="gs-muted">Track batches from ingredients through active heating, turning and curing. Calendar age alone does not prove compost is pathogen-safe or finished.</p><div class="gs-actions">'+btn('＋ New batch','gsCompostForm()',true)+'</div><div class="gs-list">'+(state.compost.length?state.compost.map(function(c,i){return '<div><div class="row"><b>'+esc(c.name)+'</b><span class="gs-chip">'+esc(c.status)+'</span></div><div class="gs-muted">Started '+esc(c.started)+' · '+daysSince(c.started)+' days tracked · '+esc(c.materials||'')+'</div><div class="gs-muted">Latest temperature: '+esc(c.temp||'not logged')+' · Moisture: '+esc(c.moisture||'not logged')+'</div><div class="gs-actions">'+btn('Update','gsCompostUpdate('+i+')')+btn('Delete','gsCompostDelete('+i+')')+'</div></div>';}).join(''):'<div class="gs-empty">No batches yet. Create one to track your pile.</div>')+'</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
