@@ -24,7 +24,9 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 | File | Purpose |
 |---|---|
 | `index.html` | App UI + inline logic (single file, premium dark theme) |
-| `garden-enhancements*.js` | Optional stable/advanced toolkits, loaded via the service worker |
+| `garden-enhancements*.js` | Command Center: growth, logs, alerts, seasonal overview and backups |
+| `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
+| `garden-soil.js` | Soil tests, bed profiles, organic input log, compost manager, manure safety and location-aware seasonal soil-preparation coach |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
 | `icon-192.png` / `icon-512.png` / `icon.svg` | Install + home-screen icons |
@@ -33,6 +35,9 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 
 1. `node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'));console.log('manifest OK')"` — manifest parses.
 2. `node --check sw.js && echo "sw.js OK"` — worker syntax valid.
-3. Open `index.html` from disk — Today/Garden/Water/Weather/Journal/More tabs render, no console errors.
-4. Serve over HTTP, open DevTools → Application → Manifest + Service Workers — no errors, icons listed, app installable.
-5. Go offline (DevTools → Network → Offline) and reload — shell loads from cache.
+3. Open `index.html` from disk — Today/Garden/Water/Weather/Journal/More/Soil tabs render, no console errors. Confirm v4 and v5 tools still load.
+4. In Soil, confirm fall/winter/early-spring tasks follow the current date and saved location/zone; mark tasks complete, reload, and verify this month's progress persists.
+5. Open the existing v5 wood-chip pile tracker from the Soil coach; verify prior pile records remain visible.
+6. Check the wood-chip guidance, fish-product vs fish-scrap warning, cow-manure herbicide carryover warning, and surface-mulch/no-dig advice.
+7. Serve over HTTP, open DevTools → Application → Manifest + Service Workers — no errors, icons listed, app installable.
+8. Go offline (DevTools → Network → Offline) and reload — shell and Soil workspace load from cache.
