@@ -1,0 +1,278 @@
+/* Garden AI — Soil & Organic Inputs command center.
+ * Independent local-first module. Does not overwrite existing garden records.
+ * Soil test values and input records are stored separately for safe migration.
+ */
+(function () {
+'use strict';
+if (window.__gardenSoilLoaded) return;
+window.__gardenSoilLoaded = true;
+var KEY = 'garden-ai-soil-v1';
+var state = load();
+function base(){return {beds:[],tests:[],inputs:[],compost:[],manure:[],seasonChecks:{}};}
+function obj(x){return x&&typeof x==='object'&&!Array.isArray(x);}
+function arr(x){return Array.isArray(x)?x:[];}
+function load(){
+  try {
+    var x=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(!obj(x)) return base();
+    var b=base(); Object.keys(b).forEach(function(k){b[k]=Array.isArray(b[k])?(Array.isArray(x[k])?x[k]:[]):(obj(x[k])?x[k]:b[k]);});
+    return b;
+  } catch(e){return base();}
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast('Could not save soil records. Export a backup or free device storage.');}}
+function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function n(x,d){var v=Number(x);return Number.isFinite(v)?v:d||0;}
+function today(){return new Date().toISOString().slice(0,10);}
+function daysSince(d){var t=Date.parse((d||'')+'T12:00:00');return Number.isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/86400000)):0;}
+function hostToast(s){if(typeof window.toast==='function')window.toast(s);else alert(s);}
+function show(html){var modal=document.getElementById('modal'),sheet=document.getElementById('sheet');if(modal&&sheet){sheet.innerHTML=html;modal.classList.add('open');}}
+function close(){if(typeof window.close==='function')window.close();else document.getElementById('modal')?.classList.remove('open');}
+function refresh(){render();if(typeof window.render==='function')window.render();}
+function el(id){return document.getElementById(id);}
+function field(label,id,type,value,extra){var attrs='';if(obj(extra))Object.keys(extra).forEach(function(k){attrs+=' '+k+'="'+esc(extra[k])+'"';});else if(extra)attrs=' '+extra;return '<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(value||'')+'"'+attrs+'></div>';}
+function select(label,id,options,value){return '<div class="field"><label for="'+id+'">'+label+'</label><select id="'+id+'">'+options.map(function(o){return '<option value="'+esc(o)+'" '+(o===value?'selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select></div>';}
+function val(id){return el(id)?el(id).value.trim():'';}
+function numval(id){var v=Number(val(id));return Number.isFinite(v)?v:null;}
+function btn(label,fn,primary){return '<button class="gxbtn '+(primary?'primary':'')+'" onclick="'+fn+'">'+label+'</button>';}
+function styles(){
+ if(el('gsoil-style'))return;
+ var s=document.createElement('style');s.id='gsoil-style';s.textContent=
+ '.gsgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.gsstat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}.gsstat b{display:block;font:700 21px Georgia,serif;margin-top:4px}.gs-muted{font-size:12px;line-height:1.55;color:var(--muted)}.gs-note{border-left:3px solid var(--gold);padding:10px 12px;background:rgba(226,189,97,.07);border-radius:0 10px 10px 0;font-size:12px;line-height:1.55;color:var(--muted);margin:10px 0}.gs-good{color:var(--green2)}.gs-warn{color:var(--orange)}.gs-list>div{padding:11px 0;border-top:1px solid var(--line)}.gs-list>div:first-child{border-top:0}.gs-chip{display:inline-block;padding:3px 7px;border-radius:7px;background:#26372a;color:var(--green2);font-size:10px;margin:2px}.gs-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.gs-empty{padding:17px;border:1px dashed var(--line2);border-radius:12px;color:var(--muted);font-size:12px;text-align:center}.gs-progress{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin:12px 0}.gs-progress span{display:block;height:100%;background:var(--green2);border-radius:9px}.gs-season-list{margin-top:8px}.gs-season-task{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}.gs-season-task:first-child{border-top:0}.gs-season-task b{font-size:13px}.gs-season-task p{margin:4px 0 0}.gs-season-task.is-done b{text-decoration:line-through;opacity:.65}.gs-check{flex:none;width:30px;height:30px;border:1px solid var(--line2);border-radius:50%;background:var(--panel2);color:var(--green2);font-size:16px}';
+ document.head.appendChild(s);
+}
+function totals(){
+ var area=state.beds.reduce(function(a,b){return a+n(b.area,0);},0);
+ var active=state.compost.filter(function(c){return c.status!=='Finished';}).length;
+ return {area:area,active:active};
+}
+function seasonProfile(){
+ var d=new Date(),m=d.getMonth()+1,y=d.getFullYear();
+ var hostState=typeof S!=='undefined'?S:null;var settings=hostState&&hostState.settings?hostState.settings:{};
+ var city=settings.city||'Your garden location',zone=settings.zone||'USDA zone not set';
+ var phase=(m===12||m===1)?'Early winter':m===2?'Late winter':(m===3||m===4)?'Early spring':(m>=9&&m<=11)?'Fall preparation':'Growing season';
+ var tasks={
+  fall:[
+   ['soil-test','Take or review a soil test','Use the result to decide whether pH correction or nutrients are actually needed. Do not add lime, phosphorus or a complete fertilizer by habit.'],
+   ['clean-beds','Clear diseased crop debris','Remove diseased plants from the garden; healthy residue can be chopped for compost if it is free of persistent herbicide contamination.'],
+   ['cover-crop','Protect unused soil','Keep an established cover crop growing where possible. If it is too late to establish one, use clean leaves or surface mulch rather than leaving soil bare.'],
+   ['compost-topdress','Use only finished compost on beds','A thin, even topdress can add organic matter. Keep unfinished wood chips and fresh manure in the composting area, not mixed into vegetable soil.'],
+   ['compost-build','Build the winter compost pile','Blend high-carbon wood chips with nitrogen-rich materials such as cow manure, grass clippings and vegetable scraps; moisten as you build.']
+  ],
+  winter:[
+   ['soil-test','Get the soil test done','Winter is a good time to sample beds and review pH, phosphorus and potassium. Follow the lab recommendations instead of guessing at amendments.'],
+   ['woodchip-balance','Balance the wood-chip pile','Wood chips are very carbon-heavy. Add nitrogen-rich cow manure and green materials in layers; smaller chips break down faster. Aim for a blended starting carbon-to-nitrogen ratio around 25:1–40:1, not a fixed bucket recipe.'],
+   ['pile-moisture','Check pile moisture and airflow','The pile should feel like a wrung-out sponge. If dry, add water while turning; if soggy or sour-smelling, add dry leaves/chips and improve airflow.'],
+   ['pile-temperature','Check the pile’s center temperature','Record the temperature and turn when needed. A hot-compost target is roughly 135–145°F, but a single reading does not certify pathogen destruction or finished compost.'],
+   ['fish-choice','Choose the right fish input','Bottled fish emulsion or hydrolysate is a measured product: follow its label and add only modest amounts to a pile. Fish scraps are different—do not leave them exposed in an open pile; use only a secure, actively managed hot-compost system.'],
+   ['manure-source','Check the cow-manure source','Ask whether pasture or hay was treated with persistent herbicides such as aminopyralid, clopyralid or picloram. Residues can survive composting and injure tomatoes, peppers, beans and other broadleaf crops.'],
+   ['bed-cover','Keep garden soil covered','Keep wood chips on the surface as mulch, roughly 2–3 inches where appropriate; do not till fresh chips into the soil. Pull mulch back from stems and crowns.'],
+   ['wet-soil','Stay off saturated beds','Avoid digging or walking on wet soil. Compaction now can undo the soil structure you are trying to build.']
+  ],
+  lateWinter:[
+   ['soil-results','Turn soil-test results into a plan','List each bed’s actual lime or nutrient recommendation. Apply lime only if the test calls for it and allow time before planting.'],
+   ['compost-check','Check whether compost is truly mature','Finished compost should be dark, crumbly and earthy, with no recognizable fresh ingredients. If it still heats or smells sour/ammoniacal, keep curing it.'],
+   ['cover-crop-plan','Plan cover-crop termination','Choose a termination date that leaves enough time for residue to break down before planting. Do not bury thick, fresh growth immediately before sowing.'],
+   ['bed-map','Map spring beds and rotations','Plan where tomatoes, peppers, cucumbers, watermelons and strawberries will go; avoid repeating the same crop family in the same spot when practical.'],
+   ['input-audit','Review manure and amendment history','Avoid stacking compost, manure, fish products and fertilizers without checking soil-test phosphorus and the nutrient content of each product.']
+  ],
+  spring:[
+   ['soil-workable','Wait until soil is workable','Squeeze a handful: if it smears or forms a wet sticky ball, wait. Work beds when they crumble rather than compact.'],
+   ['finished-compost','Topdress with mature compost if needed','Use only finished, known-source compost. Keep it near the surface for a no-dig bed; do not bury fresh wood chips or raw manure.'],
+   ['mulch-planting','Prepare planting rows through mulch','Pull wood chips aside where seeds need soil contact. Reapply surface mulch after seedlings establish, keeping it off stems.'],
+   ['cover-crop-cut','Finish cover crops before planting','Cut or terminate cover crops in time for residues to settle and decompose; timing depends on species and the next crop.'],
+   ['spring-nutrients','Feed crops only from evidence','Use soil-test recommendations and product labels. Do not automatically add fish, manure, lime or high-phosphorus products to every bed.']
+  ],
+  grow:[
+   ['mulch-check','Maintain surface mulch','Keep beds covered but avoid thick, wet mulch against plant stems or strawberry crowns.'],
+   ['compost-care','Keep the compost process moving','Balance fresh greens with dry browns, maintain moisture and airflow, and record temperature changes.'],
+   ['soil-observe','Record soil and plant observations','Note drainage, compaction, earthworm activity, crop response and any unusual leaf distortion. These observations improve next season’s plan.'],
+   ['input-log','Log every amendment','Record material, source, amount, bed and date so the app can prevent unnecessary repeat applications.']
+  ]
+ };
+ var key=y+'-'+String(m).padStart(2,'0');
+ var list=(phase==='Fall preparation'?tasks.fall:phase==='Early winter'?tasks.winter:phase==='Late winter'?tasks.lateWinter:phase==='Early spring'?tasks.spring:tasks.grow);
+ return {date:d,month:m,year:y,phase:phase,key:key,city:city,zone:zone,tasks:list};
+}
+function seasonPanel(){
+ var p=seasonProfile(),done=state.seasonChecks[p.key]||{},count=p.tasks.filter(function(t){return !!done[t[0]];}).length;
+ var list=p.tasks.map(function(t){
+  var checked=!!done[t[0]];
+  return '<div class="gs-season-task '+(checked?'is-done':'')+'"><button class="gs-check" aria-label="'+(checked?'Mark incomplete':'Mark complete')+'" onclick="gsSeasonToggle(\''+t[0]+'\')">'+(checked?'✓':'○')+'</button><div><b>'+esc(t[1])+'</b><p class="gs-muted">'+esc(t[2])+'</p></div></div>';
+ }).join('');
+ var weatherNote='';
+ var hostState=typeof S!=='undefined'?S:null;var weather=hostState&&hostState.weather&&hostState.weather.daily;
+ if(weather&&Array.isArray(weather.rain)){
+  var rain=weather.rain.slice(0,7).reduce(function(a,v){return a+n(v,0);},0);
+  if(rain>=1.5)weatherNote='<div class="gs-note">Forecast shows about '+rain.toFixed(1)+' inches of rain over 7 days. Avoid spreading loose amendments ahead of heavy rain, and stay off saturated beds.</div>';
+ }
+ return '<div class="section">What to do now · '+esc(p.phase)+'</div><div class="card"><div class="row"><div><div class="eyebrow">'+esc(p.city)+' · '+esc(p.zone)+'</div><h3 style="margin:5px 0">'+esc(p.date.toLocaleDateString(undefined,{month:'long',year:'numeric'}))+' soil-prep plan</h3></div><span class="gs-chip">'+count+'/'+p.tasks.length+' done</span></div><div class="gs-progress"><span style="width:'+(count/p.tasks.length*100)+'%"></span></div><p class="gs-muted">This plan follows the garden’s saved location and USDA zone. Weather and soil conditions still decide when a task is safe to do.</p>'+weatherNote+'<div class="gs-season-list">'+list+'</div><div class="gs-actions">'+btn('Reset this month','gsSeasonReset()')+'</div></div>'+
+ '<div class="section">Your wood-chip compost coach</div><div class="card"><p class="gs-muted">Wood chips are a slow, carbon-rich ingredient—not a complete compost on their own. Alabama Extension lists wood chips around 100–500:1 C:N; the starting blend for compost is roughly 25–40:1.</p><div class="gs-list"><div><b>1. Keep the chips as the brown base.</b><p class="gs-muted">Smaller chips expose more surface area and decompose faster. Mix rather than making one solid, dry chip layer.</p></div><div><b>2. Add nitrogen-rich greens.</b><p class="gs-muted">Cow manure, grass clippings and vegetable scraps can balance the carbon. Add in layers, mix well and moisten each layer. There is no reliable universal bucket ratio because manure moisture and chip size vary.</p></div><div><b>3. Use fish carefully.</b><p class="gs-muted">A labelled liquid fish product can be measured and diluted as directed. Raw fish scraps can attract animals and pests; keep them out of an exposed backyard pile unless the system is secure and actively hot-composted.</p></div><div><b>4. Protect the garden soil.</b><p class="gs-muted">Keep the wood chips as surface mulch, not mixed into the vegetable bed. Surface chips help conserve moisture and suppress weeds; mixing fresh high-carbon chips into soil can temporarily tie up nitrogen.</p></div></div><div class="gs-note"><b>Manure warning:</b> Confirm the cows’ hay and pasture history. Persistent herbicides can pass through livestock and remain active in manure or compost, potentially damaging tomatoes, peppers, beans and other vegetables.</div><div class="gs-actions">'+btn('Open compost manager','gsCompost()',true)+btn('Log an organic input','gsInputs()')+'</div></div>';
+}
+window.gsSeasonToggle=function(id){
+ var p=seasonProfile();if(!state.seasonChecks[p.key])state.seasonChecks[p.key]={};
+ state.seasonChecks[p.key][id]=!state.seasonChecks[p.key][id];save();render();
+};
+window.gsSeasonReset=function(){var p=seasonProfile();if(confirm('Reset this month’s soil-preparation checklist?')){delete state.seasonChecks[p.key];save();render();}};
+function render(){
+ styles();
+ var screen=el('soil');if(!screen)return;
+ var t=totals(),last=state.tests.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');})[0];
+ screen.innerHTML='<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Keep soil tests, beds, compost batches, manure safety dates and every organic input in one place. Recommendations stay grounded in your records—not guesswork.</p></div>'+seasonPanel()+
+ '<div class="gsgrid"><div class="gsstat"><span class="label">Garden beds</span><b>'+state.beds.length+'</b><span class="gs-muted">'+t.area.toFixed(0)+' sq ft recorded</span></div><div class="gsstat"><span class="label">Compost batches</span><b>'+t.active+'</b><span class="gs-muted">in progress</span></div><div class="gsstat"><span class="label">Soil tests</span><b>'+state.tests.length+'</b><span class="gs-muted">'+(last?'Latest '+esc(last.date):'No test recorded')+'</span></div><div class="gsstat"><span class="label">Input records</span><b>'+state.inputs.length+'</b><span class="gs-muted">amendments & feeds</span></div></div>'+
+ '<div class="section">Your soil workspace</div><div class="card"><div class="gs-actions">'+btn('🧪 Soil test history','gsTests()',true)+btn('🪱 Bed profiles','gsBeds()')+btn('🧮 Amendment calculator','gsCalc()')+btn('🌿 Organic input log','gsInputs()')+btn('♻️ Compost manager','gsCompost()')+btn('🐄 Manure safety tracker','gsManure()')+btn('⬇️ Export soil data','gsExport()')+'</div></div>'+
+ '<div class="section">Latest soil intelligence</div>'+insights()+
+ '<div class="section">Recent activity</div><div class="card"><div class="gs-list">'+recent()+'</div></div>'+
+ '<div class="gs-note"><b>Important:</b> Organic does not automatically mean harmless or balanced. Compost and manure can add phosphorus and salts; fish products can supply nutrients quickly. Soil tests and product labels should guide rates.</div>';
+}
+function insights(){
+ var out=[],test=state.tests.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');})[0];
+ if(!state.beds.length)out.push('Add your garden beds and their growing areas to calculate amendment volumes.');
+ if(!test)out.push('Record a soil test. pH, phosphorus, potassium and organic matter are more useful than guessing at fertilizer.');
+ else {var age=daysSince(test.date);out.push('Latest soil test: '+esc(test.date)+(age>365?' — over a year old; consider retesting.':' — keep its lab recommendations attached to your plan.'));if(test.ph!=null&&test.ph!=='')out.push('Recorded pH: '+esc(test.ph)+'. Use the lab/crop recommendation before adding lime or sulfur.');}
+ var raw=state.manure.slice();
+ raw.forEach(function(m){var wait=m.contact==='Soil-contact crop'?120:90,remain=Math.max(0,wait-daysSince(m.date));out.push((remain?'Manure harvest interval: ':'Manure interval reached: ')+esc(m.material)+' — '+(remain?remain+' days remain':'check records and local guidance')+'.');});
+ if(state.compost.some(function(c){return c.status!=='Finished';}))out.push(state.compost.filter(function(c){return c.status!=='Finished';}).length+' compost batch(es) are still being tracked. Confirm temperature, moisture, turning and curing before use.');
+ if(!out.length)out.push('Your soil workspace is ready. Keep test results and input records current to improve recommendations.');
+ return '<div class="card"><div class="gs-list">'+out.map(function(x){return '<div class="gs-muted">'+esc(x)+'</div>';}).join('')+'</div></div>';
+}
+function recent(){
+ var a=[];
+ state.inputs.forEach(function(x){a.push({date:x.date,label:x.material+' · '+x.amount+' '+x.unit});});
+ state.tests.forEach(function(x){a.push({date:x.date,label:'Soil test recorded'});});
+ state.compost.forEach(function(x){a.push({date:x.started,label:'Compost batch: '+x.name});});
+ a.sort(function(x,y){return (y.date||'').localeCompare(x.date||'');});
+ return a.slice(0,5).map(function(x){return '<div class="row"><span>'+esc(x.label)+'</span><span class="gs-muted">'+esc(x.date)+'</span></div>';}).join('')||'<div class="gs-empty">Your soil activity will appear here.</div>';
+}
+function gsTests(){
+ show('<h3>🧪 Soil test history</h3><p class="gs-muted">Enter the lab report values as printed. Keep units and lab recommendations in the notes; labs may use different methods and scales.</p>'+field('Test date','gst-date','date',today())+field('Lab / report ID','gst-lab','text','')+'<div class="gsgrid">'+field('pH','gst-ph','number','',{step:'0.1'})+field('Organic matter (%)','gst-om','number','',{step:'0.1',min:'0'})+field('Phosphorus (lab value)','gst-p','text','')+field('Potassium (lab value)','gst-k','text','')+'</div><div class="field"><label>Lab recommendations / notes</label><textarea id="gst-notes" placeholder="Paste or summarize the laboratory crop-specific recommendations."></textarea></div><div class="gs-actions">'+btn('Save soil test','gsSaveTest()',true)+btn('View history','gsTestHistory')+btn('Cancel','close()')+'</div>');
+}
+window.gsTests=gsTests;
+window.gsSaveTest=function(){
+ var date=val('gst-date'),ph=numval('gst-ph'),om=numval('gst-om');
+ if(!date)return hostToast('Enter the test date.');
+ if(ph!==null&&(ph<0||ph>14))return hostToast('pH must be between 0 and 14.');
+ if(om!==null&&(om<0||om>100))return hostToast('Organic matter must be between 0 and 100%.');
+ state.tests.push({id:'test-'+Date.now(),date:date,lab:val('gst-lab'),ph:ph,om:om,p:val('gst-p'),k:val('gst-k'),notes:val('gst-notes')});
+ save();close();render();hostToast('Soil test saved.');
+};
+window.gsTestHistory=function(){
+ var a=state.tests.slice().sort(function(x,y){return (y.date||'').localeCompare(x.date||'');});
+ show('<h3>Soil test history</h3><div class="gs-list">'+(a.length?a.map(function(x){return '<div><div class="row"><b>'+esc(x.date)+'</b><span class="gs-chip">'+esc(x.lab||'Lab not named')+'</span></div><div class="gs-muted">pH '+esc(x.ph==null?'—':x.ph)+' · Organic matter '+esc(x.om==null?'—':x.om)+'% · P '+esc(x.p||'—')+' · K '+esc(x.k||'—')+'</div><div class="gs-muted">'+esc(x.notes||'')+'</div></div>';}).join(''):'<div class="gs-empty">No soil tests saved yet.</div>')+'</div><div class="gs-actions">'+btn('Add test','gsTests()',true)+btn('Close','close()')+'</div>');
+};
+function gsBeds(){
+ show('<h3>🪱 Garden bed profiles</h3><p class="gs-muted">Use separate records for in-ground plots, raised beds and containers. This helps the calculator estimate material volume correctly.</p><div class="gs-actions">'+btn('＋ Add bed','gsBedForm()',true)+'</div><div class="gs-list">'+(state.beds.length?state.beds.map(function(b,i){return '<div><div class="row"><b>'+esc(b.name)+'</b><span>'+n(b.area,0).toFixed(1)+' sq ft</span></div><div class="gs-muted">'+esc(b.kind)+' · '+esc(b.soil||'Soil not described')+' · '+esc(b.notes||'')+'</div><div class="gs-actions">'+btn('Edit','gsBedForm('+i+')')+btn('Delete','gsDeleteBed('+i+')')+'</div></div>';}).join(''):'<div class="gs-empty">No beds yet. Add one to unlock accurate volume calculations.</div>')+'</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
+}
+window.gsBeds=gsBeds;
+window.gsBedForm=function(i){
+ var b=i==null?{}:state.beds[i]||{};
+ show('<h3>'+(i==null?'Add garden bed':'Edit garden bed')+'</h3>'+field('Bed name','gsb-name','text',b.name||'')+select('Growing setup','gsb-kind',['In-ground','Raised bed','Container','Grow bag'],b.kind||'In-ground')+'<div class="gsgrid">'+field('Length (feet)','gsb-l','number',b.l||'',{min:'0',step:'0.1'})+field('Width (feet)','gsb-w','number',b.w||'',{min:'0',step:'0.1'})+'</div>'+field('Soil type / texture','gsb-soil','text',b.soil||'')+'<div class="field"><label>Notes</label><textarea id="gsb-notes">'+esc(b.notes||'')+'</textarea></div><div class="gs-actions">'+btn('Save bed','gsSaveBed('+(i==null?'null':i)+')',true)+btn('Cancel','gsBeds()')+'</div>');
+};
+window.gsSaveBed=function(i){
+ var name=val('gsb-name'),l=numval('gsb-l'),w=numval('gsb-w');
+ if(!name||l===null||w===null||l<=0||w<=0)return hostToast('Enter a name and positive length and width.');
+ var b={name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),notes:val('gsb-notes').slice(0,1000)};
+ if(i===null)state.beds.push(b);else state.beds[i]=b;
+ save();gsBeds();
+};
+window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.beds.splice(i,1);save();gsBeds();}};
+window.gsCalc=function(){
+ var opts=state.beds.map(function(b){return '<option value="'+esc(b.name)+'">'+esc(b.name)+' ('+b.area.toFixed(1)+' sq ft)</option>';}).join('');
+ show('<h3>🧮 Amendment volume calculator</h3><p class="gs-muted">Calculates volume only—not a fertilizer recommendation. Choose a target depth based on your soil plan or local extension advice.</p>'+(opts?select('Use saved bed','gsc-bed',['Custom area'].concat(state.beds.map(function(b){return b.name;})),'Custom area'):'')+'<div class="gsgrid">'+field('Area (square feet)','gsc-area','number',opts?'':'100',{min:'0',step:'0.1'})+field('Layer depth (inches)','gsc-depth','number','1',{min:'0',step:'0.25'})+'</div><div class="gs-actions">'+btn('Calculate volume','gsCalcRun()',true)+'</div><div id="gsc-result" class="gs-note">Enter the bed area and planned layer depth.</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
+ if(state.beds.length){el('gsc-bed').onchange=function(){var i=state.beds.findIndex(function(b){return b.name===this.value;},this);if(i>=0)el('gsc-area').value=state.beds[i].area;};}
+};
+window.gsCalcRun=function(){
+ var area=numval('gsc-area'),depth=numval('gsc-depth');
+ if(area===null||depth===null||area<=0||depth<=0||depth>12)return hostToast('Enter a positive area and a depth no greater than 12 inches.');
+ var cf=area*(depth/12),cy=cf/27,litres=cf*28.3168;
+ el('gsc-result').innerHTML='<b>Estimated material volume</b><div class="gsgrid"><div class="gsstat"><span class="label">Cubic feet</span><b>'+cf.toFixed(2)+'</b></div><div class="gsstat"><span class="label">Cubic yards</span><b>'+cy.toFixed(3)+'</b></div><div class="gsstat"><span class="label">Litres</span><b>'+Math.round(litres)+'</b></div><div class="gsstat"><span class="label">1.5 cu ft bags</span><b>'+Math.ceil(cf/1.5)+'</b></div></div><p class="gs-muted">This is a geometric estimate. Actual application rate must come from soil-test results, material analysis, crop needs and local guidance.</p>';
+};
+function gsInputs(){
+ var types=['Finished plant compost','Composted cow manure','Composted poultry manure','Composted horse manure','Rabbit manure','Raw manure','Fish emulsion','Fish hydrolysate','Fish meal','Kelp / seaweed','Worm castings','Leaf mold','Cover crop residue','Other organic input'];
+ show('<h3>🌿 Organic input log</h3><p class="gs-muted">Track exactly what went onto each bed. Record product label N-P-K when available; different products and batches are not interchangeable.</p><div class="gs-actions">'+btn('＋ Log an input','gsInputForm()',true)+'</div><div class="gs-list">'+(state.inputs.length?state.inputs.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');}).map(function(x){return '<div><div class="row"><b>'+esc(x.material)+'</b><span class="gs-muted">'+esc(x.date)+'</span></div><div class="gs-muted">'+esc(x.amount)+' '+esc(x.unit)+' · '+esc(x.bed||'No bed selected')+' · N-P-K '+esc(x.npk||'not recorded')+'</div><div class="gs-muted">'+esc(x.notes||'')+'</div></div>';}).join(''):'<div class="gs-empty">No organic inputs logged yet.</div>')+'</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
+}
+window.gsInputs=gsInputs;
+window.gsInputForm=function(){
+ var types=['Finished plant compost','Composted cow manure','Composted poultry manure','Composted horse manure','Rabbit manure','Raw manure','Fish emulsion','Fish hydrolysate','Fish meal','Kelp / seaweed','Worm castings','Leaf mold','Cover crop residue','Other organic input'];
+ var beds=['Whole garden'].concat(state.beds.map(function(b){return b.name;}));
+ show('<h3>Log organic input</h3>'+select('Material','gsi-type',types,'Finished plant compost')+field('Product / source name','gsi-name','text','')+'<div class="gsgrid">'+field('Amount applied','gsi-amount','number','',{min:'0',step:'any'})+select('Unit','gsi-unit',['cu ft','cu yd','gallons','pounds','ounces','cups','tablespoons','teaspoons','mL','litres','label rate'], 'cu ft')+'</div>'+select('Bed / area','gsi-bed',beds,'Whole garden')+field('Date applied','gsi-date','date',today())+field('N-P-K from label (optional)','gsi-npk','text','')+'<div class="field"><label>Notes / label directions / dilution</label><textarea id="gsi-notes"></textarea></div><div class="gs-actions">'+btn('Save input','gsSaveInput()',true)+btn('Cancel','gsInputs()')+'</div>');
+};
+window.gsSaveInput=function(){
+ var amount=numval('gsi-amount');if(!val('gsi-type')||amount===null||amount<0||!val('gsi-date'))return hostToast('Enter a material, valid amount and date.');
+ var x={id:'input-'+Date.now(),material:val('gsi-type')+(val('gsi-name')?' — '+val('gsi-name'):''),amount:amount,unit:val('gsi-unit'),bed:val('gsi-bed'),date:val('gsi-date'),npk:val('gsi-npk'),notes:val('gsi-notes').slice(0,1500)};
+ state.inputs.push(x);save();gsInputs();
+ if(x.material.indexOf('Raw manure')===0)hostToast('Raw manure logged. Add it to the safety tracker and observe the pre-harvest interval.');
+};
+function gsCompost(){
+ show('<h3>♻️ Compost manager</h3><p class="gs-muted">Track batches from ingredients through active heating, turning and curing. Calendar age alone does not prove compost is pathogen-safe or finished.</p><div class="gs-actions">'+btn('＋ New batch','gsCompostForm()',true)+'</div><div class="gs-list">'+(state.compost.length?state.compost.map(function(c,i){return '<div><div class="row"><b>'+esc(c.name)+'</b><span class="gs-chip">'+esc(c.status)+'</span></div><div class="gs-muted">Started '+esc(c.started)+' · '+daysSince(c.started)+' days tracked · '+esc(c.materials||'')+'</div><div class="gs-muted">Latest temperature: '+esc(c.temp||'not logged')+' · Moisture: '+esc(c.moisture||'not logged')+'</div><div class="gs-actions">'+btn('Update','gsCompostUpdate('+i+')')+btn('Delete','gsCompostDelete('+i+')')+'</div></div>';}).join(''):'<div class="gs-empty">No batches yet. Create one to track your pile.</div>')+'</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
+}
+window.gsCompost=gsCompost;
+window.gsCompostForm=function(){
+ show('<h3>Start a compost batch</h3>'+field('Batch name','gsc-name','text','Backyard compost')+field('Start date','gsc-start','date',today())+'<div class="field"><label>Materials / carbon and nitrogen sources</label><textarea id="gsc-materials" placeholder="Leaves, wood chips, vegetable scraps, grass, aged manure…"></textarea></div>'+select('Current stage','gsc-status',['Building','Active decomposition','Curing','Finished'],'Building')+field('Starting moisture observation','gsc-moist','text','Moist like a wrung-out sponge')+'<div class="gs-actions">'+btn('Create batch','gsSaveCompost()',true)+btn('Cancel','gsCompost()')+'</div>');
+};
+window.gsSaveCompost=function(){
+ if(!val('gsc-name')||!val('gsc-start'))return hostToast('Enter a batch name and start date.');
+ state.compost.push({id:'compost-'+Date.now(),name:val('gsc-name').slice(0,100),started:val('gsc-start'),materials:val('gsc-materials').slice(0,2000),status:val('gsc-status'),moisture:val('gsc-moist'),temp:'',turns:[],notes:[]});
+ save();gsCompost();
+};
+window.gsCompostUpdate=function(i){
+ var c=state.compost[i];if(!c)return;
+ show('<h3>Update '+esc(c.name)+'</h3>'+select('Stage','gcu-status',['Building','Active decomposition','Curing','Finished'],c.status)+field('Current internal temperature (°F)','gcu-temp','number',c.temp||'',{step:'1'})+field('Moisture observation','gcu-moist','text',c.moisture||'')+'<div class="field"><label>Update notes</label><textarea id="gcu-notes"></textarea></div><div class="gs-actions">'+btn('Save update','gsSaveCompostUpdate('+i+')',true)+btn('Cancel','gsCompost()')+'</div><div class="gs-note">A finished status is your own assessment, not a safety certification. For manure-based compost, follow a validated composting process and applicable food-safety guidance.</div>');
+};
+window.gsSaveCompostUpdate=function(i){
+ var c=state.compost[i];if(!c)return;
+ c.status=val('gcu-status');c.temp=val('gcu-temp');c.moisture=val('gcu-moist');
+ if(!Array.isArray(c.notes))c.notes=[];
+ if(val('gcu-notes'))c.notes.push({date:today(),text:val('gcu-notes').slice(0,1000)});
+ if(!Array.isArray(c.turns))c.turns=[];
+ if(val('gcu-notes').toLowerCase().indexOf('turn')>=0)c.turns.push(today());
+ save();gsCompost();
+};
+window.gsCompostDelete=function(i){if(confirm('Delete this compost batch?')){state.compost.splice(i,1);save();gsCompost();}};
+function gsManure(){
+ show('<h3>🐄 Manure safety tracker</h3><p class="gs-muted">For raw or untreated manure used on food crops, use conservative pre-harvest intervals: 120 days where the edible portion may contact soil, and 90 days where it does not. These are USDA National Organic Program intervals, not a substitute for current local rules or food-safety advice. Properly composted manure has different handling requirements.</p><div class="gs-actions">'+btn('＋ Record manure application','gsManureForm()',true)+'</div><div class="gs-list">'+(state.manure.length?state.manure.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');}).map(function(m){var wait=m.contact==='Soil-contact crop'?120:90,remain=Math.max(0,wait-daysSince(m.date));return '<div><div class="row"><b>'+esc(m.material)+'</b><span class="'+(remain?'gs-warn':'gs-good')+'">'+(remain?remain+' days remain':'interval elapsed')+'</span></div><div class="gs-muted">Applied '+esc(m.date)+' · '+esc(m.contact)+' · '+esc(m.bed||'No bed specified')+'</div><div class="gs-muted">'+esc(m.notes||'')+'</div></div>';}).join(''):'<div class="gs-empty">No raw manure applications recorded.</div>')+'</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
+}
+window.gsManure=gsManure;
+window.gsManureForm=function(){
+ show('<h3>Record raw manure</h3>'+select('Manure source','gsm-type',['Cow','Horse','Chicken / poultry','Rabbit','Sheep / goat','Other animal manure'],'Cow')+field('Application date','gsm-date','date',today())+select('Crop contact category','gsm-contact',['Soil-contact crop','Crop does not contact soil'],'Soil-contact crop')+field('Bed / area','gsm-bed','text','')+field('Amount / incorporation details','gsm-notes','text','')+'<div class="gs-note">Do not apply raw manure directly to growing vegetable plants. Keep it away from harvestable produce and water sources. Do not use dog or cat feces in food gardens or compost.</div><div class="gs-actions">'+btn('Save application','gsSaveManure()',true)+btn('Cancel','gsManure()')+'</div>');
+};
+window.gsSaveManure=function(){
+ if(!val('gsm-date'))return hostToast('Enter the application date.');
+ state.manure.push({id:'manure-'+Date.now(),material:val('gsm-type')+' raw manure',date:val('gsm-date'),contact:val('gsm-contact'),bed:val('gsm-bed'),notes:val('gsm-notes')});
+ save();gsManure();
+};
+function exportData(){
+ var blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),soil:state},null,2)],{type:'application/json'});
+ var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='garden-soil-backup-'+today()+'.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+}
+function attach(){
+ var more=el('more');
+ if(more&&!el('gs-entry')){
+  var card=document.createElement('div');card.id='gs-entry';card.className='card';
+  card.innerHTML='<div class="label">Soil-first organic growing</div><p class="gs-muted">Soil tests, compost batches, manure timing and organic input records.</p><div class="gs-actions">'+btn('Open Soil Workspace','gsOpen()',true)+'</div>';more.appendChild(card);
+ }
+}
+window.gsOpen=function(){
+ document.querySelectorAll('.nav button').forEach(function(b){b.classList.toggle('active',b.dataset.tab==='soil');});
+ document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='soil');});
+ window.scrollTo(0,0);render();
+};
+if(typeof window.gxSeason==='function')window.gxSeason=function(){window.gsOpen();};
+if(typeof window.gv5Winter==='function')window.gv5Winter=function(){window.gsOpen();};
+window.gsExport=exportData;
+function init(){
+ var nav=document.querySelector('.nav');
+ if(nav&&!nav.querySelector('[data-tab="soil"]')){
+  var b=document.createElement('button');b.dataset.tab='soil';b.innerHTML='<span>🪱</span>Soil';b.onclick=window.gsOpen;nav.appendChild(b);
+ }
+ var main=document.querySelector('main.wrap');
+ if(main&&!el('soil')){var sec=document.createElement('section');sec.id='soil';sec.className='screen';main.appendChild(sec);}
+ attach();render();
+}
+var oldRender=window.render;
+if(typeof oldRender==='function'&&!window.__gardenSoilRenderWrapped){
+ window.__gardenSoilRenderWrapped=true;
+ window.render=function(){oldRender();attach();render();};
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+window.addEventListener('load',init);
+})();
