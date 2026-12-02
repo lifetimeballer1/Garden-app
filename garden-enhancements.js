@@ -235,6 +235,7 @@ function harvestBeds() {
 function harvestUnits() { return ['lb', 'oz', 'g', 'kg', 'count', 'baskets']; }
 function harvestForm(record) {
   var h = record || {}, bedOptions = harvestBeds(), units = harvestUnits();
+  if (h.bed && bedOptions.indexOf(h.bed) < 0) bedOptions.push(h.bed);
   var crop = h.crop || h.a || '';
   var amount = h.amount != null ? h.amount : '';
   var unit = h.unit || 'lb';
@@ -328,6 +329,12 @@ function records(kind, title, emoji) {
     }).join('') : '<div class="empty">No records yet.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>');
 }
+window.gxRenameBedRecords = function (oldName, newName) {
+  if (!oldName || !newName || oldName === newName) return;
+  var changed = false;
+  X.harvest.forEach(function (x) { if (x.bed === oldName) { x.bed = newName; changed = true; } });
+  if (changed) saveX();
+};
 window.gxEditHarvest = function (index) {
   if (index < 0 || !X.harvest[index]) return;
   harvestForm(X.harvest[index]);
