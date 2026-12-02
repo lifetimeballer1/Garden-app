@@ -56,3 +56,21 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 - Totals are grouped by bed, crop and unit. Units are never silently converted or combined.
 - Harvest entries remain part of the existing enhancements backup export/import payload.
 - Manual checks: add/edit/delete a harvest; verify bed choices reflect Soil bed profiles; rename a bed and confirm harvest history follows it; check same-unit totals and separate-unit totals; verify a legacy harvest entry remains visible; export/import a backup and confirm harvest entries survive; test a local date near midnight.
+
+## Professional GUI refresh
+
+- Primary mobile navigation is reduced to Today, Garden, Soil, Water and More. Weather, Journal, Plant Library and Planting Calendar remain available from More.
+- Shared visual tokens now cover the dashboard, soil workspace, forms, buttons, cards, dialogs and toasts.
+- Mobile dialogs use bottom-sheet presentation with a constrained scroll area; larger screens use centered dialogs.
+- Installed-app theme colors and the service-worker shell cache are updated with the GUI release.
+
+### GUI regression checks
+
+1. On a narrow iPhone viewport, verify all five primary navigation items fit without clipping and remain reachable above the home indicator.
+2. Open Weather and Journal from More; confirm the More item remains the active navigation context and the correct screen is displayed.
+3. Open plant, rain, soil-test, bed, compost and harvest dialogs; verify each sheet scrolls, controls remain usable with the iOS keyboard open, and save/cancel actions remain visible.
+4. Confirm all existing Soil and Garden extension actions still use the shared button, field and card styling.
+5. Verify the app in portrait and landscape, and at tablet/desktop widths; check for horizontal overflow.
+6. Install/update the PWA and confirm the refreshed colors and GUI load after the service-worker cache update.
+7. Repeat key workflows offline and confirm existing local records remain intact.
+8. Perform a real-device iPhone pass for safe areas, keyboard behavior, touch targets and screen transitions before merging.
