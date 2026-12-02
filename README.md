@@ -47,3 +47,12 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 12. Check the wood-chip guidance, fish-product vs fish-scrap warning, cow-manure herbicide carryover warning, and surface-mulch/no-dig advice.
 13. Serve over HTTP, open DevTools → Application → Manifest + Service Workers — no errors, icons listed, app installable.
 14. Go offline (DevTools → Network → Offline) and reload — shell and Soil workspace load from cache.
+
+
+## Harvest tracking follow-up
+
+- Harvest records now capture crop, bed, date, positive amount, explicit unit and optional notes.
+- Existing legacy harvest notes remain readable and deletable; new structured records can be edited or deleted.
+- Totals are grouped by bed, crop and unit. Units are never silently converted or combined.
+- Harvest entries remain part of the existing enhancements backup export/import payload.
+- Manual checks: add/edit/delete a harvest; verify bed choices reflect Soil bed profiles; check same-unit totals and separate-unit totals; verify a legacy harvest entry remains visible; export/import a backup and confirm harvest entries survive; test a local date near midnight.
