@@ -26,7 +26,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 | `index.html` | App UI + inline logic (single file, premium dark theme) |
 | `garden-enhancements*.js` | Command Center: growth, logs, alerts, seasonal overview and backups |
 | `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
-| `garden-soil.js` | Soil-test records and lab recommendations, bed profiles, organic input log, compost manager, manure safety and location-aware seasonal soil-preparation coach |
+| `garden-soil.js` | Soil-test records and lab recommendations, bed profiles, organic input log, compost manager, manure safety and USDA-frost-zone-aware seasonal soil-preparation coach |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
 | `icon-192.png` / `icon-512.png` / `icon.svg` | Install + home-screen icons |
@@ -36,7 +36,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 1. `node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'));console.log('manifest OK')"` — manifest parses.
 2. `node --check sw.js && echo "sw.js OK"` — worker syntax valid.
 3. Open `index.html` from disk — Today/Garden/Water/Weather/Journal/More/Soil tabs render, no console errors. Confirm v4 and v5 tools still load.
-4. In Soil, confirm fall/winter/early-spring tasks follow the current date and saved location/zone; mark tasks complete, reload, and verify this month's progress persists.
+4. In Soil, confirm fall/winter/early-spring tasks follow the current date and saved USDA frost zone; test Rogersville 7b/8a and a colder zone, mark tasks complete, reload, and verify this month's progress persists.
 5. Open the existing v5 wood-chip pile tracker from the Soil coach; verify prior pile records remain visible.
 6. Record a sample soil report with pH, buffer pH, organic matter, CEC, P/K/Ca/Mg, lab nutrient ratings and the lab's exact recommendations; save, reopen history and verify every value and unit is preserved.
 7. Test on an iPhone in a western US time zone after 5 PM: all new soil log dates should show the local calendar day, not tomorrow's UTC date. Confirm age and manure countdowns use calendar days.
