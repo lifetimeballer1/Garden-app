@@ -300,9 +300,9 @@ function attach(){
  }
 }
 window.gsOpen=function(){
- document.querySelectorAll('.nav button').forEach(function(b){b.classList.toggle('active',b.dataset.tab==='soil');});
- document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='soil');});
- window.scrollTo(0,0);render();
+ if(typeof window.goTab==='function')window.goTab('soil');
+ else{document.querySelectorAll('.nav button').forEach(function(b){var active=b.dataset.tab==='soil';b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='soil');});window.scrollTo(0,0);}
+ render();
 };
 if(typeof window.gxSeason==='function')window.gxSeason=function(){window.gsOpen();};
 if(typeof window.gv5Winter==='function')window.gv5Winter=function(){window.gsOpen();};
