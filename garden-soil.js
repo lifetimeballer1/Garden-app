@@ -103,12 +103,15 @@ function seasonProfile(){
 function soilConditionPanel(){
  var host=typeof S!=='undefined'?S:null,weather=host&&host.weather||null,d=weather&&weather.daily||{},now=today(),cut=new Date();cut.setDate(cut.getDate()-2);var cutoff=cut.getFullYear()+'-'+String(cut.getMonth()+1).padStart(2,'0')+'-'+String(cut.getDate()).padStart(2,'0');
  var logged=arr(host&&host.rain).filter(function(x){return x&&x.date>=cutoff&&x.date<=now;}).reduce(function(sum,x){return sum+n(x.amount,0);},0);
- var forecast=Array.isArray(d.rain)?d.rain.slice(0,3).reduce(function(sum,x){return sum+n(x,0);},0):null;
- var forecastDates=Array.isArray(d.time)?d.time.slice(0,3):[],age=host&&host.lastWeather?Date.now()-Number(host.lastWeather):Infinity,stale=age>36*60*60*1000,notes=[];
+ var age=host&&host.lastWeather?Date.now()-Number(host.lastWeather):Infinity,stale=!Number.isFinite(age)||age>36*60*60*1000;
+ var forecast=!stale&&Array.isArray(d.rain)?d.rain.slice(0,3).reduce(function(sum,x){return sum+n(x,0);},0):null;
+ var forecastDates=Array.isArray(d.time)?d.time.slice(0,3):[],notes=[];
  if(logged>=1)notes.push('<div class="gs-note gs-warn"><b>Recent rain:</b> '+logged.toFixed(2)+' inches logged in the last 3 calendar days. Beds may still be saturated. Avoid digging, tilling or walking on them until a handful of soil crumbles rather than smears.</div>');
  if(forecast!==null&&forecast>=1)notes.push('<div class="gs-note gs-warn"><b>Rain ahead:</b> about '+forecast.toFixed(2)+' inches forecast over the next 3 days'+(forecastDates.length?' ('+esc(forecastDates[0])+' onward)':'')+'. Delay loose amendments and heavy bed work if the soil is wet; avoid applying nutrients before runoff-producing rain.</div>');
  if(!notes.length&&forecast!==null&&!stale)notes.push('<div class="gs-note gs-good">No strong 3-day rainfall warning from the available data. That does not prove a bed is workable—use the squeeze test before digging or topdressing.</div>');
- if(!notes.length&&((forecast===null)||stale)&&logged<1)notes.push('<div class="gs-note">Rain data is missing or out of date. Check the bed by hand before working it; do not treat missing data as dry soil.</div>');
+ if(stale)notes.push('<div class="gs-note">The saved forecast is older than 36 hours. Rain-ahead guidance is hidden until weather refreshes; recent rain entries remain available.</div>');
+ if(forecast===null&&logged<1&&!stale)notes.push('<div class="gs-note">No rainfall forecast is available. Check the bed by hand before working it; do not treat missing data as dry soil.</div>');
+ if(forecast===null&&logged<1&&stale)notes.push('<div class="gs-note">Rain data is missing or out of date. Check the bed by hand before working it; do not treat missing data as dry soil.</div>');
  return '<div class="section">Can I work the beds?</div><div class="card"><p class="gs-muted">A rainfall-based heads-up, not a soil sensor or a promise that every bed is dry. Soil type, slope, drainage and shade change how quickly beds dry.</p>'+notes.join('')+'<div class="gs-list"><div><b>Quick squeeze test</b><p class="gs-muted">Take soil from a few inches down. If it smears, glistens or forms a sticky ribbon, wait. If it breaks apart into crumbs with gentle pressure, light surface work is more likely to be safe.</p></div><div><b>Protect soil structure</b><p class="gs-muted">Keep beds covered with suitable mulch. Do not dig in fresh wood chips or apply manure just because the calendar says it is time.</p></div></div></div>';
 }
 function seasonPanel(){
