@@ -96,7 +96,7 @@ button{cursor:pointer}
 .field input,.field select,.field textarea{width:100%;background:#0d140e;color:var(--text);border:1px solid var(--line2);border-radius:11px;padding:12px;transition:border-color .12s,box-shadow .12s}
 .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(226,189,97,.15);outline:none}
 .field textarea{min-height:110px;resize:vertical;line-height:1.5}
-.nav{position:fixed;z-index:30;left:0;right:0;bottom:0;background:rgba(17,23,18,.97);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 6px calc(7px + var(--safe));display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+.nav{position:fixed;z-index:30;left:0;right:0;bottom:0;background:rgba(17,23,18,.97);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 6px calc(7px + var(--safe));display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 .nav button{position:relative;border:0;background:transparent;color:var(--muted);font-size:9.5px;font-weight:600;padding:7px 2px 6px;border-radius:11px;min-height:52px;transition:color .15s,background .15s}
 .nav button:hover{color:var(--text)}
 .nav button.active{background:#232f24;color:var(--gold)}
@@ -131,8 +131,8 @@ html{scroll-behavior:auto}
 </head>
 <body>
 <header class="top"><div class="toprow"><div><div class="brand">Garden <span>AI</span></div><div class="sub" id="zone">Zone 7b/8a · Personal garden</div></div><div class="date" id="date">—</div></div><div class="status"><i class="dot" id="dot"></i><span id="status">Starting…</span><span class="loc" id="loc">Rogersville, Alabama</span></div></header>
-<main class="wrap"><section id="today" class="screen active"></section><section id="garden" class="screen"></section><section id="water" class="screen"></section><section id="weather" class="screen"></section><section id="journal" class="screen"></section><section id="more" class="screen"></section></main>
-<nav class="nav" role="navigation" aria-label="Garden sections"><button class="active" data-tab="today"><span>☀️</span>Today</button><button data-tab="garden"><span>🌱</span>Garden</button><button data-tab="water"><span>💧</span>Water</button><button data-tab="weather"><span>⛅</span>Weather</button><button data-tab="journal"><span>📓</span>Journal</button><button data-tab="more"><span>⚙️</span>More</button></nav>
+<main class="wrap"><section id="today" class="screen active"></section><section id="garden" class="screen"></section><section id="water" class="screen"></section><section id="weather" class="screen"></section><section id="journal" class="screen"></section><section id="more" class="screen"></section><section id="soil" class="screen"></section></main>
+<nav class="nav" role="navigation" aria-label="Garden sections"><button class="active" data-tab="today"><span>☀️</span>Today</button><button data-tab="garden"><span>🌱</span>Garden</button><button data-tab="water"><span>💧</span>Water</button><button data-tab="weather"><span>⛅</span>Weather</button><button data-tab="journal"><span>📓</span>Journal</button><button data-tab="more"><span>⚙️</span>More</button><button data-tab="soil"><span>🪱</span>Soil</button></nav>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div><div class="toast" id="toast"></div>
 <script>
 const KEY='garden-ai-v6';
@@ -142,14 +142,14 @@ const defaults={settings:{city:'Rogersville, Alabama',lat:34.8265,lon:-87.2861,z
 {id:'cucumber',name:'Cucumbers',emoji:'🥒',depth:12,interval:2,sun:'Full sun',stage:'Growing',moisture:55,notes:'Consistent moisture matters most during flowering and fruit set.'},
 {id:'watermelon',name:'Watermelons',emoji:'🍉',depth:18,interval:3,sun:'Full sun',stage:'Growing',moisture:50,notes:'Water deeply and give vines room to run.'},
 {id:'strawberry',name:'Strawberries',emoji:'🍓',depth:8,interval:2,sun:'Full sun',stage:'Growing',moisture:60,notes:'Keep the root zone evenly moist without keeping crowns wet.'}],rain:[],water:[],journal:[],done:{},weather:null,lastWeather:0};
-let S=load(),busy=false;
+let S=load(),busy=false;window.S=S;
 function load(){const legacyKeys=['garden-ai-v1','garden-ai-v2','garden-ai-v3','garden-ai-v4','garden-ai-v5'];try{const raw=localStorage.getItem(KEY);let parsed=raw?JSON.parse(raw):null;if(!parsed||typeof parsed!=='object'){for(const k of legacyKeys){try{const lv=JSON.parse(localStorage.getItem(k)||'null');if(lv&&typeof lv==='object'){parsed=lv;break}}catch{}}if(!parsed||typeof parsed!=='object')parsed={}}return sanitizeState(deepMerge(defaults,parsed))}catch{try{return structuredClone(defaults)}catch{return JSON.parse(JSON.stringify(defaults))}}}
 function clampNum(x,min,max,fb){const n=Number(x);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fb}
 function finNum(x,fb,min,max,strictMin){if(x==null||x==='')return fb;const n=Number(x);if(!Number.isFinite(n))return fb;if(strictMin&&n<min)return fb;return Math.max(min,Math.min(max,n))}
 function num(x,fb=0){const n=Number(x);return Number.isFinite(n)?n:(fb===undefined?0:fb)}
 function sanitizeState(s){if(!s||typeof s!=='object')return structuredClone(defaults);for(const k of ['rain','water','journal'])if(!Array.isArray(s[k]))s[k]=[];if(!Array.isArray(s.plants))s.plants=[];s.plants.forEach(p=>{p.moisture=finNum(p.moisture,50,0,100);p.depth=finNum(p.depth,12,1,60,true);p.interval=finNum(p.interval,3,1,30,true)});if(!s.settings||typeof s.settings!=='object')s.settings=structuredClone(defaults.settings);if(!Number.isFinite(Number(s.settings.lat)))s.settings.lat=defaults.settings.lat;if(!Number.isFinite(Number(s.settings.lon)))s.settings.lon=defaults.settings.lon;if(!s.done||typeof s.done!=='object')s.done={};return s}
 function deepMerge(a,b){const o=structuredClone(a);for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&o[k])o[k]=deepMerge(o[k],b[k]);else o[k]=b[k]}return o}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}} const $=x=>document.getElementById(x); const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function save(){try{window.S=S;localStorage.setItem(KEY,JSON.stringify(S))}catch{}} const $=x=>document.getElementById(x); const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function key(d=new Date()){return d.toISOString().slice(0,10)} function fmt(d){return new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric'}).format(d)} function days(n){let d=new Date();d.setDate(d.getDate()-n);return d}
 function loggedRain(n){try{const cut=days(n).toISOString().slice(0,10);return (Array.isArray(S.rain)?S.rain:[]).filter(x=>x&&x.date>=cut).reduce((a,x)=>a+num(x.amount,0),0)}catch{return 0}}
 function forecastRain(){try{const r=S.weather&&S.weather.daily&&Array.isArray(S.weather.daily.rain)?S.weather.daily.rain.slice(0,7):[];return r.reduce((a,x)=>a+num(x,0),0)||0}catch{return 0}}
@@ -183,11 +183,11 @@ function journalModal(){open(`<h3>New garden note</h3><div class="field"><label>
 function journalSave(){const text=$('jx').value.trim().slice(0,2000);if(!text)return toast('Write an observation first');if(!Array.isArray(S.journal))S.journal=[];S.journal.push({ts:Date.now(),title:$('jt').value.trim().slice(0,200)||'Garden note',text});save();close();toast('Note saved');render()}
 function settingsSave(){S.settings.city=$('city').value.trim()||'My Garden';const la=Number($('lat').value),lo=Number($('lon').value);if(Number.isFinite(la)&&la>=-90&&la<=90)S.settings.lat=la;if(Number.isFinite(lo)&&lo>=-180&&lo<=180)S.settings.lon=lo;S.settings.zone=$('zoneInput').value.trim()||'7b/8a';S.weather=null;S.lastWeather=0;save();render();weather(true)}
 function geo(){if(!navigator.geolocation)return toast('Location unavailable');navigator.geolocation.getCurrentPosition(p=>{S.settings.lat=p.coords.latitude;S.settings.lon=p.coords.longitude;S.settings.city='Current location';S.weather=null;S.lastWeather=0;save();render();weather(true)},()=>toast('Location permission was not granted'))}
-function resetAll(){if(confirm('Reset all local garden data?')){localStorage.removeItem(KEY);S=load();render();weather(true)}}
+function resetAll(){if(confirm('Reset all local garden data?')){localStorage.removeItem(KEY);S=load();window.S=S;render();weather(true)}}
 function open(html){$('sheet').innerHTML=html;$('modal').classList.add('open')}function close(){$('modal').classList.remove('open')}$('modal').onclick=e=>{if(e.target.id==='modal')close()};let tt;function toast(x){clearTimeout(tt);$('toast').textContent=x;$('toast').classList.add('show');tt=setTimeout(()=>$('toast').classList.remove('show'),2200)}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));window.scrollTo(0,0)});
 window.addEventListener('online',()=>weather(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)weather(false)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 render();weather(false);
 </script>
-<script src="./garden-enhancements.js" defer></script><script src="./garden-v4.js" defer></script><script src="./garden-v5.js" defer></script></body></html>
+<script src="./garden-enhancements.js" defer></script><script src="./garden-v4.js" defer></script><script src="./garden-v5.js" defer></script><script src="./garden-soil.js" defer></script></body></html>
