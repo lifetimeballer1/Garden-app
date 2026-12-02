@@ -55,4 +55,4 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 - Existing legacy harvest notes remain readable and deletable; new structured records can be edited or deleted.
 - Totals are grouped by bed, crop and unit. Units are never silently converted or combined.
 - Harvest entries remain part of the existing enhancements backup export/import payload.
-- Manual checks: add/edit/delete a harvest; verify bed choices reflect Soil bed profiles; check same-unit totals and separate-unit totals; verify a legacy harvest entry remains visible; export/import a backup and confirm harvest entries survive; test a local date near midnight.
+- Manual checks: add/edit/delete a harvest; verify bed choices reflect Soil bed profiles; rename a bed and confirm harvest history follows it; check same-unit totals and separate-unit totals; verify a legacy harvest entry remains visible; export/import a backup and confirm harvest entries survive; test a local date near midnight.
