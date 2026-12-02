@@ -74,3 +74,14 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 6. Install/update the PWA and confirm the refreshed colors and GUI load after the service-worker cache update.
 7. Repeat key workflows offline and confirm existing local records remain intact.
 8. Perform a real-device iPhone pass for safe areas, keyboard behavior, touch targets and screen transitions before merging.
+
+
+### Dashboard and Soil workspace refinement
+
+- Today now groups task completion, next steps, quick actions and crop-health summaries into a clearer scan order.
+- Task progress is exposed as an accessible progress indicator; empty task and crop states provide clear next actions.
+- Soil workspace actions are grouped into bed/lab planning and compost/organic-input management; data export is easier to locate.
+- The Soil shortcut uses the primary navigation handler so active-tab and accessibility state stay synchronized.
+- Service-worker cache advanced to v16 for the updated app shell and Soil module.
+
+Additional manual checks: complete and uncomplete a task and verify the progress indicator updates; test the no-crops/zero-task empty states; open each Today quick action; navigate to Soil using both the bottom tab and dashboard shortcut and verify the active tab remains correct; confirm soil export still downloads the same records.
