@@ -32,7 +32,7 @@ function el(id){return document.getElementById(id);}
 function field(label,id,type,value,extra){var attrs='';if(obj(extra))Object.keys(extra).forEach(function(k){attrs+=' '+k+'="'+esc(extra[k])+'"';});else if(extra)attrs=' '+extra;return '<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(value||'')+'"'+attrs+'></div>';}
 function select(label,id,options,value){return '<div class="field"><label for="'+id+'">'+label+'</label><select id="'+id+'">'+options.map(function(o){return '<option value="'+esc(o)+'" '+(o===value?'selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select></div>';}
 function val(id){return el(id)?el(id).value.trim():'';}
-function numval(id){var v=Number(val(id));return Number.isFinite(v)?v:null;}
+function numval(id){var raw=val(id);if(raw==='')return null;var v=Number(raw);return Number.isFinite(v)?v:null;}
 function btn(label,fn,primary){return '<button class="gxbtn '+(primary?'primary':'')+'" onclick="'+fn+'">'+label+'</button>';}
 function styles(){
  if(el('gsoil-style'))return;
