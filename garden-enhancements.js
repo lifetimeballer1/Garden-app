@@ -111,7 +111,7 @@ function esc(s) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c;
   });
 }
-function todayStr() { return new Date().toISOString().slice(0, 10); }
+function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function S() { return (typeof window.S !== 'undefined' && isObj(window.S)) ? window.S : null; }
 function plants() {
   var s = S();
@@ -228,7 +228,31 @@ var LOG_CFG = {
   pests: ['🐛 Pest & Disease Log', 'Pest or symptom', 'Severity (1–5)', 'What you did'],
   harvest: ['🧺 Harvest Log', 'Crop', 'Amount', 'Notes']
 };
+function harvestBeds() {
+  var beds = typeof window.gsBedNames === 'function' ? window.gsBedNames() : [];
+  return ['Whole garden'].concat(arr(beds)).filter(function (v, i, a) { return a.indexOf(v) === i; });
+}
+function harvestUnits() { return ['lb', 'oz', 'g', 'kg', 'count', 'baskets']; }
+function harvestForm(record) {
+  var h = record || {}, bedOptions = harvestBeds(), units = harvestUnits();
+  var crop = h.crop || h.a || '';
+  var amount = h.amount != null ? h.amount : '';
+  var unit = h.unit || 'lb';
+  var date = h.date || todayStr();
+  var note = h.notes != null ? h.notes : (h.c || '');
+  var bed = h.bed || 'Whole garden';
+  modal('<h3>🧺 ' + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
+    '<div class="field"><label>Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
+    '<div class="field"><label>Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="grid"><div class="field"><label>Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
+    '<div class="field"><label>Unit</label><select id="gh-unit">' + units.map(function (x) { return '<option ' + (x === unit ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="field"><label>Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
+    '<div class="field"><label>Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
+    '<div class="actions"><button class="gxbtn primary" onclick="gxSaveHarvest(' + (record ? X.harvest.indexOf(record) : -1) + ')">Save harvest</button>' +
+    '<button class="gxbtn" onclick="records(\'harvest\',\'Harvest\',\'🧺\')">Cancel</button></div>');
+}
 function logForm(kind) {
+  if (kind === 'harvest') return harvestForm(null);
   var c = LOG_CFG[kind];
   if (!c) return;
   modal('<h3>' + c[0] + '</h3><div class="field"><label>' + esc(c[1]) + '</label><input id="gx1"></div>' +
@@ -251,25 +275,71 @@ window.gxSaveLog = function (kind) {
   toastMsg('Garden record saved');
   rerender();
 };
+window.gxSaveHarvest = function (index) {
+  var crop = document.getElementById('gh-crop').value.trim();
+  var bed = document.getElementById('gh-bed').value;
+  var raw = document.getElementById('gh-amount').value;
+  var amount = raw === '' ? NaN : Number(raw);
+  var unit = document.getElementById('gh-unit').value;
+  var date = document.getElementById('gh-date').value;
+  var notes = document.getElementById('gh-notes').value.trim().slice(0, 2000);
+  if (!crop || !bed || !date || !Number.isFinite(amount) || amount <= 0 || harvestUnits().indexOf(unit) < 0) {
+    toastMsg('Enter a crop, bed, date and positive amount with a valid unit.');
+    return;
+  }
+  var item = { id: index >= 0 && X.harvest[index] ? (X.harvest[index].id || 'harvest-' + Date.now()) : 'harvest-' + Date.now(),
+    ts: index >= 0 && X.harvest[index] ? num(X.harvest[index].ts, Date.now()) : Date.now(),
+    date: date, a: crop, b: String(amount) + ' ' + unit, c: notes,
+    crop: crop, bed: bed, amount: amount, unit: unit, notes: notes };
+  if (index >= 0 && X.harvest[index]) X.harvest[index] = item;
+  else X.harvest.push(item);
+  saveX();
+  records('harvest', 'Harvest', '🧺');
+  toastMsg(index >= 0 ? 'Harvest updated' : 'Harvest saved');
+};
+function harvestSummary(list) {
+  var groups = {};
+  list.forEach(function (x) {
+    if (x.amount == null || !x.unit || !Number.isFinite(Number(x.amount))) return;
+    var key = (x.bed || 'Whole garden') + '|' + (x.crop || x.a || 'Crop not named') + '|' + x.unit;
+    groups[key] = (groups[key] || 0) + Number(x.amount);
+  });
+  var keys = Object.keys(groups).sort();
+  return keys.length ? '<div class="section">Totals by bed, crop and unit</div><div class="gxlist">' +
+    keys.map(function (k) { var p = k.split('|'); return '<div><b>' + esc(p[1]) + '</b><div class="small">' +
+      esc(p[0]) + ' · ' + groups[k].toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' ' + esc(p[2]) + '</div></div>'; }).join('') +
+    '</div><p class="small">Totals include structured entries only. Different units are kept separate; older entries are not guessed or converted.</p>' :
+    '<p class="small">Add structured harvest entries to see totals. Older harvest notes remain in your history.</p>';
+}
 function records(kind, title, emoji) {
   var list = arr(X[kind]).slice().sort(function (a, b) { return num(b && b.ts) - num(a && a.ts); });
   modal('<h3>' + emoji + ' ' + esc(title) + '</h3><div class="actions">' +
     '<button class="gxbtn primary" onclick="gxForm(\'' + kind + '\')">＋ Add record</button></div>' +
-    '<div class="gxlist" style="margin-top:10px">' + (list.length ? list.map(function (x, i) {
-      return '<div><div class="row"><b>' + esc(x.a) + '</b><span class="small">' + esc(x.date) + '</span></div>' +
-        '<div class="small">' + esc(x.b || '') + (x.c ? ' · ' + esc(x.c) : '') + '</div>' +
-        '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + i + ')">Delete</button></div>';
+    (kind === 'harvest' ? harvestSummary(list) : '') +
+    '<div class="gxlist" style="margin-top:10px">' + (list.length ? list.map(function (x) {
+      var actualIndex = X[kind].indexOf(x);
+      var detail = kind === 'harvest' && x.amount != null
+        ? esc(x.amount) + ' ' + esc(x.unit || '') + ' · ' + esc(x.bed || 'Whole garden')
+        : esc(x.b || '') + (x.c ? ' · ' + esc(x.c) : '');
+      return '<div><div class="row"><b>' + esc(x.crop || x.a) + '</b><span class="small">' + esc(x.date) + '</span></div>' +
+        '<div class="small">' + detail + '</div>' +
+        (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
+        '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + actualIndex + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No records yet.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>');
 }
+window.gxEditHarvest = function (index) {
+  if (index < 0 || !X.harvest[index]) return;
+  harvestForm(X.harvest[index]);
+};
 window.gxForm = function (k) {
   if (typeof window.close === 'function') window.close();
   setTimeout(function () { logForm(k); }, 0);
 };
 window.gxDelete = function (k, i) {
   if (!Array.isArray(X[k])) return;
-  var sorted = X[k].slice().sort(function (a, b) { return num(b && b.ts) - num(a && a.ts); });
-  var target = sorted[i];
+  var target = X[k][i];
+  if (!target) return;
   X[k] = X[k].filter(function (x) { return x !== target; });
   saveX();
   toastMsg('Record deleted');
