@@ -208,7 +208,7 @@ window.gsSaveInput=function(){
  if(x.material.indexOf('Raw manure')===0)hostToast('Raw manure logged and added to the safety tracker with a conservative 120-day interval.');
 };
 function gsCompost(){
- show('<h3>♻️ Compost manager</h3><p class="gs-muted">Track batches from ingredients through active heating, turning and curing. Calendar age alone does not prove compost is pathogen-safe or finished.</p><div class="gs-actions">'+btn('＋ New batch','gsCompostForm()',true)+'</div><div class="gs-list">'+(state.compost.length?state.compost.map(function(c,i){return '<div><div class="row"><b>'+esc(c.name)+'</b><span class="gs-chip">'+esc(c.status)+'</span></div><div class="gs-muted">Started '+esc(c.started)+' · '+daysSince(c.started)+' days tracked · '+esc(c.materials||'')+'</div><div class="gs-muted">Latest temperature: '+esc(c.temp||'not logged')+' · Moisture: '+esc(c.moisture||'not logged')+'</div><div class="gs-actions">'+btn('Update','gsCompostUpdate('+i+')')+btn('Delete','gsCompostDelete('+i+')')+'</div></div>';}).join(''):'<div class="gs-empty">No batches yet. Create one to track your pile.</div>')+'</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
+ show('<h3>♻️ Compost manager</h3><p class="gs-muted">Track batches from ingredients through active heating, turning and curing. Calendar age alone does not prove compost is pathogen-safe or finished.</p><div class="gs-actions">'+btn('＋ New batch','gsCompostForm()',true)+'</div><div class="gs-list">'+(state.compost.length?state.compost.map(function(c,i){return '<div><div class="row"><b>'+esc(c.name)+'</b><span class="gs-chip">'+esc(c.status)+'</span></div><div class="gs-muted">Started '+esc(c.started)+' · '+daysSince(c.started)+' days tracked · '+esc(c.materials||'')+'</div><div class="gs-muted">Latest temperature: '+esc(c.temp||'not logged')+' · Moisture: '+esc(c.moisture||'not logged')+'</div>'+(Array.isArray(c.readings)&&c.readings.length?'<div class="gs-muted">Recent readings: '+c.readings.slice(-3).reverse().map(function(r){return esc(r.date)+' '+esc(r.time||'')+': '+esc(r.temp)+'°F';}).join(' · ')+'</div>':'')+'<div class="gs-actions">'+btn('Update','gsCompostUpdate('+i+')')+btn('Delete','gsCompostDelete('+i+')')+'</div></div>';}).join(''):'<div class="gs-empty">No batches yet. Create one to track your pile.</div>')+'</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
 }
 window.gsCompost=gsCompost;
 window.gsCompostForm=function(){
@@ -225,7 +225,8 @@ window.gsCompostUpdate=function(i){
 };
 window.gsSaveCompostUpdate=function(i){
  var c=state.compost[i];if(!c)return;
- c.status=val('gcu-status');c.temp=val('gcu-temp');c.moisture=val('gcu-moist');
+ c.status=val('gcu-status');var tempText=val('gcu-temp'),temp=tempText===''?null:Number(tempText);if(temp!==null&&(!Number.isFinite(temp)||temp<0||temp>200))return hostToast('Enter a compost temperature from 0 to 200°F.');c.temp=temp===null?'':String(temp);c.moisture=val('gcu-moist');
+ if(temp!==null){if(!Array.isArray(c.readings))c.readings=[];var now=new Date();c.readings.push({date:today(),time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),temp:temp,moisture:c.moisture});if(c.readings.length>100)c.readings=c.readings.slice(-100);}
  if(!Array.isArray(c.notes))c.notes=[];
  if(val('gcu-notes'))c.notes.push({date:today(),text:val('gcu-notes').slice(0,1000)});
  if(!Array.isArray(c.turns))c.turns=[];
