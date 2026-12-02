@@ -9,7 +9,7 @@ function S(){return isObj(window.S)?window.S:null}
 function saveH(){try{if(typeof window.save==='function')window.save()}catch(e){}}
 function rer(){try{if(typeof window.render==='function')window.render()}catch(e){}}
 function toast(x){try{if(typeof window.toast==='function')window.toast(x)}catch(e){}}
-function modal(h){try{if(typeof window.open==='function')window.open(h);else{document.getElementById('sheet').innerHTML=h;document.getElementById('modal').classList.add('open')}}catch(e){}}
+function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else{var m=document.getElementById('modal'),s=document.getElementById('sheet');if(m&&s){s.innerHTML=h;m.classList.add('open')}}}catch(e){}}
 /* id,name,emoji,depthIn,spacingIn,sun,phLo,phHi,germDays,matDays,inWksBeforeLastFrost(99=direct),outWksAfterLastFrost,waterInWk,notes */
 var DB=[
 ['tomato','Tomato','\u{1F345}',18,24,'Full sun',6,6.8,7,75,6,2,1.5,'Sucker below 1st flower. Mulch, deep soak.'],
