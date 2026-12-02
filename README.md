@@ -98,6 +98,17 @@ Additional manual checks: complete and uncomplete a task and verify the progress
 Additional checks: compare the crop count and average against the saved plants; test zero, one and many crops; verify Dry/Watch/Good/Wet moisture states; open Plant details & edit and save an existing crop; add and delete a crop; follow the watering queue shortcut; confirm notes with special characters display safely; reload and verify all existing plant records are unchanged.
 
 
+### Adaptive weekly winter priorities
+
+- Adds a Monday-reset weekly checklist to Today during the winter/off-season window, using the garden's local calendar and saved compost-pile records.
+- Priorities adapt to whether a pile exists, whether moisture is low, whether center-temperature readings are older than seven days, and whether the pile has gone more than ten days without a turn.
+- Turning is framed as an inspection prompt, not a mandatory schedule; users are told to turn only when the pile needs airflow or is compacted/sour.
+- Adds soil-test/bed-cover review and seasonal seed or seed-starting preparation.
+- Weekly completion state is stored additively in `S.settings.weeklyGardenChecks`; existing garden, crop and compost records are unchanged.
+- Advances the service-worker cache to v20.
+
+Additional checks: verify checklist date uses local Monday, completion persists after reload and resets next week, missing/old readings trigger the right prompts, dry piles trigger moisture checks, no-pile state links to pile creation, and no weekly panel appears outside the winter window.
+
 ### Seasonal crop timeline
 
 - Adds optional planted/sown and target first-harvest dates to each crop; both fields remain blank unless the user enters a date.
