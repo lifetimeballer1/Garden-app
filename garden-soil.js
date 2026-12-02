@@ -29,7 +29,7 @@ function show(html){var modal=document.getElementById('modal'),sheet=document.ge
 function close(){if(typeof window.close==='function')window.close();else document.getElementById('modal')?.classList.remove('open');}
 function refresh(){render();if(typeof window.render==='function')window.render();}
 function el(id){return document.getElementById(id);}
-function field(label,id,type,value,extra){return '<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(value||'')+'" '+(extra||'')+'></div>';}
+function field(label,id,type,value,extra){var attrs='';if(obj(extra))Object.keys(extra).forEach(function(k){attrs+=' '+k+'="'+esc(extra[k])+'"';});else if(extra)attrs=' '+extra;return '<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(value||'')+'"'+attrs+'></div>';}
 function select(label,id,options,value){return '<div class="field"><label for="'+id+'">'+label+'</label><select id="'+id+'">'+options.map(function(o){return '<option value="'+esc(o)+'" '+(o===value?'selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select></div>';}
 function val(id){return el(id)?el(id).value.trim():'';}
 function numval(id){var v=Number(val(id));return Number.isFinite(v)?v:null;}
@@ -51,7 +51,7 @@ function render(){
  var t=totals(),last=state.tests.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');})[0];
  screen.innerHTML='<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Keep soil tests, beds, compost batches, manure safety dates and every organic input in one place. Recommendations stay grounded in your records—not guesswork.</p></div>'+
  '<div class="gsgrid"><div class="gsstat"><span class="label">Garden beds</span><b>'+state.beds.length+'</b><span class="gs-muted">'+t.area.toFixed(0)+' sq ft recorded</span></div><div class="gsstat"><span class="label">Compost batches</span><b>'+t.active+'</b><span class="gs-muted">in progress</span></div><div class="gsstat"><span class="label">Soil tests</span><b>'+state.tests.length+'</b><span class="gs-muted">'+(last?'Latest '+esc(last.date):'No test recorded')+'</span></div><div class="gsstat"><span class="label">Input records</span><b>'+state.inputs.length+'</b><span class="gs-muted">amendments & feeds</span></div></div>'+
- '<div class="section">Your soil workspace</div><div class="card"><div class="gs-actions">'+btn('🧪 Soil test history','gsTests()',true)+btn('🪱 Bed profiles','gsBeds()')+btn('🧮 Amendment calculator','gsCalc()')+btn('🌿 Organic input log','gsInputs()')+btn('♻️ Compost manager','gsCompost()')+btn('🐄 Manure safety tracker','gsManure()')+'</div></div>'+
+ '<div class="section">Your soil workspace</div><div class="card"><div class="gs-actions">'+btn('🧪 Soil test history','gsTests()',true)+btn('🪱 Bed profiles','gsBeds()')+btn('🧮 Amendment calculator','gsCalc()')+btn('🌿 Organic input log','gsInputs()')+btn('♻️ Compost manager','gsCompost()')+btn('🐄 Manure safety tracker','gsManure()')+btn('⬇️ Export soil data','gsExport()')+'</div></div>'+
  '<div class="section">Latest soil intelligence</div>'+insights()+
  '<div class="section">Recent activity</div><div class="card"><div class="gs-list">'+recent()+'</div></div>'+
  '<div class="gs-note"><b>Important:</b> Organic does not automatically mean harmless or balanced. Compost and manure can add phosphorus and salts; fish products can supply nutrients quickly. Soil tests and product labels should guide rates.</div>';
@@ -108,11 +108,10 @@ window.gsSaveBed=function(i){
 };
 window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.beds.splice(i,1);save();gsBeds();}};
 window.gsCalc=function(){
- var opts=state.beds.map(function(b,i){return '<option value="'+i+'">'+esc(b.name)+' ('+b.area.toFixed(1)+' sq ft)</option>';}).join('');
+ var opts=state.beds.map(function(b){return '<option value="'+esc(b.name)+'">'+esc(b.name)+' ('+b.area.toFixed(1)+' sq ft)</option>';}).join('');
  show('<h3>🧮 Amendment volume calculator</h3><p class="gs-muted">Calculates volume only—not a fertilizer recommendation. Choose a target depth based on your soil plan or local extension advice.</p>'+(opts?select('Use saved bed','gsc-bed',['Custom area'].concat(state.beds.map(function(b){return b.name;})),'Custom area'):'')+'<div class="gsgrid">'+field('Area (square feet)','gsc-area','number',opts?'':'100',{min:'0',step:'0.1'})+field('Layer depth (inches)','gsc-depth','number','1',{min:'0',step:'0.25'})+'</div><div class="gs-actions">'+btn('Calculate volume','gsCalcRun()',true)+'</div><div id="gsc-result" class="gs-note">Enter the bed area and planned layer depth.</div><div class="gs-actions">'+btn('Close','close()')+'</div>');
- if(state.beds.length){el('gsc-bed').onchange=function(){var i=Number(this.value)-1;if(i>=0&&state.beds[i])el('gsc-area').value=state.beds[i].area;};}
+ if(state.beds.length){el('gsc-bed').onchange=function(){var i=state.beds.findIndex(function(b){return b.name===this.value;},this);if(i>=0)el('gsc-area').value=state.beds[i].area;};}
 };
-window.gsCalc=gsCalc;
 window.gsCalcRun=function(){
  var area=numval('gsc-area'),depth=numval('gsc-depth');
  if(area===null||depth===null||area<=0||depth<=0||depth>12)return hostToast('Enter a positive area and a depth no greater than 12 inches.');
