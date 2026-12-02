@@ -47,7 +47,7 @@ function totals(){
 }
 function seasonProfile(){
  var d=new Date(),m=d.getMonth()+1,y=d.getFullYear();
- var settings=window.S&&window.S.settings?window.S.settings:{};
+ var hostState=typeof S!=='undefined'?S:null;var settings=hostState&&hostState.settings?hostState.settings:{};
  var city=settings.city||'Your garden location',zone=settings.zone||'USDA zone not set';
  var phase=(m===12||m===1)?'Early winter':m===2?'Late winter':(m===3||m===4)?'Early spring':(m>=9&&m<=11)?'Fall preparation':'Growing season';
  var tasks={
@@ -100,7 +100,7 @@ function seasonPanel(){
   return '<div class="gs-season-task '+(checked?'is-done':'')+'"><button class="gs-check" aria-label="'+(checked?'Mark incomplete':'Mark complete')+'" onclick="gsSeasonToggle(\''+t[0]+'\')">'+(checked?'✓':'○')+'</button><div><b>'+esc(t[1])+'</b><p class="gs-muted">'+esc(t[2])+'</p></div></div>';
  }).join('');
  var weatherNote='';
- var weather=window.S&&window.S.weather&&window.S.weather.daily;
+ var hostState=typeof S!=='undefined'?S:null;var weather=hostState&&hostState.weather&&hostState.weather.daily;
  if(weather&&Array.isArray(weather.rain)){
   var rain=weather.rain.slice(0,7).reduce(function(a,v){return a+n(v,0);},0);
   if(rain>=1.5)weatherNote='<div class="gs-note">Forecast shows about '+rain.toFixed(1)+' inches of rain over 7 days. Avoid spreading loose amendments ahead of heavy rain, and stay off saturated beds.</div>';
