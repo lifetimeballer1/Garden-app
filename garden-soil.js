@@ -61,7 +61,7 @@ function insights(){
  if(!state.beds.length)out.push('Add your garden beds and their growing areas to calculate amendment volumes.');
  if(!test)out.push('Record a soil test. pH, phosphorus, potassium and organic matter are more useful than guessing at fertilizer.');
  else {var age=daysSince(test.date);out.push('Latest soil test: '+esc(test.date)+(age>365?' — over a year old; consider retesting.':' — keep its lab recommendations attached to your plan.'));if(test.ph!=null&&test.ph!=='')out.push('Recorded pH: '+esc(test.ph)+'. Use the lab/crop recommendation before adding lime or sulfur.');}
- var raw=state.manure.filter(function(m){return m.type==='Raw manure';});
+ var raw=state.manure.slice();
  raw.forEach(function(m){var wait=m.contact==='Soil-contact crop'?120:90,remain=Math.max(0,wait-daysSince(m.date));out.push((remain?'Manure harvest interval: ':'Manure interval reached: ')+esc(m.material)+' — '+(remain?remain+' days remain':'check records and local guidance')+'.');});
  if(state.compost.some(function(c){return c.status!=='Finished';}))out.push(state.compost.filter(function(c){return c.status!=='Finished';}).length+' compost batch(es) are still being tracked. Confirm temperature, moisture, turning and curing before use.');
  if(!out.length)out.push('Your soil workspace is ready. Keep test results and input records current to improve recommendations.');
