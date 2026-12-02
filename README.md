@@ -35,7 +35,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 
 1. `node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'));console.log('manifest OK')"` — manifest parses.
 2. `node --check sw.js && echo "sw.js OK"` — worker syntax valid.
-3. Open `index.html` from disk — Today, Garden, Soil, Water and More render; Weather and Journal open from More and provide a clear return path. Confirm v4 and v5 tools still load. Confirm v4 and v5 tools still load.
+3. Open `index.html` from disk — Today, Garden, Soil, Water and More render; Weather and Journal open from More and provide a clear return path. Confirm v4 and v5 tools still load.
 4. In Soil, confirm fall/winter/early-spring tasks follow the current date and saved USDA frost zone; test Rogersville 7b/8a and a colder zone, mark tasks complete, reload, and verify this month's progress persists.
 5. Open the existing v5 wood-chip pile tracker from the Soil coach; verify prior pile records remain visible.
 6. Record a sample soil report with pH, buffer pH, organic matter, CEC, P/K/Ca/Mg, lab nutrient ratings and the lab's exact recommendations; save, reopen history and verify every value and unit is preserved.
