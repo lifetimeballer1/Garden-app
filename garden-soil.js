@@ -256,6 +256,7 @@ window.gsOpen=function(){
  document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='soil');});
  window.scrollTo(0,0);render();
 };
+if(typeof window.gxSeason==='function')window.gxSeason=function(){window.gsOpen();};
 window.gsExport=exportData;
 function init(){
  var nav=document.querySelector('.nav');
