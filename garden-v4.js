@@ -47,15 +47,15 @@ function fmtD(d){return d?d.toLocaleDateString('en-US',{month:'short',day:'numer
 function planFor(row,zone){var f=frostFor(zone),last=f[0];var o={lastFrost:last,firstFrost:f[1]};if(row[10]>=90){o.mode='direct';o.sowOut=fmtD(addDays(last,row[11]))}else{o.mode='indoor';o.sowIn=fmtD(addDays(last,-row[10]));o.sowOut=fmtD(addDays(last,row[11]))}return o}
 /* Generic inputs: works for fish/manure compost + anything else */
 var INPUTS=[
-['compost-fish','Fish + manure compost','1-1-1','1/2in topdress, fork in lightly',60,'Your pile: fish + manure. Cure till earthy, no smell. Great base for everything.'],
-['fish-emul','Fish emulsion','5-2-2','2 Tbsp/gal, water in',14,'Fast N boost. Best for leafy growth + transplants. Smelly: apply evening.'],
-['cow-manure','Composted cow manure','0.6-0.4-0.5','1in topdress or 5gal/25sqft',60,'Gentle, safe. Never use fresh on carrots/roots.'],
-['chicken-manure','Composted chicken manure','3-2-1','1/2in, keep off stems',60,'Hot: compost first. Strong N for corn/brassicas.'],
-['blood','Blood meal','12-0-0','1 cup/20sqft',30,'N rescue for pale leaves. Water in, keep from pets.'],
-['bone','Bone meal','3-15-0','1 Tbsp/planting hole',90,'P for roots/fruit. Good at transplant for tomato/pepper.'],
-['mulch','Wood-chip / straw mulch','0-0-0','3in, pull back 3in from stems',90,'Outdoor in-ground: holds moisture, feeds fungi. Top up spring/fall.'],
-['lime','Garden lime','pH+','per soil test (~5lb/100sqft)',180,'Only if pH<6. Retest yearly.'],
-['sulfur','Elemental sulfur','pH-','per soil test (~1lb/100sqft)',180,'Only if pH>7. Slow: apply fall.']
+['compost-fish','Fish + manure compost','Varies by feedstock','Use only when mature; base amount on soil test and compost analysis',60,'Nutrient content varies. Confirm manure source and compost maturity; do not treat age alone as proof of safety.'],
+['fish-emul','Fish emulsion / hydrolysate','Use product label','Follow the exact product label; record label N-P-K',14,'Liquid fish products differ in concentration. Do not use a generic dilution or rate.'],
+['cow-manure','Composted cow manure','Varies by source','Use soil-test guidance and material analysis',60,'Use composted material for food beds. Ask about hay/pasture herbicides before using.'],
+['chicken-manure','Composted poultry manure','Varies by source','Use soil-test guidance and material analysis',60,'Can be nutrient-dense and salty. Compost properly and avoid repeated phosphorus loading.'],
+['blood','Blood meal','Use product label','Only when a soil/crop plan identifies a nitrogen need',30,'Concentrated nitrogen; follow label directions and keep away from pets.'],
+['bone','Bone meal','Use product label','Only when a soil test identifies a phosphorus need',90,'Do not add phosphorus by habit; excess phosphorus can accumulate in garden soil.'],
+['mulch','Wood-chip surface mulch','No fertilizer analysis','2–3in surface layer; keep away from stems and crowns',90,'Keep chips on top as mulch. Do not mix fresh high-carbon chips into vegetable-bed soil.'],
+['lime','Garden lime','pH amendment','Only at the soil-test rate',180,'Do not apply automatically. Soil-test pH and buffer recommendations determine need and rate.'],
+['sulfur','Elemental sulfur','pH amendment','Only at the soil-test rate',180,'Do not apply automatically. Soil-test pH and soil type determine need and rate.']
 ];
 function xStore(){try{var x=JSON.parse(localStorage.getItem('garden-ai-enhancements-v1')||'null');if(!isObj(x))return null;return x}catch(e){return null}}
 function xSave(x){try{localStorage.setItem('garden-ai-enhancements-v1',JSON.stringify(x))}catch(e){}}
