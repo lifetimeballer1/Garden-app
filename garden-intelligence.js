@@ -118,6 +118,43 @@
         }), 'moderate');
     }
 
+    // Turn the existing wood-chip tracker fields into practical, record-specific coaching.
+    // Only act on explicit numeric observations; blank or malformed values stay unknown.
+    woodPiles.forEach(function (pile) {
+      var moisture = pile && pile.moisture !== '' && pile.moisture != null ? Number(pile.moisture) : NaN;
+      var pileName = text(pile && pile.name) || 'Wood-chip pile';
+      if (Number.isFinite(moisture) && moisture >= 0 && moisture <= 100 && moisture < 35) {
+        add('wood-pile-dry-' + (text(pile.id) || 'record'), 82, 'warning',
+          pileName + ' is recorded as too dry (' + moisture + '%)',
+          'Add water gradually while mixing until the material feels like a wrung-out sponge. Recheck the center rather than soaking the pile all at once.',
+          'The saved pile moisture reading is below the tracker’s 35% dry threshold.',
+          [evidence('garden.compostPileTracker', pile, 'moisture', pile.moisture, 'Recorded pile moisture')], 'high');
+      } else if (Number.isFinite(moisture) && moisture <= 100 && moisture > 70) {
+        add('wood-pile-wet-' + (text(pile.id) || 'record'), 80, 'warning',
+          pileName + ' is recorded as very wet (' + moisture + '%)',
+          'Inspect for compaction or sour odor. Mix in dry leaves or wood chips and restore airflow; do not add more water until the pile is damp rather than soggy.',
+          'The saved pile moisture reading is above the tracker’s 70% wet threshold.',
+          [evidence('garden.compostPileTracker', pile, 'moisture', pile.moisture, 'Recorded pile moisture')], 'high');
+      }
+      if (pile && pile.n === false) {
+        add('wood-pile-nitrogen-' + (text(pile.id) || 'record'), 68, 'info',
+          pileName + ' has no nitrogen addition recorded',
+          'If this pile is intended to become compost, blend in nitrogen-rich material such as cow manure, grass clippings or vegetable scraps. Mix it through the chips; avoid a fixed bucket ratio.',
+          'The pile tracker’s nitrogen-added checkbox is currently off. This reflects the saved log, not a laboratory measurement of the pile.',
+          [evidence('garden.compostPileTracker', pile, 'n', false, 'Nitrogen addition recorded')], 'moderate');
+      }
+      var readings = arr(pile && pile.readings).filter(function (reading) {
+        return reading && dateOnly(reading.date) && Number.isFinite(Number(reading.temp));
+      }).sort(function (a, b) { return dateOnly(b.date) - dateOnly(a.date); });
+      if (readings.length && daysBetween(dateOnly(readings[0].date), now) > 7) {
+        add('wood-pile-temperature-' + (text(pile.id) || 'record'), 38, 'info',
+          'Update the temperature log for ' + pileName,
+          'Take a fresh center reading if you are actively managing this pile. Compare it with previous readings; a single temperature does not prove compost safety or maturity.',
+          'The most recent valid temperature record is more than seven days old.',
+          [evidence('garden.compostPileTracker', pile, 'readings', readings[0].date, 'Most recent temperature date')], 'high');
+      }
+    });
+
     var weather = obj(context.garden && context.garden.weather);
     if (!weather.payload || weather.stale === true) {
       add('weather-refresh', 48, 'info', 'Weather data is missing or stale',
