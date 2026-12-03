@@ -36,7 +36,8 @@ assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai
 assert(html.includes('window.location.reload()'), 'reset must reload modules after clearing their stored data');
 const backup = read('garden-enhancements.js');
 assert(backup.includes("version: 5") && backup.includes("'garden-ai-soil-v1'"), 'full backup must include a versioned soil-record snapshot');
-assert(backup.includes('soil: isObj(soil) ? soil : null'), 'full backup must package soil records with garden and enhancement data');
+assert(backup.includes('soil: isObj(soil) ? soil : { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} }'), 'full backup must preserve an empty soil store as an explicit snapshot');
+assert(backup.includes("Object.prototype.hasOwnProperty.call(j, 'soil')"), 'restore must distinguish older backups without soil from new backups with an empty soil store');
 assert(backup.includes('normalizeBackupEnhancements') && backup.includes('normalizeBackupSoil'), 'restore must normalize enhancement and soil schemas');
 assert(backup.includes('!recognized') && backup.includes('!Array.isArray(source[keys[i]])'), 'restore must reject empty or malformed enhancement/soil sections');
 assert(backup.includes('window.confirm('), 'restore must ask before replacing local records');
