@@ -140,7 +140,8 @@ const emptySample = engine.analyze({
   garden: { plants: [], weather: { payload: null, stale: null } },
   soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] }
 }, { now: '2026-12-03T12:00:00.000Z' });
-assert(emptySample.insights.some(x => x.id === 'soil-test-missing'), 'missing soil tests must be a data gap, not a guessed deficiency');
+assert(!emptySample.insights.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not create advisor prompts or warnings');
+assert(!emptySample.dataGaps.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not be reported as a data gap');
 assert(emptySample.insights.every(x => x.evidence.every(e => e.value === null || e.value !== undefined)), 'evidence values must be explicit');
 
 console.log('Garden AI static checks passed.');
