@@ -44,7 +44,7 @@ test('rain log saves from the Water section', async ({ page }) => {
 test('field journal creates and persists an observation', async ({ page }) => {
   await page.locator('.nav button[data-tab="more"]').click();
   await page.getByRole('button', { name: /Field journal/ }).click();
-  await page.getByRole('button', { name: /New note/ }).click();
+  await page.getByRole('button', { name: '＋ New note', exact: true }).first().click();
   await page.locator('#jt').fill('Winter bed check');
   await page.locator('#jx').fill('Wood-chip mulch is breaking down; beds remain covered.');
   await page.getByRole('button', { name: 'Save note' }).click();
