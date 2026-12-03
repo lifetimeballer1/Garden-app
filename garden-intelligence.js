@@ -144,6 +144,15 @@
         }), 'high');
     }
 
+    var season = obj(options.season);
+    var seasonTasks = arr(season.tasks).filter(function (task) { return Array.isArray(task) && task.length >= 3 && text(task[1]) && text(task[2]); });
+    if (season.phase && seasonTasks.length) {
+      var focusTask = seasonTasks[0];
+      add('seasonal-focus', 66, 'info', text(season.phase) + ': ' + text(focusTask[1]), text(focusTask[2]),
+        'This priority follows the saved garden location and USDA zone (' + (text(season.city) || 'location not set') + ', ' + (text(season.zone) || 'zone not set') + ') and the current local calendar date. Weather and actual bed conditions still determine when it is safe to act.',
+        [evidence('garden.settings', null, 'zone', season.zone || null, 'Saved USDA zone'), evidence('garden.settings', null, 'city', season.city || null, 'Saved garden location'), evidence('calendar', null, 'date', season.date instanceof Date ? season.date.toISOString().slice(0, 10) : season.date || null, 'Current local date')], 'moderate');
+    }
+
     insights.sort(function (a, b) { return b.priority - a.priority || a.id.localeCompare(b.id); });
     return {
       schemaVersion: 1,
