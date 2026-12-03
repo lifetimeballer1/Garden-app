@@ -11,7 +11,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function saveH(){try{if(typeof window.save==='function')window.save()}catch(e){}}
 function rer(){try{if(typeof window.render==='function')window.render()}catch(e){}}
 function toast(x){try{if(typeof window.toast==='function')window.toast(x)}catch(e){}}
-function modal(h){try{if(typeof window.open==='function')window.open(h);else{document.getElementById('sheet').innerHTML=h;document.getElementById('modal').classList.add('open')}}catch(e){}}
+function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else if(typeof window.openSheet==='function')window.openSheet(h)}catch(e){}}
 
 /* Groups follow plant family so the same bed is not replanted with the same family.
  * k=key, n=variety, c=common crop, e=emoji, d=root depth in, sp=spacing in,
