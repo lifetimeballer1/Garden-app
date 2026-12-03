@@ -26,6 +26,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 | `index.html` | App UI + inline logic (single file, premium dark theme) |
 | `garden-enhancements*.js` | Command Center: growth, logs, alerts, seasonal overview and backups |
 | `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
+| `garden-seedkit.js` | The 40-variety seed-kit library, grouped by plant family with zone-based sow and harvest windows |
 | `garden-soil.js` | Soil-test records and lab recommendations, bed profiles, organic input log, compost manager, manure safety and USDA-frost-zone-aware seasonal soil-preparation coach |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
@@ -152,3 +153,30 @@ Additional checks: test forecast lows of 37°F, 36°F, 33°F and 32°F; confirm 
 - Advances the service-worker cache to v22.
 
 Additional checks: test recent logged rain at 0.99 and 1.00 inches; forecast rain at 0.99 and 1.00 inches over three days; test both sources together; verify stale forecast rainfall is ignored; verify missing forecast plus no rain log produces a manual-check fallback; verify a low-rain fresh forecast never claims the bed is dry or workable.
+
+### Seed kit library (40 varieties)
+
+- Adds `garden-seedkit.js`: the 40 varieties in a Sereniseed organic 40-pack, grouped by plant family so rotation and pest planning stay together — Nightshades (8), Brassicas (5), Greens & salads (7), Roots & alliums (6), Peas, beans & okra (3), Squash, melons & cucumbers (6), Corn (1), Herbs (4).
+- Each variety carries days to maturity as a range, germination days, indoor-started vs direct-sown, spacing, root depth, sun, pH, weekly water and a picking note.
+- Sow, set-out and first-to-last harvest dates are derived from the saved USDA zone and last-frost date: indoors is counted back from last frost, set-out/sowing forward from it, and the harvest window is days to maturity plus a crop-typical picking period. The kit plans the upcoming season, so after last frost has passed it shows next spring's dates.
+- Varieties register into the existing `GV4.DB` crop database, so the v4 plant library, planting calendar, the Today weekly task card and the soil bed-rotation picker all include them. The soil crop-family lookup falls back to the kit's family map, so rotation warnings work for the new crop ids. Arugula is filed as a brassica for rotation even though it is listed with the salad greens for sowing.
+- The seed kit is the single source of truth for all 40 varieties: Bok Choy's older hand-written row was removed from `garden-v4.js` so the library, calendar and kit all read one record (direct sow, same dates). Do not re-add a kit variety to the v4 database, or the two copies will drift again.
+- Adding a variety creates a normal plant record (depth, watering interval, planned sow/set-out date, target first harvest, spacing/germination/maturity notes). Existing plants, waterings, harvests, soil records and settings are unchanged; nothing is written until a variety is added.
+- Dates are planning estimates from variety maturity ranges, not predictions. The packet instructions, local weather and actual crop development take precedence, and both dates stay editable on each plant.
+- Neighbours & spacing adds in-row and between-row spacing for all 40 varieties plus good-beside and keep-apart lists, one line per crop kind, so the four brassicas and the three lettuces share one neighbour list. Pairings come from the charts most seed companies and extensions agree on (basil with tomato, corn with beans, alliums apart from legumes, fennel apart from nearly everything); they are labelled as planning hints because pest-repelling evidence is mixed. Adding a variety writes its spacing and top neighbour pairings into the plant notes; a crop with no neighbour data shows a visible warning instead of an empty list.
+
+Manual checks: open Seed kit from More and confirm 40 varieties across the 8 groups; change the saved zone (7b/8a vs 5a) and confirm the windows shift; add a variety and confirm it appears on Garden with its planned dates and in the watering queue; open the soil bed-rotation picker and confirm kit varieties are listed and two nightshades in consecutive seasons raise a warning; reload and confirm existing plants and soil records are intact; open Neighbours & spacing from the kit and from More and confirm 27 crop-kind rows cover all 40 varieties with in-row and between-row spacing plus good/keep-apart lists; add a variety and confirm spacing and neighbours land in its notes; confirm the service-worker cache advanced to v35 and the seed-kit file is precached.
+
+Manual checks (closing dialogs, phone width): open Seed kit, Neighbours & spacing, All fall dates, the planting calendar and the soil test form, scroll each to the bottom, and confirm the × is still visible at the top-right and closes the sheet with one tap; confirm the sticky Close button at the foot of each sheet also closes it and the page scrolls again afterwards.
+
+### Seed-kit dates as weekly tasks on Today
+
+- Adds a Seed kit · this week card to Today, above Your next steps: a rolling seven-day window of Start indoors / Sow outdoors / Set out or transplant rows, each with its date and an Add button that writes the normal plant record.
+- Dates come from the same `plan()` the kit uses, so the kit, calendar and Today card cannot disagree. When no seed-kit date falls in the week, the card names the next three sowings by date instead of rendering an empty list.
+- Fall sowing is counted back from the saved zone's first frost: each window runs from the slowest days-to-maturity plus three weeks for harvest to the fastest plus one week, for the 20 cool-season varieties (greens, roots, brassicas, peas, bush beans, cilantro). Warm-season crops and the indoor-started storage onion are excluded.
+- The Today card lists only fall windows that are open now or open within four weeks, so a passed window never offers an Add button. All fall dates lists every window; passed ones are marked "too late for a fall crop" and have no Add button. Once first frost has passed, the fall block moves to next year's windows.
+- Sheet close controls call `closeSheet()` rather than `close()`: inline handlers resolve `close` against `document`, so `document.close` swallowed every pop-up's × and Close/Cancel buttons. All dialogs, including the seed kit, neighbours, fall and soil sheets, close again.
+- The sheet header (with its × button) is pinned to the top of the scrolling dialog, and the sheet's top padding moved inside that header. Long sheets — the 40-variety kit, neighbours, fall dates, calendar, library and soil test form — previously scrolled their × off screen (measured at y = −979 to −4912 px after scrolling to the bottom at 390 px wide), so closing meant scrolling back up. The × and the sticky footer Close/Cancel are now tappable at every scroll position.
+- Replaces the old v4 sow-window list on Today, which only matched crops already in the garden and repeated dates the kit already knows.
+
+Manual checks (weekly task card): a mid-February day in 7b/8a shows Start indoors with the tomato dates and Add buttons; an early-December day shows the next three sowings and no fall rows; mid-July and mid-August show fall windows as opens in N days / open now; switch the saved zone to 5a and confirm both spring and fall dates move; add a variety from the card and confirm it appears on Garden and the button becomes In garden; open All fall dates and confirm every row matches the kit's fall crop list.

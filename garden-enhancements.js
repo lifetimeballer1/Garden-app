@@ -119,7 +119,9 @@ function plants() {
 }
 function modal(html) {
   var m = document.getElementById('modal'), sh = document.getElementById('sheet');
-  if (m && sh) { sh.innerHTML = html; m.classList.add('open'); }
+  if (!m || !sh) return;
+  if (typeof window.openSheet === 'function') { window.openSheet(html); return; }
+  sh.innerHTML = html; m.classList.add('open');
 }
 function toastMsg(x) {
   if (typeof window.toast === 'function') window.toast(x);
@@ -192,7 +194,7 @@ function stageOf(p) {
 }
 function plantTimeline() {
   var ps = plants();
-  if (!ps.length) { modal('<h3>🌱 Growth & Care Timeline</h3><div class="empty">No crops tracked yet.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>'); return; }
+  if (!ps.length) { modal('<h3>🌱 Growth & Care Timeline</h3><div class="empty">No crops tracked yet.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>'); return; }
   modal('<h3>🌱 Growth & Care Timeline</h3><p class="small">Track where each crop is and what should happen next. This is your season-long memory, not just today\'s checklist.</p><div class="gxlist">' +
     ps.map(function (p) {
       var m = X.plantsMeta[p.id] || {};
@@ -204,7 +206,7 @@ function plantTimeline() {
         }).join('') + '</select></div>' +
         '<div class="field"><label>Expected first harvest</label><input id="gxharv-' + esc(p.id) + '" type="date" value="' + esc(m.harvest || '') + '"></div>' +
         '<button class="gxbtn primary" onclick="gxSaveStage(\'' + esc(p.id) + '\')">Save ' + esc(p.name) + '</button></div>';
-    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>');
+    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
 }
 window.gxSaveStage = function (id) {
   var s = S();
@@ -216,7 +218,7 @@ window.gxSaveStage = function (id) {
     { stage: stEl ? stEl.value : 'Growing', harvest: hvEl ? hvEl.value : '' });
   p.stage = X.plantsMeta[id].stage;
   saveX(); saveHost();
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.closeSheet === 'function') window.closeSheet();
   toastMsg('Growth stage saved');
   rerender();
 };
@@ -261,7 +263,7 @@ function logForm(kind) {
     '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
     '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'' + kind + '\')">Save</button>' +
-    '<button class="gxbtn" onclick="close()">Cancel</button></div>');
+    '<button class="gxbtn" onclick="closeSheet()">Cancel</button></div>');
 }
 window.gxSaveLog = function (kind) {
   if (!LOG_CFG[kind] || !Array.isArray(X[kind])) return;
@@ -272,7 +274,7 @@ window.gxSaveLog = function (kind) {
   X[kind].push({ ts: Date.now(), date: d && d.value ? d.value : todayStr(),
     a: v.slice(0, 500), b: b ? b.value.slice(0, 500) : '', c: c ? c.value.slice(0, 2000) : '' });
   saveX();
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.closeSheet === 'function') window.closeSheet();
   toastMsg('Garden record saved');
   rerender();
 };
@@ -327,7 +329,7 @@ function records(kind, title, emoji) {
         (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
         '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + actualIndex + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No records yet.</div>') + '</div>' +
-    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>');
+    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
 }
 window.gxRenameBedRecords = function (oldName, newName) {
   if (!oldName || !newName || oldName === newName) return;
@@ -340,7 +342,7 @@ window.gxEditHarvest = function (index) {
   harvestForm(X.harvest[index]);
 };
 window.gxForm = function (k) {
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.closeSheet === 'function') window.closeSheet();
   setTimeout(function () { logForm(k); }, 0);
 };
 window.gxDelete = function (k, i) {
@@ -362,18 +364,18 @@ function seedInventory() {
         '<div class="small">' + esc(x.year || '') + ' · ' + esc(x.notes || '') + '</div>' +
         '<button class="gxbtn" onclick="gxSeedDel(' + i + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No seeds tracked.</div>') + '</div>' +
-    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>');
+    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
 }
 window.gxSeeds = seedInventory;
 window.gxSeedAdd = function () {
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.closeSheet === 'function') window.closeSheet();
   setTimeout(function () {
     modal('<h3>Add seed</h3><div class="field"><label>Crop / variety</label><input id="sn"></div>' +
       '<div class="field"><label>Quantity</label><input id="sq"></div>' +
       '<div class="field"><label>Seed year</label><input id="sy" type="number" value="' + new Date().getFullYear() + '"></div>' +
       '<div class="field"><label>Notes</label><textarea id="sx"></textarea></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSeedSave()">Save</button>' +
-      '<button class="gxbtn" onclick="close()">Cancel</button></div>');
+      '<button class="gxbtn" onclick="closeSheet()">Cancel</button></div>');
   }, 0);
 };
 window.gxSeedSave = function () {
@@ -384,7 +386,7 @@ window.gxSeedSave = function () {
   X.seeds.push({ name: name.slice(0, 200), qty: q ? q.value.slice(0, 100) : '',
     year: y ? y.value.slice(0, 10) : '', notes: x ? x.value.slice(0, 1000) : '' });
   saveX();
-  if (typeof window.close === 'function') window.close();
+  if (typeof window.closeSheet === 'function') window.closeSheet();
   toastMsg('Seed added');
   rerender();
 };
@@ -409,7 +411,7 @@ function rainReport() {
     '<div class="gxstat"><span class="label">Forecast 7-day</span><b class="blue">' + forecastRainIn().toFixed(2) + '”</b></div></div>' +
     '<p class="small">Use this as a water-balance record. Forecast ET₀ is also available when weather data supplies it; ET₀ is a reference estimate, not a command to irrigate.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="rainHistory()">Open rain history</button>' +
-    '<button class="gxbtn" onclick="close()">Close</button></div>');
+    '<button class="gxbtn" onclick="closeSheet()">Close</button></div>');
 }
 window.gxRain = rainReport;
 function season() {
@@ -430,7 +432,7 @@ function season() {
     rows.map(function (x, i) {
       return '<div class="row"><b>' + x[0] + '</b><span class="small" style="max-width:78%;text-align:right">' + x[1] +
         ((i + 1 === month) ? ' · <b class="gold">THIS MONTH</b>' : '') + '</span></div>';
-    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>');
+    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
 }
 window.gxSeason = season;
 function alerts() {
@@ -451,7 +453,7 @@ function alerts() {
   modal('<h3>🚨 Garden Alerts</h3>' + (list.length
     ? list.map(function (x) { return '<div class="card">' + esc(x) + '</div>'; }).join('')
     : '<div class="empty">No major alerts from the data currently available.</div>') +
-    '<div class="actions"><button class="gxbtn" onclick="close()">Close</button></div>');
+    '<div class="actions"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
 }
 window.gxAlerts = alerts;
 
@@ -479,7 +481,7 @@ function dashboard() {
     '<div class="section">Data</div><div class="actions">' +
     '<button class="gxbtn primary" onclick="gxExport()">⬇️ Export backup</button>' +
     '<button class="gxbtn" onclick="gxImport()">⬆️ Import backup</button></div>' +
-    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="close()">Close</button></div>');
+    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
 }
 
 /* Export/import (records() intentionally global: dashboard buttons call it). */
