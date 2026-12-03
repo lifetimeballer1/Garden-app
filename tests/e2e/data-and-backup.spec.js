@@ -83,3 +83,45 @@ test('full backup import restores all stores and reloads the app', async ({ page
   expect(stores.soil.beds[0].id).toBe('bed-roundtrip');
   expect(stores.soil.compost[0].id).toBe('soil-compost-roundtrip');
 });
+
+
+test('malformed backup is rejected without changing saved garden data', async ({ page }) => {
+  const savedGarden = {
+    ...garden,
+    plants: [{ id: 'keep-this-plant', name: 'Keep this plant' }]
+  };
+  const savedEnhancements = { ...enhancements, harvest: [{ id: 'keep-harvest' }] };
+  const savedSoil = { ...soil, beds: [{ id: 'keep-this-bed', name: 'Keep this bed' }] };
+  await page.evaluate(data => {
+    localStorage.setItem('garden-ai-v6', JSON.stringify(data.garden));
+    localStorage.setItem('garden-ai-enhancements-v1', JSON.stringify(data.enhancements));
+    localStorage.setItem('garden-ai-soil-v1', JSON.stringify(data.soil));
+  }, { garden: savedGarden, enhancements: savedEnhancements, soil: savedSoil });
+  await page.reload();
+
+  const invalidPayload = {
+    version: 5,
+    garden: { ...garden, plants: [{ id: 'must-not-import', name: 'Invalid import' }] },
+    enhancements,
+    soil: { beds: 'not-an-array', tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} }
+  };
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.evaluate(() => window.gxImport());
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'malformed-garden-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(invalidPayload))
+  });
+
+  await expect(page.getByText(/Invalid soil data/i)).toBeVisible();
+  const stores = await page.evaluate(() => ({
+    garden: JSON.parse(localStorage.getItem('garden-ai-v6') || 'null'),
+    enhancements: JSON.parse(localStorage.getItem('garden-ai-enhancements-v1') || 'null'),
+    soil: JSON.parse(localStorage.getItem('garden-ai-soil-v1') || 'null')
+  }));
+  expect(stores.garden.plants[0].id).toBe('keep-this-plant');
+  expect(stores.enhancements.harvest[0].id).toBe('keep-harvest');
+  expect(stores.soil.beds[0].id).toBe('keep-this-bed');
+  await expect.poll(() => page.evaluate(() => window.S && window.S.plants?.[0]?.id)).toBe('keep-this-plant');
+});
