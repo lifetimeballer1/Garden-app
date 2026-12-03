@@ -134,6 +134,27 @@ assert(sample.readOnly && sample.mode === 'evidence-first-local-rules', 'engine 
 assert(sample.insights.some(x => x.id === 'soil-phosphorus-high' && x.evidence.some(e => e.recordId === 'test-1')), 'high phosphorus guidance must cite the triggering soil test');
 assert(sample.insights.some(x => x.id === 'compost-finished-review'), 'finished compost must not be treated as safety-certified');
 assert(sample.insights.some(x => x.id === 'wood-chip-use-review'), 'wood-chip guidance must be evidence-linked');
+
+const pileContext = engine.analyze({
+  sources:{garden:{status:'valid'},soil:{status:'valid'},enhancements:{status:'valid'}},
+  garden:{plants:[],weather:{payload:{daily:{}},stale:false},compostPileTracker:[
+    {id:'dry-pile',name:'Chip pile',moisture:20,n:false,readings:[{date:'2026-11-01',temp:88}]},
+    {id:'wet-pile',name:'Leaf pile',moisture:85,n:true,readings:[{date:'2026-12-02',temp:105}]}
+  ]},
+  soil:{beds:[],tests:[],compostRecords:[],manureRecords:[]}
+},{now:'2026-12-03T12:00:00.000Z'});
+assert(pileContext.insights.some(x=>x.id==='wood-pile-dry-dry-pile'&&x.evidence.some(e=>e.field==='moisture'&&e.value===20)),'dry pile advice must cite its saved moisture reading');
+assert(pileContext.insights.some(x=>x.id==='wood-pile-wet-wet-pile'),'very wet piles must get airflow/dry-brown guidance');
+assert(pileContext.insights.some(x=>x.id==='wood-pile-nitrogen-dry-pile'),'a pile with no nitrogen addition logged must get conditional blend guidance');
+assert(pileContext.insights.some(x=>x.id==='wood-pile-temperature-dry-pile'),'stale temperature logs must prompt a fresh observation without claiming readiness');
+assert(!pileContext.insights.some(x=>x.id==='wood-pile-dry-wet-pile'),'wet piles must not also be classified as dry');
+const unknownPileContext = engine.analyze({
+  sources:{garden:{status:'valid'},soil:{status:'valid'},enhancements:{status:'valid'}},
+  garden:{plants:[],weather:{payload:{daily:{}},stale:false},compostPileTracker:[{id:'unknown',moisture:'',n:true,readings:[]}]},
+  soil:{beds:[],tests:[],compostRecords:[],manureRecords:[]}
+},{now:'2026-12-03T12:00:00.000Z'});
+assert(!unknownPileContext.insights.some(x=>x.id.indexOf('wood-pile-dry-')===0||x.id.indexOf('wood-pile-wet-')===0),'missing pile moisture must remain unknown, not be guessed');
+
 const seasonalSample = engine.analyze({ sources:{garden:{status:'valid'},soil:{status:'valid'},enhancements:{status:'valid'}}, garden:{plants:[],weather:{payload:{daily:{}},stale:false}}, soil:{beds:[],tests:[],compostRecords:[],manureRecords:[]} }, {now:'2026-12-03T12:00:00.000Z',season:{phase:'Early winter',date:new Date('2026-12-03T12:00:00.000Z'),city:'Rogersville',zone:'7b/8a',tasks:[['bed-observation','Inspect beds while the garden rests','Check drainage and keep beds covered.']]}});
 assert(seasonalSample.insights.some(x=>x.id==='seasonal-focus'&&x.title.indexOf('Early winter')===0),'advisor must produce a season-aware insight when a location-based profile is supplied');
 assert(seasonalSample.insights.find(x=>x.id==='seasonal-focus').evidence.some(x=>x.field==='zone'&&x.value==='7b/8a'),'seasonal advice must expose the saved zone used');
