@@ -33,7 +33,7 @@ test('secondary pages return to More', async ({ page }) => {
 });
 
 test('dialog closes with its close button and restores focus', async ({ page }) => {
-  await page.getByRole('button', { name: 'Garden' }).focus();
+  await page.getByRole('button', { name: 'Garden', exact: true }).focus();
   await page.evaluate(() => window.openSheet('<h3>Browser QA dialog</h3><button type="button">Inside</button>'));
   const dialog = page.getByRole('dialog', { name: 'Browser QA dialog' });
   await expect(dialog).toBeVisible();
@@ -56,8 +56,8 @@ test('dialog traps keyboard focus', async ({ page }) => {
   await page.evaluate(() => window.openSheet('<h3>Focus QA</h3><button id="first">First</button><button id="last">Last</button>'));
   await page.locator('#last').focus();
   await page.keyboard.press('Tab');
-  await expect(page.locator('#first')).toBeFocused();
-  await page.locator('#first').focus();
+  await expect(page.getByRole('button', { name: 'Close dialog' })).toBeFocused();
+  await page.getByRole('button', { name: 'Close dialog' }).focus();
   await page.keyboard.press('Shift+Tab');
   await expect(page.locator('#last')).toBeFocused();
 });
