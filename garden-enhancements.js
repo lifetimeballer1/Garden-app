@@ -252,7 +252,7 @@ function harvestForm(record) {
     '<div class="field"><label>Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
     '<div class="field"><label>Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveHarvest(' + (record ? X.harvest.indexOf(record) : -1) + ')">Save harvest</button>' +
-    '<button class="gxbtn" onclick="records(\'harvest\',\'Harvest\',\'🧺\')">Cancel</button></div>');
+    '<button class="gxbtn" onclick="closeSheet()">Cancel</button></div>');
 }
 function logForm(kind) {
   if (kind === 'harvest') return harvestForm(null);
