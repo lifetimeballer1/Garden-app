@@ -36,7 +36,7 @@ test('rain log saves from the Water section', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.S.rain.length)).toBe(1);
   const record = await page.evaluate(() => window.S.rain[0]);
   expect(record.amount).toBe(0.65);
-  expect(record.date).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
+  expect(record.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.S.rain[0]?.amount)).toBe(0.65);
 });
