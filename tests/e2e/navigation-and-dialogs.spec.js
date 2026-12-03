@@ -39,7 +39,7 @@ test('dialog closes with its close button and restores focus', async ({ page }) 
   await expect(dialog).toBeVisible();
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Garden' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Garden', exact: true })).toBeFocused();
 });
 
 test('dialog closes with Escape and backdrop click', async ({ page }) => {
