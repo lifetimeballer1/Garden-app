@@ -628,7 +628,7 @@ function openPlot(bed) {
   h += '<div id="gvp-sel"></div>';
   h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> placed <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Each dot is one plant; a 12" cell can hold several small crops, and different small crops can share one. Spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += '<div id="gvp-report">' + report(bed) + '</div>';
-  h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="closeSheet()">Close</button></div>';
+  h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
   currentBed = bed;
   want = [];
@@ -653,7 +653,7 @@ function bedList() {
   if (!bs.length) {
     h += '<p class="small">No garden bed has a length and width yet. Add one in the soil workspace, then come back to plan it.</p>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gsBedForm()">Add a garden bed</button>' +
-      '<button class="gxbtn" onclick="closeSheet()">Close</button></div>';
+      '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
     return modal(h);
   }
   h += '<p class="small">Beds come from your soil workspace, so the plan and the soil record share one size. Choose one to plant.</p>';
@@ -664,7 +664,7 @@ function bedList() {
       '<button class="gxbtn" onclick="gv7Bed(' + i + ')">Open</button></div>';
   });
   h += '<div class="actions"><button class="gxbtn" onclick="gsBedForm()">+ Add bed</button>' +
-    '<button class="gxbtn" onclick="closeSheet()">Close</button></div>';
+    '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
 }
 
