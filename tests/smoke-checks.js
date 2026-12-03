@@ -95,9 +95,11 @@ sandboxStores.set('garden-ai-v6', JSON.stringify({ settings: {}, plants: [], rai
 const malformedTimeSnapshot = contextWindow.GardenContext.read();
 assert(malformedTimeSnapshot.garden.weather.lastUpdatedAt === null && malformedTimeSnapshot.garden.weather.stale === null, 'invalid weather timestamps must be represented as unknown');
 // Returned records are snapshots, not live references to localStorage data.
-snapshot.garden.plants[0].name = 'changed in consumer';
+sandboxStores.set('garden-ai-v6', JSON.stringify({ settings: {}, plants: [{ id: 'tomato', name: 'Tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 }));
+const isolatedSnapshot = contextWindow.GardenContext.read();
+isolatedSnapshot.garden.plants[0].name = 'changed in consumer';
 const reread = contextWindow.GardenContext.read();
-assert(reread.garden.plants[0].id === undefined || reread.garden.plants[0].name !== 'changed in consumer', 'consumer edits must not mutate stored source records');
+assert(reread.garden.plants[0].name === 'Tomato', 'consumer edits must not mutate stored source records');
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');
