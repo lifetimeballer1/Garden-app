@@ -10,7 +10,7 @@
 if (window.__gv7) return;
 window.__gv7 = true;
 
-var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null;
+var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {};
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -356,16 +356,32 @@ function fixDone() {
   var s = S();
   return !!(s && s.settings && s.settings.plannedFix);
 }
+function dateLabel(d) {
+  try {
+    if (typeof window.gardenDateLabel === 'function') return window.gardenDateLabel(d);
+  } catch (e) {}
+  return String(d || '');
+}
 function fixCard() {
   if (fixDone()) return '';
-  var n = legacyPlans().length;
-  if (!n) return '';
+  var list = legacyPlans();
+  if (!list.length) return '';
+  var live = {};
+  list.forEach(function (p) { live[p.id] = 1; });
+  Object.keys(fixPicks).forEach(function (id) { if (!live[id]) delete fixPicks[id]; });
+  var rows = list.map(function (p) {
+    return '<label class="gv7-row"><input type="checkbox" class="gv7-pick" value="' + esc(p.id) + '"' +
+      (fixPicks[p.id] ? ' checked' : '') + ' onchange="gv7PickCount(this)">' +
+      '<span><b>' + esc(p.emoji || '🌱') + ' ' + esc(p.name) + '</b><br><small>' +
+      (p.plantedDate ? 'planting date saved: ' + esc(dateLabel(p.plantedDate)) : 'no planting date saved') +
+      '</small></span></label>';
+  }).join('');
   return '<div class="card" id="gv7-fix"><div class="label">Crops saved as planned</div>' +
-    '<p class="small">' + n + ' crop' + (n === 1 ? ' was' : 's were') + ' saved with stage Planned before Planned meant \u201cnot planted\u201d. Planned crops are not watered or counted, so mark ' +
-    (n === 1 ? 'it' : 'them') + ' as growing if ' + (n === 1 ? 'it is' : 'they are') + ' already in the ground.</p>' +
-    '<div class="actions"><button class="gxbtn primary" onclick="gv7MovePlanned()">Mark ' + n + ' as growing</button>' +
-    '<button class="gxbtn" onclick="gv7KeepPlanned()">Leave ' + (n === 1 ? 'it' : 'them') + ' as planned</button></div>' +
-    '<p class="small">Any crop\u2019s stage can still be changed from Garden \u2192 the crop \u2192 Edit.</p></div>';
+    '<p class="small">These crops were saved with stage Planned before Planned meant \u201cnot planted\u201d. Planned crops are not watered or counted, so tick the ones that are already in the ground.</p>' +
+    '<div class="gv7-picks">' + rows + '</div>' +
+    '<div class="actions"><button class="gxbtn primary" id="gv7-apply" onclick="gv7ApplyPicks()" disabled>Mark checked as growing</button>' +
+    '<button class="gxbtn" onclick="gv7KeepPlanned()">Leave them all as planned</button></div>' +
+    '<p class="small">Unticked crops stay as plans. Any crop\u2019s stage can still be changed later from Garden \u2192 the crop \u2192 Edit.</p></div>';
 }
 
 function entryCard() {
@@ -388,6 +404,7 @@ function inject() {
     if (hero) hero.insertAdjacentHTML('afterend', entryCard());
     var entry = document.getElementById('gv7-entry'), fix = fixCard();
     if (entry && fix) entry.insertAdjacentHTML('afterend', fix);
+    pickCount();
   } catch (e) {}
 }
 function css() {
@@ -407,6 +424,10 @@ function css() {
     '.gvp-emoji{font-size:2.6px;text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '.gvp-selcard{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gv7-picks{margin:10px 0 0;border-top:1px solid var(--line)}' +
+    '.gv7-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.45;cursor:pointer}' +
+    '.gv7-row input{width:20px;height:20px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--green2)}' +
+    '.gv7-row span{min-width:0}' +
     '.gvp-selcard .gvp-actions{margin:8px 0 0}' +
     '.gvp-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}' +
     '.gvp-fill{margin:12px 0 0;padding:11px 12px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
@@ -434,24 +455,45 @@ window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
 window.gv7Fill = function () { if (currentBed) fill(currentBed); };
 window.gv7Planted = markPlanted;
-window.gv7MovePlanned = function () {
+/* Ticks live in module state so a Garden re-render keeps them, because the
+ * card is re-injected from scratch on every render. */
+function pickCount(el) {
+  if (el && el.value != null) {
+    if (el.checked) fixPicks[el.value] = 1;
+    else delete fixPicks[el.value];
+  }
+  var btn = document.getElementById('gv7-apply');
+  if (!btn) return;
+  var n = document.querySelectorAll('#gv7-fix .gv7-pick:checked').length;
+  btn.disabled = !n;
+  btn.textContent = n ? 'Mark ' + n + ' as growing' : 'Mark checked as growing';
+}
+window.gv7PickCount = pickCount;
+window.gv7ApplyPicks = function () {
   var s = S();
   if (!s) return;
   s.settings = s.settings || {};
   if (s.settings.plannedFix) return;
-  var moved = legacyPlans();
-  moved.forEach(function (p) { p.stage = 'Growing'; });
-  s.settings.plannedFix = 'moved';
+  var ids = {};
+  document.querySelectorAll('#gv7-fix .gv7-pick:checked').forEach(function (c) { ids[c.value] = 1; });
+  var moved = 0, left = 0;
+  legacyPlans().forEach(function (p) {
+    if (ids[p.id]) { p.stage = 'Growing'; moved++; } else left++;
+  });
+  if (!moved) return;
+  s.settings.plannedFix = 'picked';
+  fixPicks = {};
   saveH(); rer();
-  toast(moved.length + ' crop' + (moved.length === 1 ? '' : 's') + ' moved to Growing');
+  toast(moved + ' crop' + (moved === 1 ? '' : 's') + ' marked as growing' + (left ? ' · ' + left + ' left as planned' : ''));
 };
 window.gv7KeepPlanned = function () {
   var s = S();
   if (!s) return;
   s.settings = s.settings || {};
   s.settings.plannedFix = 'kept';
+  fixPicks = {};
   saveH(); rer();
-  toast('Kept as planned');
+  toast('Left as planned');
 };
 window.gv7Remove = removeCell;
 window.gv7ClearSel = clearSel;
