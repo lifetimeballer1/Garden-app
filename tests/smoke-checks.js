@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+'use strict';
+
+// Static regression checks only. These do not replace browser or iPhone QA.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.resolve(__dirname, '..');
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+
+const html = read('index.html');
+const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+assert(inline.length > 0, 'index.html must contain its inline application script');
+inline.forEach((m, i) => new vm.Script(m[1], { filename: 'index.html:inline-' + (i + 1) }));
+
+const scriptSources = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map(m => m[1]);
+assert(scriptSources.length > 0, 'index.html must load application scripts');
+for (const src of scriptSources) {
+  if (/^(https?:)?\/\//i.test(src)) continue;
+  const file = src.replace(/^\.\//, '');
+  assert(fs.existsSync(path.join(root, file)), 'missing script referenced by index.html: ' + src);
+  if (/\.js(?:\?|$)/i.test(file)) new vm.Script(read(file), { filename: file });
+}
+new vm.Script(read('sw.js'), { filename: 'sw.js' });
+const manifest = JSON.parse(read('manifest.json'));
+assert(manifest.name === 'Garden AI', 'manifest identity changed unexpectedly');
+
+const screens = ['today', 'garden', 'soil', 'water', 'weather', 'journal', 'more'];
+for (const id of screens) {
+  assert(html.includes('id="' + id + '"') || html.includes("id='" + id + "'"), 'missing screen: ' + id);
+}
+const navTabs = [...html.matchAll(/data-tab=["']([^"']+)["']/g)].map(m => m[1]);
+assert(navTabs.length >= 5, 'primary navigation must expose its expected tabs');
+for (const id of navTabs) {
+  assert(screens.includes(id), 'navigation tab has no registered screen: ' + id);
+}
+assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
+assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
+assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
+assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
+assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
+assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai-soil-v1'"), 'reset must clear the separate enhancement and soil data stores');
+assert(html.includes('window.location.reload()'), 'reset must reload modules after clearing their stored data');
+const backup = read('garden-enhancements.js');
+assert(backup.includes("version: 5") && backup.includes("'garden-ai-soil-v1'"), 'full backup must include a versioned soil-record snapshot');
+assert(backup.includes('soil: isObj(soil) ? soil : { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} }'), 'full backup must preserve an empty soil store as an explicit snapshot');
+assert(backup.includes("Object.prototype.hasOwnProperty.call(j, 'soil')"), 'restore must distinguish older backups without soil from new backups with an empty soil store');
+assert(backup.includes('normalizeBackupEnhancements') && backup.includes('normalizeBackupSoil'), 'restore must normalize enhancement and soil schemas');
+assert(backup.includes('!recognized') && backup.includes('!Array.isArray(source[keys[i]])'), 'restore must reject empty or malformed enhancement/soil sections');
+assert(backup.includes('hasEnhancementField && !hasEnh'), 'restore must reject malformed enhancement sections instead of partially importing them');
+assert(backup.includes('if (hasEnh) LEGACY_KEYS.forEach'), 'soil-only and garden-only restores must preserve unrelated legacy toolkit records');
+assert(backup.includes('window.confirm('), 'restore must ask before replacing local records');
+assert(backup.includes('previous.forEach(function (x)'), 'restore must attempt rollback if a storage write fails');
+assert(backup.includes('window.location.reload()'), 'restore must reload modules after replacing their stored state');
+
+for (const file of ['garden-enhancements.js', 'garden-v4.js', 'garden-v5.js', 'garden-seedkit.js', 'garden-plot.js', 'plant-picker.js', 'garden-soil.js']) {
+  const source = read(file);
+  assert(source.includes('gardenModalOpen') || source.includes('openSheet'), file + ' must use the shared app modal controller');
+  assert(!/window\.open\s*\(/.test(source), file + ' must not call the browser window.open API for dialogs');
+  assert(!/window\.close\s*\(/.test(source), file + ' must not call the browser window.close API for dialogs');
+  assert(!/onclick=(['"])closeSheet\(\)\1/.test(source), file + ' contains an ambiguous inline close handler');
+}
+for (const file of ['index.html', 'garden-enhancements.js', 'garden-v4.js', 'garden-v5.js']) {
+  assert(!/toISOString\(\)\.slice\(0,\s*10\)/.test(read(file)), file + ' contains a UTC-based date-only default');
+}
+
+console.log('Garden AI static checks passed.');
+console.log('- Inline app and all referenced local JavaScript parse');
+console.log('- Local script references and PWA shell are present');
+console.log('- Manifest and primary screens are valid');
+console.log('- Dialogs use the shared accessible modal controller');
+console.log('- Date-only keys use local calendar dates');
+console.log('Manual browser, backup/restore, offline and iPhone QA remains required.');
