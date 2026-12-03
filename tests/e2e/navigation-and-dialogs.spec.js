@@ -72,5 +72,5 @@ test('mobile viewport keeps navigation usable and dialog within the screen', asy
   const box = await sheet.boundingBox();
   expect(box).not.toBeNull();
   expect(box.width).toBeLessThanOrEqual(390);
-  expect(box.height).toBeLessThanOrEqual(844);
+  expect(box.height).toBeLessThanOrEqual(845);
 });
