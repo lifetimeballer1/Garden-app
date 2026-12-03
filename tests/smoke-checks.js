@@ -32,6 +32,8 @@ for (const id of screens) {
 }
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
+assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai-soil-v1'"), 'reset must clear the separate enhancement and soil data stores');
+assert(html.includes('window.location.reload()'), 'reset must reload modules after clearing their stored data');
 
 for (const file of ['garden-enhancements.js', 'garden-v4.js', 'garden-v5.js', 'garden-seedkit.js', 'garden-plot.js', 'plant-picker.js', 'garden-soil.js']) {
   const source = read(file);
