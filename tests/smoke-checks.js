@@ -24,6 +24,7 @@ for (const src of scriptSources) {
 }
 new vm.Script(read('sw.js'), { filename: 'sw.js' });
 new vm.Script(read('garden-context.js'), { filename: 'garden-context.js' });
+new vm.Script(read('garden-intelligence.js'), { filename: 'garden-intelligence.js' });
 const manifest = JSON.parse(read('manifest.json'));
 assert(manifest.name === 'Garden AI', 'manifest identity changed unexpectedly');
 
@@ -39,7 +40,11 @@ for (const id of navTabs) {
 assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
 assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
 assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
-assert(html.includes('./garden-context.js'), 'shared read-only Garden Context module must load after existing data modules');
+assert(html.includes('./garden-context.js') && html.includes('./garden-intelligence.js'), 'shared context and intelligence modules must load');
+const externalScriptTags = [...html.matchAll(/<script\\b[^>]*\\bsrc=[\"'][^\"']+[\"'][^>]*><\\/script>/gi)];
+assert(externalScriptTags.length >= 9, 'all deferred external script tags must be explicitly closed');
+assert(read('sw.js').includes("const CACHE = 'garden-ai-v55'"), 'service worker cache must be versioned for the new modules');
+assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
 assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai-soil-v1'"), 'reset must clear the separate enhancement and soil data stores');
@@ -100,6 +105,43 @@ const isolatedSnapshot = contextWindow.GardenContext.read();
 isolatedSnapshot.garden.plants[0].name = 'changed in consumer';
 const reread = contextWindow.GardenContext.read();
 assert(reread.garden.plants[0].name === 'Tomato', 'consumer edits must not mutate stored source records');
+
+const intelligenceSource = read('garden-intelligence.js');
+assert(intelligenceSource.includes('requiresUserApproval: true') && intelligenceSource.includes('readOnly: true'), 'intelligence must be advisory and read-only');
+const intelligenceWindow = {};
+vm.runInNewContext(intelligenceSource, { window: intelligenceWindow, Date, Number, String, Array, Object, Math });
+const engine = intelligenceWindow.GardenIntelligence;
+const sample = engine.analyze({
+  sources: {
+    garden: { status: 'valid', key: 'garden-ai-v6' },
+    soil: { status: 'valid', key: 'garden-ai-soil-v1' },
+    enhancements: { status: 'valid', key: 'garden-ai-enhancements-v1' }
+  },
+  garden: {
+    plants: [{ id: 'tomato' }],
+    weather: { payload: { daily: {} }, stale: false, lastUpdatedAt: '2026-12-03T10:00:00.000Z' },
+    compostPileTracker: [{ id: 'chips-1', started: '2026-01-01' }]
+  },
+  soil: {
+    beds: [{ id: 'bed-1' }],
+    tests: [{ id: 'test-1', date: '2026-10-01', pRating: 'Very high', recommendations: 'No phosphorus needed' }],
+    compostRecords: [{ id: 'compost-1', status: 'Finished' }],
+    manureRecords: []
+  }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(sample.readOnly && sample.mode === 'evidence-first-local-rules', 'engine must disclose its mode and read-only contract');
+assert(sample.insights.some(x => x.id === 'soil-phosphorus-high' && x.evidence.some(e => e.recordId === 'test-1')), 'high phosphorus guidance must cite the triggering soil test');
+assert(sample.insights.some(x => x.id === 'compost-finished-review'), 'finished compost must not be treated as safety-certified');
+assert(sample.insights.some(x => x.id === 'wood-chip-use-review'), 'wood-chip guidance must be evidence-linked');
+assert(sample.insights.every(x => x.requiresUserApproval && x.action === null), 'recommendations must require user approval and expose no automatic action');
+const emptySample = engine.analyze({
+  sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
+  garden: { plants: [], weather: { payload: null, stale: null } },
+  soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(emptySample.insights.some(x => x.id === 'soil-test-missing'), 'missing soil tests must be a data gap, not a guessed deficiency');
+assert(emptySample.insights.every(x => x.evidence.every(e => e.value === null || e.value !== undefined)), 'evidence values must be explicit');
+
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');
