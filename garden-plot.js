@@ -10,7 +10,7 @@
 if (window.__gv7) return;
 window.__gv7 = true;
 
-var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0;
+var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null;
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -71,29 +71,47 @@ function spOf(p) {
   return +p.plotSpacing > 0 ? +p.plotSpacing : CELL;
 }
 
-/* Every pair in the bed: too close for its in-row spacing, or on the kit's
- * keep-apart list and within three feet. */
+/* One pair: too close for the wider in-row spacing, or on the kit's
+ * keep-apart list and within three feet. Null when the pair is fine. */
+function pairIssue(a, b) {
+  var dx = (a.plotCell[0] - b.plotCell[0]) * CELL;
+  var dy = (a.plotCell[1] - b.plotCell[1]) * CELL;
+  var dist = Math.round(Math.sqrt(dx * dx + dy * dy));
+  var need = Math.max(spOf(a), spOf(b));
+  if (dist < need) return { kind: 'space', dist: dist, need: need,
+    text: 'Too tight: ' + a.name + ' and ' + b.name + ' are ' + dist + '" apart; the wider one needs ' + need + '".' };
+  var k = kit(), va = varietyOf(a), vb = varietyOf(b);
+  if (k && va && vb) {
+    var A = k.comp(va), B = k.comp(vb);
+    var apart = (A && A.avoid.indexOf(vb.c) >= 0) || (B && B.avoid.indexOf(va.c) >= 0);
+    if (apart && dist < 36) return { kind: 'keep', dist: dist, need: 36,
+      text: 'Keep apart: ' + a.name + ' and ' + b.name + ' (' + dist + '" apart).' };
+  }
+  return null;
+}
+
+/* Every pair in the bed that breaks spacing or a keep-apart note. */
 function conflicts(bed) {
-  var items = placed(bed), out = [], k = kit();
+  var items = placed(bed), out = [];
   for (var i = 0; i < items.length; i++) {
     for (var j = i + 1; j < items.length; j++) {
-      var a = items[i], b = items[j], va = varietyOf(a), vb = varietyOf(b);
-      var dx = (a.plotCell[0] - b.plotCell[0]) * CELL;
-      var dy = (a.plotCell[1] - b.plotCell[1]) * CELL;
-      var dist = Math.round(Math.sqrt(dx * dx + dy * dy));
-      var need = Math.max(spOf(a), spOf(b));
-      if (dist < need) out.push({ kind: 'space', a: a, b: b,
-        text: 'Too tight: ' + a.name + ' and ' + b.name + ' are ' + dist + '" apart; the wider one needs ' + need + '".' });
-      if (k && va && vb) {
-        var ca = va.c, cb = vb.c, A = k.comp(va), B = k.comp(vb);
-        var apart = (A && A.avoid.indexOf(cb) >= 0) || (B && B.avoid.indexOf(ca) >= 0);
-        if (apart && dist < 36) out.push({ kind: 'keep', a: a, b: b,
-          text: 'Keep apart: ' + a.name + ' and ' + b.name + ' (' + dist + '" apart).' });
-      }
+      var issue = pairIssue(items[i], items[j]);
+      if (issue) out.push({ kind: issue.kind, a: items[i], b: items[j], text: issue.text });
     }
   }
   return out;
 }
+
+/* Between-row spacing from the kit, falling back to the in-row number. */
+function rowGap(v) {
+  var k = kit();
+  if (k && v && typeof k.rowOf === 'function') {
+    var r = k.rowOf(v);
+    if (+r > 0) return +r;
+  }
+  return v && +v.sp > 0 ? +v.sp : CELL;
+}
+function stepCells(inches) { return Math.max(1, Math.ceil(inches / CELL)); }
 
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
@@ -143,6 +161,7 @@ function refresh(bed) {
   if (rep) rep.innerHTML = report(bed);
   var sum = document.getElementById('gvp-summary');
   if (sum) sum.innerHTML = summary(bed);
+  updateFill(bed);
 }
 
 function options() {
@@ -155,21 +174,72 @@ function options() {
   }).join('');
 }
 
-function place(bed, v, c, r) {
-  var s = S();
-  if (!s) return;
+/* One normal plant record, so Garden, Water and Soil all read the placement. */
+function recordFor(bed, v, c, r, n) {
   var pl = kit().plan(v);
-  s.plants.push({
-    id: 'plot-' + Date.now().toString(36) + '-' + c + '-' + r,
+  return {
+    id: 'plot-' + Date.now().toString(36) + '-' + c + '-' + r + (n != null ? '-' + n : ''),
     name: v.n, emoji: v.e, depth: v.d, interval: +v.w >= 1.5 ? 3 : 2,
     sun: v.sun, stage: 'Planned', moisture: 55,
     plantedDate: iso(pl.out), harvestDate: iso(pl.h0),
     plotBedId: bed.id, plotBed: bed.name, plotCell: [c, r], plotKey: v.k, plotSpacing: +v.sp,
-    notes: 'Plotted in ' + bed.name + ' at ' + v.sp + '" in-row spacing. Germination ~' + v.g +
-      ' days, harvest ~' + v.dtm[0] + '–' + v.dtm[1] + ' days. ' + v.harv
-  });
+    notes: 'Plotted in ' + bed.name + ' at ' + v.sp + '" in-row spacing' + (n != null ? ' by row fill' : '') +
+      '. Germination ~' + v.g + ' days, harvest ~' + v.dtm[0] + '–' + v.dtm[1] + ' days. ' + v.harv
+  };
+}
+
+function place(bed, v, c, r) {
+  var s = S();
+  if (!s) return;
+  s.plants.push(recordFor(bed, v, c, r));
   saveH(); rer(); refresh(bed);
   toast(v.n + ' placed in ' + bed.name);
+}
+
+/* Row fill: the variety every in-row gap across, every between-row gap down,
+ * starting at the top-left cell. Occupied cells, and cells that would break a
+ * spacing or keep-apart rule, are left empty instead of planting a conflict. */
+function fillPlan(bed, v) {
+  var d = dims(bed), cs = stepCells(+v.sp || CELL), rs = stepCells(rowGap(v));
+  var existing = placed(bed), take = [], skip = 0, rows = 0;
+  for (var r = 0; r < d.rows; r += rs) {
+    var any = false;
+    for (var c = 0; c < d.cols; c += cs) {
+      if (existing.some(function (p) { return p.plotCell[0] === c && p.plotCell[1] === r; })) { skip++; continue; }
+      var cand = { name: v.n, plotKey: v.k, plotCell: [c, r], plotSpacing: +v.sp };
+      if (existing.concat(take).some(function (p) { return !!pairIssue(cand, p); })) { skip++; continue; }
+      take.push(cand); any = true;
+    }
+    if (any) rows++;
+  }
+  return { cells: take, cs: cs, rs: rs, skip: skip, rows: rows };
+}
+
+function updateFill(bed) {
+  var line = document.getElementById('gvp-fill-line'), btn = document.getElementById('gvp-fill-btn'), k = kit();
+  if (!line || !btn || !k || !bed) return;
+  var v = k.flat[pick];
+  if (!v) return;
+  var fp = fillPlan(bed, v), n = fp.cells.length;
+  line.innerHTML = '<b>' + esc(v.n) + '</b>: ' + v.sp + '" in-row, ' + rowGap(v) + '" between rows. On the 12" grid that is every ' +
+    (fp.cs * CELL) + '" across and every ' + (fp.rs * CELL) + '" down \u2192 <b>' + n + '</b> plant' + (n === 1 ? '' : 's') +
+    ' in ' + fp.rows + ' row' + (fp.rows === 1 ? '' : 's') +
+    (fp.skip ? ', ' + fp.skip + ' cell' + (fp.skip === 1 ? '' : 's') + ' left clear' : '') + '.';
+  btn.textContent = n ? 'Auto-fill ' + n + ' cell' + (n === 1 ? '' : 's') : 'No room left at this spacing';
+  btn.disabled = !n;
+}
+
+function fill(bed) {
+  var k = kit(), s = S();
+  if (!k || !s) return;
+  var v = k.flat[pick];
+  if (!v) return;
+  var fp = fillPlan(bed, v);
+  if (!fp.cells.length) { toast('No free cells for ' + v.n + ' at this spacing'); return; }
+  fp.cells.forEach(function (x, i) { s.plants.push(recordFor(bed, v, x.plotCell[0], x.plotCell[1], i)); });
+  saveH(); rer(); refresh(bed);
+  toast('Placed ' + fp.cells.length + ' ' + v.n + (fp.cells.length === 1 ? '' : 's') + ' in ' +
+    fp.rows + ' row' + (fp.rows === 1 ? '' : 's'));
 }
 
 function removeP(id, bed) {
@@ -204,18 +274,22 @@ function openPlot(bed) {
   var d = dims(bed);
   var h = '<h3>Plot · ' + esc(bed.name) + '</h3>';
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
-    ' ft. Pick a variety, then tap a free cell. Tap a planted cell to remove it.</p>';
+    ' ft. Pick a variety, then tap a free cell, or auto-fill the bed in rows. Tap a planted cell to remove it.</p>';
   h += '<div class="field"><label for="gvp-variety">Variety to plant</label><select id="gvp-variety">' + options() + '</select></div>';
+  h += '<div class="gvp-fill"><b>Fill the bed in rows</b><p class="small" id="gvp-fill-line"></p>' +
+    '<button class="gxbtn" id="gvp-fill-btn" onclick="gv7Fill()">Auto-fill</button></div>';
   h += '<div class="gvp-summary" id="gvp-summary">' + summary(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
   h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> placed <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Rings show each plant\'s in-row footprint; spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += '<div id="gvp-report">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="closeSheet()">Close</button></div>';
   modal(h);
+  currentBed = bed;
+  updateFill(bed);
   var sel = document.getElementById('gvp-variety');
   if (sel) {
     if (pick >= 0 && pick < sel.options.length) sel.value = String(pick);
-    sel.onchange = function () { pick = +this.value; };
+    sel.onchange = function () { pick = +this.value; updateFill(bed); };
   }
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) canvas.addEventListener('click', function (e) { tap(e, bed); });
@@ -244,7 +318,7 @@ function bedList() {
 function entryCard() {
   var bs = beds();
   return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
-    '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety and see spacing and neighbour conflicts before you plant.</p>' +
+    '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety, or auto-fill the bed in rows at the kit\'s spacing, and see spacing and neighbour conflicts before you plant.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">Plan a bed</button>' +
     (bs.length ? '<span class="small" style="align-self:center">' + bs.length + ' bed' + (bs.length === 1 ? '' : 's') + ' with a size</span>' : '') +
     '</div></div>';
@@ -276,6 +350,10 @@ function css() {
     '.gvp-emoji{font-size:2.6px;text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '.gvp-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}' +
+    '.gvp-fill{margin:12px 0 0;padding:11px 12px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-fill>b{font-size:13px}' +
+    '.gvp-fill p{margin:6px 0 10px}' +
+    '.gvp-fill .gxbtn[disabled]{opacity:.55}' +
     '.gvp-chip{display:inline-block;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.2px}' +
     '.gvp-chip.ok{background:rgba(143,174,122,.15);color:var(--green2);border:1px solid rgba(143,174,122,.45)}' +
     '.gvp-chip.bad{background:rgba(214,92,92,.14);color:var(--red-soft);border:1px solid rgba(214,92,92,.5)}' +
@@ -295,6 +373,7 @@ function css() {
 window.gv7Beds = bedList;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
+window.gv7Fill = function () { if (currentBed) fill(currentBed); };
 /* Called by the soil workspace when a bed is renamed: keep placements attached. */
 window.gv7RenameBed = function (id, oldName, newName) {
   var s = S();
