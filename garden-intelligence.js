@@ -73,36 +73,29 @@
       }
     });
 
-    if (!tests.length) {
-      add('soil-test-missing', 68, 'info', 'Establish a soil-test baseline',
-        'If you plan to change pH or nutrient inputs, obtain a representative soil test first. Do not guess lime, sulfur, phosphorus, or potassium needs.',
-        'No soil-test records were found. The engine therefore has no measured pH or nutrient values to use.',
-        [evidence('soil', null, 'tests.length', 0, 'Saved soil-test count')], 'high');
-      gaps.push({ id: 'soil-test', label: 'No soil-test results recorded' });
-    } else {
-      var datedTests = tests.map(function (record) {
-        return { record: record, date: dateOnly(record && record.date) };
-      }).filter(function (item) { return !!item.date; }).sort(function (a, b) { return b.date - a.date; });
-      if (!datedTests.length) {
-        gaps.push({ id: 'soil-test-date', label: 'Soil tests exist but none has a valid sample date' });
-      } else {
-        var latest = datedTests[0];
-        var age = daysBetween(latest.date, now);
-        if (age > 365) {
-          add('soil-test-aging', 42, 'info', 'Your latest soil test is over a year old',
-            'Consider a new test before making significant amendment decisions, especially if beds or crops have changed.',
-            'This is a record-age reminder, not evidence that the soil is deficient or needs treatment.',
-            [evidence('soil', latest.record, 'date', latest.record.date, 'Latest soil sample date')], 'high');
-        }
-        var rating = text(latest.record.pRating).toLowerCase();
-        if (rating === 'high' || rating === 'very high') {
-          add('soil-phosphorus-high', 94, 'warning', 'The latest lab rated phosphorus high',
-            'Do not add manure, compost, bone meal, or other phosphorus-containing inputs automatically. Review the lab recommendation and crop needs before applying anything.',
-            'The latest dated soil test explicitly records a high phosphorus rating. This engine does not calculate an application rate.',
-            [evidence('soil', latest.record, 'pRating', latest.record.pRating, 'Laboratory phosphorus rating'),
-             evidence('soil', latest.record, 'date', latest.record.date, 'Sample date'),
-             evidence('soil', latest.record, 'recommendations', latest.record.recommendations || latest.record.lime || null, 'Saved lab guidance')], 'high');
-        }
+    // Soil tests are optional supporting records, never a prerequisite for useful advice.
+    // When a user has saved lab results, retain evidence-linked interpretation; otherwise
+    // use observable garden, bed, compost, crop and weather records without a test nag.
+    var datedTests = tests.map(function (record) {
+      return { record: record, date: dateOnly(record && record.date) };
+    }).filter(function (item) { return !!item.date; }).sort(function (a, b) { return b.date - a.date; });
+    if (datedTests.length) {
+      var latest = datedTests[0];
+      var age = daysBetween(latest.date, now);
+      if (age > 365) {
+        add('soil-test-aging', 24, 'info', 'Saved soil-test information may be out of date',
+          'Treat this older result as historical context, not a current measurement. Use observed crop and soil conditions when deciding what to do next.',
+          'This reminder is optional context only; the Garden Advisor does not require a new test.',
+          [evidence('soil', latest.record, 'date', latest.record.date, 'Latest saved soil sample date')], 'high');
+      }
+      var rating = text(latest.record.pRating).toLowerCase();
+      if (rating === 'high' || rating === 'very high') {
+        add('soil-phosphorus-high', 94, 'warning', 'A saved lab result rated phosphorus high',
+          'Avoid adding phosphorus-rich inputs automatically. Review the saved lab guidance alongside crop needs before applying anything.',
+          'A saved soil record explicitly reports high phosphorus. This optional record is used only because it exists; no new test is requested.',
+          [evidence('soil', latest.record, 'pRating', latest.record.pRating, 'Saved laboratory phosphorus rating'),
+           evidence('soil', latest.record, 'date', latest.record.date, 'Sample date'),
+           evidence('soil', latest.record, 'recommendations', latest.record.recommendations || latest.record.lime || null, 'Saved lab guidance')], 'high');
       }
     }
 
