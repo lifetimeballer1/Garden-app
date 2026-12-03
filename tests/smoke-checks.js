@@ -143,6 +143,15 @@ const emptySample = engine.analyze({
 assert(!emptySample.insights.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not create advisor prompts or warnings');
 assert(!emptySample.dataGaps.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not be reported as a data gap');
 assert(emptySample.insights.every(x => x.evidence.every(e => e.value === null || e.value !== undefined)), 'evidence values must be explicit');
+const soilWorkspace = read('garden-soil.js');
+const winterModule = read('garden-v5.js');
+const inputGuidance = read('garden-v4.js');
+assert(!soilWorkspace.includes('Record a soil test.') && !soilWorkspace.includes('No soil test linked.'), 'soil workspace must not require lab tests for a useful plan');
+assert(soilWorkspace.includes('Lab reports are optional') && soilWorkspace.includes('Observation-based plan'), 'soil workspace must explain its observation-first fallback');
+assert(!/soil-test.{0,35}(Get the soil test done|Take or review a soil test)/i.test(soilWorkspace), 'seasonal soil checklist must not schedule lab testing as required work');
+assert(!winterModule.includes('soil test'), 'winter weekly and monthly priorities must not depend on lab testing');
+assert(!inputGuidance.includes('soil-test rate') && !inputGuidance.includes('soil test identifies'), 'amendment guidance must not make lab testing the sole path to action');
+
 
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
