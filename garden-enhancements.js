@@ -504,7 +504,7 @@ window.gxExport = function () {
       exported: new Date().toISOString(),
       garden: S(),
       enhancements: X,
-      soil: isObj(soil) ? soil : null
+      soil: isObj(soil) ? soil : { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} }
     };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
@@ -564,10 +564,12 @@ window.gxImport = function () {
 
       var sourceEnh = isObj(j.enhancements) ? j.enhancements : (isObj(j.toolkit) ? j.toolkit : null);
       var nextEnh = sourceEnh ? normalizeBackupEnhancements(sourceEnh) : null;
-      var nextSoil = isObj(j.soil) ? normalizeBackupSoil(j.soil) : null;
+      var hasSoilField = Object.prototype.hasOwnProperty.call(j, 'soil');
+      var nextSoil = hasSoilField ? normalizeBackupSoil(j.soil) : null;
       var hasGarden = isObj(j.garden) && (Array.isArray(j.garden.plants) || isObj(j.garden.settings));
       var hasEnh = !!nextEnh;
       var hasSoil = !!nextSoil;
+      if (hasSoilField && !hasSoil) { toastMsg('Invalid soil data: the soil section is malformed.'); return; }
       if (!hasGarden && !hasEnh && !hasSoil) {
         toastMsg('This file does not contain a recognized Garden AI backup.');
         return;
