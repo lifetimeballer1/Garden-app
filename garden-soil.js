@@ -7,17 +7,26 @@
 if (window.__gardenSoilLoaded) return;
 window.__gardenSoilLoaded = true;
 var KEY = 'garden-ai-soil-v1';
+var bidSeq = 0;
 var state = load();
 function base(){return {beds:[],tests:[],inputs:[],compost:[],manure:[],seasonChecks:{}};}
 function obj(x){return x&&typeof x==='object'&&!Array.isArray(x);}
 function arr(x){return Array.isArray(x)?x:[];}
+function bid(){bidSeq=(Number(bidSeq)||0)+1;return 'bed-'+Date.now().toString(36)+'-'+bidSeq.toString(36)+Math.random().toString(36).slice(2,6)}
 function load(){
   try {
     var x=JSON.parse(localStorage.getItem(KEY)||'null');
     if(!obj(x)) return base();
     var b=base(); Object.keys(b).forEach(function(k){b[k]=Array.isArray(b[k])?(Array.isArray(x[k])?x[k]:[]):(obj(x[k])?x[k]:b[k]);});
-    return b;
+    return withIds(b);
   } catch(e){return base();}
+}
+/* Beds get a stable id once, so renaming a bed cannot orphan what is plotted in it. */
+function withIds(b){
+  var dirty=false;
+  b.beds.forEach(function(x){ if(obj(x)&&!x.id){ x.id=bid(); dirty=true; } });
+  if(dirty){ try{ localStorage.setItem(KEY,JSON.stringify(b)); }catch(e){} }
+  return b;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast('Could not save soil records. Export a backup or free device storage.');}}
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -223,8 +232,8 @@ window.gsSaveBed=function(i){
  var name=val('gsb-name'),l=numval('gsb-l'),w=numval('gsb-w');
  if(!name||l===null||w===null||l<=0||w<=0)return hostToast('Enter a name and positive length and width.');
  var duplicate=state.beds.some(function(x,j){return j!==i&&String(x.name||'').trim().toLowerCase()===name.trim().toLowerCase();});if(duplicate)return hostToast('Each bed needs a unique name so its soil records stay linked.');
- var b={name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),crops:val('gsb-crops').slice(0,240),crop2:val('gsb-crop2'),crop1:val('gsb-crop1'),crop0:val('gsb-crop0'),cropNext:val('gsb-cropNext'),cropYear:new Date().getFullYear(),notes:val('gsb-notes').slice(0,1000)};
- if(i===null)state.beds.push(b);else {var oldName=state.beds[i]&&state.beds[i].name;if(oldName&&oldName!==b.name){['tests','inputs','manure'].forEach(function(k){state[k].forEach(function(x){if(x.bed===oldName)x.bed=b.name;});});if(typeof window.gxRenameBedRecords==='function')window.gxRenameBedRecords(oldName,b.name);}state.beds[i]=b;}
+ var b={id:(i!==null&&state.beds[i]&&state.beds[i].id)||bid(),name:name.slice(0,80),kind:val('gsb-kind'),l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),crops:val('gsb-crops').slice(0,240),crop2:val('gsb-crop2'),crop1:val('gsb-crop1'),crop0:val('gsb-crop0'),cropNext:val('gsb-cropNext'),cropYear:new Date().getFullYear(),notes:val('gsb-notes').slice(0,1000)};
+ if(i===null)state.beds.push(b);else {var oldName=state.beds[i]&&state.beds[i].name;if(oldName&&oldName!==b.name){['tests','inputs','manure'].forEach(function(k){state[k].forEach(function(x){if(x.bed===oldName)x.bed=b.name;});});if(typeof window.gxRenameBedRecords==='function')window.gxRenameBedRecords(oldName,b.name);if(typeof window.gv7RenameBed==='function')window.gv7RenameBed(b.id,oldName,b.name);}state.beds[i]=b;}
  save();gsBeds();
 };
 window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.beds.splice(i,1);save();gsBeds();}};

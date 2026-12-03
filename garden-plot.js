@@ -1,0 +1,324 @@
+/* Garden AI — visual garden (v1).
+ * Draws one existing soil bed to scale on a 12-inch grid and lets you tap a
+ * cell to plant a seed-kit variety. A placement is written as a normal plant
+ * record (plotBed / plotCell / plotKey), so Garden, Water and Soil all see it
+ * without a second data store.
+ * Spacing and neighbour checks reuse the kit's own numbers and are planning
+ * hints, not guarantees: the plan cannot see shade, slope or a fence. */
+(function () {
+'use strict';
+if (window.__gv7) return;
+window.__gv7 = true;
+
+var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0;
+
+function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+  return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function toast(x) { try { if (typeof window.toast === 'function') window.toast(x); } catch (e) {} }
+function saveH() { try { if (typeof window.save === 'function') window.save(); } catch (e) {} }
+function rer() { try { if (typeof window.render === 'function') window.render(); } catch (e) {} }
+function modal(h) { try { if (typeof window.openSheet === 'function') window.openSheet(h); } catch (e) {} }
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function kit() { return window.GV6 || null; }
+
+function beds() {
+  try {
+    var x = JSON.parse(localStorage.getItem(SOIL_KEY) || 'null');
+    var list = (x && Array.isArray(x.beds)) ? x.beds : [];
+    return list.filter(function (b) { return b && b.name && +b.l > 0 && +b.w > 0; });
+  } catch (e) { return []; }
+}
+/* One cell is 12 in. Width runs across the screen, length runs down it. */
+function dims(b) {
+  return { cols: Math.max(1, Math.round((+b.w * 12) / CELL)), rows: Math.max(1, Math.round((+b.l * 12) / CELL)) };
+}
+/* Beds are matched by their stable id. Older placements only carry the bed
+ * name, so they still resolve until claim() stamps them with the id. */
+function placed(bed) {
+  var s = S();
+  if (!s || !Array.isArray(s.plants)) return [];
+  return s.plants.filter(function (p) {
+    if (!p || !Array.isArray(p.plotCell) || p.plotCell.length !== 2 ||
+      !isFinite(p.plotCell[0]) || !isFinite(p.plotCell[1])) return false;
+    if (bed.id && p.plotBedId === bed.id) return true;
+    return p.plotBed === bed.name;
+  });
+}
+/* One-time upgrade for placements made before beds had ids. */
+function claim(bed) {
+  var s = S();
+  if (!s || !bed.id) return;
+  var changed = 0;
+  (s.plants || []).forEach(function (p) {
+    if (p && p.plotBed === bed.name && p.plotBedId !== bed.id) { p.plotBedId = bed.id; changed++; }
+  });
+  if (changed) saveH();
+}
+function varietyOf(p) {
+  var k = kit();
+  if (!k) return null;
+  if (p.plotKey) {
+    var byKey = k.flat.filter(function (x) { return x.k === p.plotKey; })[0];
+    if (byKey) return byKey;
+  }
+  var n = String(p.name || '').toLowerCase();
+  return k.flat.filter(function (x) { return String(x.n).toLowerCase() === n; })[0] || null;
+}
+function spOf(p) {
+  var v = varietyOf(p);
+  if (v && +v.sp > 0) return +v.sp;
+  return +p.plotSpacing > 0 ? +p.plotSpacing : CELL;
+}
+
+/* Every pair in the bed: too close for its in-row spacing, or on the kit's
+ * keep-apart list and within three feet. */
+function conflicts(bed) {
+  var items = placed(bed), out = [], k = kit();
+  for (var i = 0; i < items.length; i++) {
+    for (var j = i + 1; j < items.length; j++) {
+      var a = items[i], b = items[j], va = varietyOf(a), vb = varietyOf(b);
+      var dx = (a.plotCell[0] - b.plotCell[0]) * CELL;
+      var dy = (a.plotCell[1] - b.plotCell[1]) * CELL;
+      var dist = Math.round(Math.sqrt(dx * dx + dy * dy));
+      var need = Math.max(spOf(a), spOf(b));
+      if (dist < need) out.push({ kind: 'space', a: a, b: b,
+        text: 'Too tight: ' + a.name + ' and ' + b.name + ' are ' + dist + '" apart; the wider one needs ' + need + '".' });
+      if (k && va && vb) {
+        var ca = va.c, cb = vb.c, A = k.comp(va), B = k.comp(vb);
+        var apart = (A && A.avoid.indexOf(cb) >= 0) || (B && B.avoid.indexOf(ca) >= 0);
+        if (apart && dist < 36) out.push({ kind: 'keep', a: a, b: b,
+          text: 'Keep apart: ' + a.name + ' and ' + b.name + ' (' + dist + '" apart).' });
+      }
+    }
+  }
+  return out;
+}
+
+function svg(bed) {
+  var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
+  var flag = {};
+  conf.forEach(function (c) { [c.a.id, c.b.id].forEach(function (id) { if (flag[id] !== 'space') flag[id] = c.kind; }); });
+  var out = '<svg id="gvp-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
+  out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
+  for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
+  for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
+  items.forEach(function (p) {
+    var cx = (p.plotCell[0] + 0.5) * CELL, cy = (p.plotCell[1] + 0.5) * CELL;
+    var rad = Math.max(5.5, spOf(p) / 2);
+    var cls = flag[p.id] === 'keep' ? 'gvp-keep' : flag[p.id] === 'space' ? 'gvp-space' : 'gvp-ok';
+    out += '<rect class="gvp-cell" x="' + (p.plotCell[0] * CELL + 0.6) + '" y="' + (p.plotCell[1] * CELL + 0.6) +
+      '" width="' + (CELL - 1.2) + '" height="' + (CELL - 1.2) + '" rx="1.4"/>';
+    out += '<circle class="gvp-plant ' + cls + '" cx="' + cx + '" cy="' + cy + '" r="' + rad +
+      '"><title>' + esc(p.name) + ' · needs ' + spOf(p) + ' in</title></circle>';
+    out += '<text class="gvp-emoji" x="' + cx + '" y="' + cy + '">' + esc(p.emoji || '🌱') + '</text>';
+  });
+  return out + '</svg>';
+}
+
+function summary(bed) {
+  var conf = conflicts(bed);
+  if (!conf.length) return '<span class="gvp-chip ok">No conflicts</span>';
+  var tight = conf.filter(function (c) { return c.kind === 'space'; }).length;
+  var keep = conf.length - tight;
+  var parts = [];
+  if (tight) parts.push(tight + ' spacing');
+  if (keep) parts.push(keep + ' keep-apart');
+  return '<span class="gvp-chip bad">' + conf.length + ' conflict' + (conf.length === 1 ? '' : 's') + '</span><span class="small">' + parts.join(' · ') + '</span>';
+}
+
+function report(bed) {
+  var d = dims(bed), items = placed(bed), conf = conflicts(bed), free = d.cols * d.rows - items.length;
+  var h = '<p class="small"><b>' + items.length + '</b> planted · <b>' + free + '</b> of ' + (d.cols * d.rows) + ' cells free</p>';
+  if (!conf.length) return h + '<p class="small gvp-okline">No spacing or neighbour conflicts in this bed.</p>';
+  h += '<p class="small"><b>' + conf.length + '</b> conflict' + (conf.length === 1 ? '' : 's') + ' to look at:</p><ul class="gvp-conflicts">';
+  conf.forEach(function (c) { h += '<li class="' + c.kind + '">' + esc(c.text) + '</li>'; });
+  return h + '</ul>';
+}
+
+function refresh(bed) {
+  var c = document.getElementById('gvp-canvas');
+  if (c) c.innerHTML = svg(bed);
+  var rep = document.getElementById('gvp-report');
+  if (rep) rep.innerHTML = report(bed);
+  var sum = document.getElementById('gvp-summary');
+  if (sum) sum.innerHTML = summary(bed);
+}
+
+function options() {
+  var k = kit();
+  if (!k) return '';
+  return k.groups.map(function (g) {
+    return '<optgroup label="' + esc(g.name) + '">' + g.crops.map(function (x) {
+      return '<option value="' + k.flat.indexOf(x) + '">' + esc(x.n) + ' · ' + x.sp + '" in-row</option>';
+    }).join('') + '</optgroup>';
+  }).join('');
+}
+
+function place(bed, v, c, r) {
+  var s = S();
+  if (!s) return;
+  var pl = kit().plan(v);
+  s.plants.push({
+    id: 'plot-' + Date.now().toString(36) + '-' + c + '-' + r,
+    name: v.n, emoji: v.e, depth: v.d, interval: +v.w >= 1.5 ? 3 : 2,
+    sun: v.sun, stage: 'Planned', moisture: 55,
+    plantedDate: iso(pl.out), harvestDate: iso(pl.h0),
+    plotBedId: bed.id, plotBed: bed.name, plotCell: [c, r], plotKey: v.k, plotSpacing: +v.sp,
+    notes: 'Plotted in ' + bed.name + ' at ' + v.sp + '" in-row spacing. Germination ~' + v.g +
+      ' days, harvest ~' + v.dtm[0] + '–' + v.dtm[1] + ' days. ' + v.harv
+  });
+  saveH(); rer(); refresh(bed);
+  toast(v.n + ' placed in ' + bed.name);
+}
+
+function removeP(id, bed) {
+  var s = S();
+  if (!s) return;
+  s.plants = s.plants.filter(function (p) { return p.id !== id; });
+  saveH(); rer(); refresh(bed);
+  toast('Removed from ' + bed.name);
+}
+
+function tap(e, bed) {
+  var el = document.getElementById('gvp-svg');
+  if (!el) return;
+  var rect = el.getBoundingClientRect(), d = dims(bed);
+  if (!rect.width || !rect.height) return;
+  var c = Math.floor(((e.clientX - rect.left) / rect.width) * d.cols);
+  var r = Math.floor(((e.clientY - rect.top) / rect.height) * d.rows);
+  if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return;
+  var hit = placed(bed).filter(function (p) { return p.plotCell[0] === c && p.plotCell[1] === r; })[0];
+  if (hit) {
+    if (confirm('Remove ' + hit.name + ' from ' + bed.name + '?')) removeP(hit.id, bed);
+    return;
+  }
+  var k = kit();
+  if (!k) return;
+  var v = k.flat[pick];
+  if (v) place(bed, v, c, r);
+}
+
+function openPlot(bed) {
+  claim(bed);
+  var d = dims(bed);
+  var h = '<h3>Plot · ' + esc(bed.name) + '</h3>';
+  h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
+    ' ft. Pick a variety, then tap a free cell. Tap a planted cell to remove it.</p>';
+  h += '<div class="field"><label for="gvp-variety">Variety to plant</label><select id="gvp-variety">' + options() + '</select></div>';
+  h += '<div class="gvp-summary" id="gvp-summary">' + summary(bed) + '</div>';
+  h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
+  h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> placed <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Rings show each plant\'s in-row footprint; spacing and neighbour notes are planning hints, not guarantees.</p>';
+  h += '<div id="gvp-report">' + report(bed) + '</div>';
+  h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="closeSheet()">Close</button></div>';
+  modal(h);
+  var sel = document.getElementById('gvp-variety');
+  if (sel) {
+    if (pick >= 0 && pick < sel.options.length) sel.value = String(pick);
+    sel.onchange = function () { pick = +this.value; };
+  }
+  var canvas = document.getElementById('gvp-canvas');
+  if (canvas) canvas.addEventListener('click', function (e) { tap(e, bed); });
+}
+
+function bedList() {
+  var bs = beds(), h = '<h3>Plan a bed</h3>';
+  if (!bs.length) {
+    h += '<p class="small">No garden bed has a length and width yet. Add one in the soil workspace, then come back to plan it.</p>' +
+      '<div class="actions"><button class="gxbtn primary" onclick="gsBedForm()">Add a garden bed</button>' +
+      '<button class="gxbtn" onclick="closeSheet()">Close</button></div>';
+    return modal(h);
+  }
+  h += '<p class="small">Beds come from your soil workspace, so the plan and the soil record share one size. Choose one to plant.</p>';
+  bs.forEach(function (b, i) {
+    var d = dims(b);
+    h += '<div class="tableline"><span><b>' + esc(b.name) + '</b><br><small>' + esc(b.kind || 'Bed') + ' · ' +
+      (+b.w).toFixed(1) + ' × ' + (+b.l).toFixed(1) + ' ft · ' + (d.cols * d.rows) + ' cells</small></span>' +
+      '<button class="gxbtn" onclick="gv7Bed(' + i + ')">Open</button></div>';
+  });
+  h += '<div class="actions"><button class="gxbtn" onclick="gsBedForm()">+ Add bed</button>' +
+    '<button class="gxbtn" onclick="closeSheet()">Close</button></div>';
+  modal(h);
+}
+
+function entryCard() {
+  var bs = beds();
+  return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
+    '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety and see spacing and neighbour conflicts before you plant.</p>' +
+    '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">Plan a bed</button>' +
+    (bs.length ? '<span class="small" style="align-self:center">' + bs.length + ' bed' + (bs.length === 1 ? '' : 's') + ' with a size</span>' : '') +
+    '</div></div>';
+}
+function inject() {
+  try {
+    var g = document.getElementById('garden');
+    if (!g) return;
+    var old = document.getElementById('gv7-entry');
+    if (old) old.remove();
+    var hero = g.querySelector('.hero');
+    if (hero) hero.insertAdjacentHTML('afterend', entryCard());
+  } catch (e) {}
+}
+function css() {
+  if (document.getElementById('gv7-css')) return;
+  var s = document.createElement('style');
+  s.id = 'gv7-css';
+  s.textContent =
+    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk)}' +
+    '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
+    '.gvp-soil{fill:#241d15;stroke:rgba(143,174,122,.35);stroke-width:.25}' +
+    '.gvp-grid{stroke:rgba(143,174,122,.18);stroke-width:.12}' +
+    '.gvp-cell{fill:rgba(255,255,255,.05);stroke:rgba(143,174,122,.3);stroke-width:.12}' +
+    '.gvp-plant{stroke-width:.22;stroke-dasharray:.6 .45}' +
+    '.gvp-ok{fill:rgba(143,174,122,.07);stroke:rgba(143,174,122,.75)}' +
+    '.gvp-space{fill:rgba(214,92,92,.1);stroke:#d65c5c}' +
+    '.gvp-keep{fill:rgba(227,185,104,.1);stroke:#e3b968}' +
+    '.gvp-emoji{font-size:2.6px;text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
+    '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
+    '.gvp-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}' +
+    '.gvp-chip{display:inline-block;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.2px}' +
+    '.gvp-chip.ok{background:rgba(143,174,122,.15);color:var(--green2);border:1px solid rgba(143,174,122,.45)}' +
+    '.gvp-chip.bad{background:rgba(214,92,92,.14);color:var(--red-soft);border:1px solid rgba(214,92,92,.5)}' +
+    '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
+    '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
+    '.gvp-dot.ok{background:rgba(143,174,122,.25);border-color:rgba(143,174,122,.8)}' +
+    '.gvp-dot.space{background:rgba(214,92,92,.3);border-color:#d65c5c}' +
+    '.gvp-dot.keep{background:rgba(227,185,104,.3);border-color:#e3b968}' +
+    '.gvp-conflicts{margin:8px 0 0;padding-left:18px}' +
+    '.gvp-conflicts li{margin:4px 0;font-size:12px;line-height:1.5}' +
+    '.gvp-conflicts li.space{color:var(--red-soft)}' +
+    '.gvp-conflicts li.keep{color:var(--gold)}' +
+    '.gvp-okline{color:var(--green2)}';
+  document.head.appendChild(s);
+}
+
+window.gv7Beds = bedList;
+window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
+window.gv7Plot = openPlot;
+/* Called by the soil workspace when a bed is renamed: keep placements attached. */
+window.gv7RenameBed = function (id, oldName, newName) {
+  var s = S();
+  if (!s) return;
+  var changed = 0;
+  (s.plants || []).forEach(function (p) {
+    if (!p) return;
+    var match = p.plotBedId ? (id && p.plotBedId === id) : (p.plotBed === oldName);
+    if (!match) return;
+    p.plotBed = newName;
+    if (!p.plotBedId && id) p.plotBedId = id;
+    changed++;
+  });
+  if (changed) saveH();
+};
+
+css();
+(function () {
+  if (typeof window.render !== 'function' || window.__gv7w) return;
+  window.__gv7w = true;
+  var o = window.render;
+  window.render = function () { try { o(); } catch (e) {} setTimeout(inject, 0); };
+})();
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(inject, 60); });
+else setTimeout(inject, 60);
+window.addEventListener('load', function () { setTimeout(inject, 60); });
+})();
