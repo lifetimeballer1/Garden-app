@@ -48,6 +48,8 @@ assert(backup.includes('soil: isObj(soil) ? soil : { beds: [], tests: [], inputs
 assert(backup.includes("Object.prototype.hasOwnProperty.call(j, 'soil')"), 'restore must distinguish older backups without soil from new backups with an empty soil store');
 assert(backup.includes('normalizeBackupEnhancements') && backup.includes('normalizeBackupSoil'), 'restore must normalize enhancement and soil schemas');
 assert(backup.includes('!recognized') && backup.includes('!Array.isArray(source[keys[i]])'), 'restore must reject empty or malformed enhancement/soil sections');
+assert(backup.includes('hasEnhancementField && !hasEnh'), 'restore must reject malformed enhancement sections instead of partially importing them');
+assert(backup.includes('if (hasEnh) LEGACY_KEYS.forEach'), 'soil-only and garden-only restores must preserve unrelated legacy toolkit records');
 assert(backup.includes('window.confirm('), 'restore must ask before replacing local records');
 assert(backup.includes('previous.forEach(function (x)'), 'restore must attempt rollback if a storage write fails');
 assert(backup.includes('window.location.reload()'), 'restore must reload modules after replacing their stored state');
