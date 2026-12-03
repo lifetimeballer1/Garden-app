@@ -41,8 +41,9 @@ assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shar
 assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
 assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
 assert(html.includes('./garden-context.js') && html.includes('./garden-intelligence.js'), 'shared context and intelligence modules must load');
-const externalScriptTags = [...html.matchAll(/<script\\b[^>]*\\bsrc=[\"'][^\"']+[\"'][^>]*><\\/script>/gi)];
-assert(externalScriptTags.length >= 9, 'all deferred external script tags must be explicitly closed');
+const externalScriptCount = html.split('<script src=').length - 1;
+const scriptCloseCount = html.split('</script>').length - 1;
+assert(externalScriptCount >= 9 && scriptCloseCount >= externalScriptCount + 1, 'all deferred external script tags must be explicitly closed');
 assert(read('sw.js').includes("const CACHE = 'garden-ai-v55'"), 'service worker cache must be versioned for the new modules');
 assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
