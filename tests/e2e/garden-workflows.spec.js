@@ -1,0 +1,56 @@
+const { test, expect } = require('@playwright/test');
+
+const garden = {
+  settings: { city: 'Rogersville', zone: '7b/8a' },
+  plants: [{ id: 'workflow-tomato', name: 'Workflow tomato', emoji: '🍅', depth: 18, interval: 3, sun: 'Full sun', stage: 'Growing', moisture: 40, notes: '' }],
+  rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(data => localStorage.setItem('garden-ai-v6', JSON.stringify(data)), garden);
+  await page.reload();
+});
+
+test('plant profile logs watering and preserves the record after reload', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'View plant profile' }).click();
+  await expect(page.getByRole('dialog', { name: 'Workflow tomato' })).toBeVisible();
+  await page.getByRole('button', { name: 'Log watering' }).click();
+
+  await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(75);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(75);
+});
+
+test('rain log saves from the Water section', async ({ page }) => {
+  await page.locator('.nav button[data-tab="water"]').click();
+  await page.getByRole('button', { name: /Log rain/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Log rain' })).toBeVisible();
+  await page.locator('#ra').fill('0.65');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+  await expect.poll(() => page.evaluate(() => window.S.rain.length)).toBe(1);
+  const record = await page.evaluate(() => window.S.rain[0]);
+  expect(record.amount).toBe(0.65);
+  expect(record.date).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.S.rain[0]?.amount)).toBe(0.65);
+});
+
+test('field journal creates and persists an observation', async ({ page }) => {
+  await page.locator('.nav button[data-tab="more"]').click();
+  await page.getByRole('button', { name: /Field journal/ }).click();
+  await page.getByRole('button', { name: /New note/ }).click();
+  await page.locator('#jt').fill('Winter bed check');
+  await page.locator('#jx').fill('Wood-chip mulch is breaking down; beds remain covered.');
+  await page.getByRole('button', { name: 'Save note' }).click();
+
+  await expect.poll(() => page.evaluate(() => window.S.journal.length)).toBe(1);
+  await expect(page.locator('#journal')).toContainText('Winter bed check');
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.S.journal[0]?.text)).toContain('Wood-chip mulch');
+});
