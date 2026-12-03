@@ -134,6 +134,9 @@ assert(sample.readOnly && sample.mode === 'evidence-first-local-rules', 'engine 
 assert(sample.insights.some(x => x.id === 'soil-phosphorus-high' && x.evidence.some(e => e.recordId === 'test-1')), 'high phosphorus guidance must cite the triggering soil test');
 assert(sample.insights.some(x => x.id === 'compost-finished-review'), 'finished compost must not be treated as safety-certified');
 assert(sample.insights.some(x => x.id === 'wood-chip-use-review'), 'wood-chip guidance must be evidence-linked');
+const seasonalSample = engine.analyze({ sources:{garden:{status:'valid'},soil:{status:'valid'},enhancements:{status:'valid'}}, garden:{plants:[],weather:{payload:{daily:{}},stale:false}}, soil:{beds:[],tests:[],compostRecords:[],manureRecords:[]} }, {now:'2026-12-03T12:00:00.000Z',season:{phase:'Early winter',date:new Date('2026-12-03T12:00:00.000Z'),city:'Rogersville',zone:'7b/8a',tasks:[['bed-observation','Inspect beds while the garden rests','Check drainage and keep beds covered.']]}});
+assert(seasonalSample.insights.some(x=>x.id==='seasonal-focus'&&x.title.indexOf('Early winter')===0),'advisor must produce a season-aware insight when a location-based profile is supplied');
+assert(seasonalSample.insights.find(x=>x.id==='seasonal-focus').evidence.some(x=>x.field==='zone'&&x.value==='7b/8a'),'seasonal advice must expose the saved zone used');
 assert(sample.insights.every(x => x.requiresUserApproval && x.action === null), 'recommendations must require user approval and expose no automatic action');
 const emptySample = engine.analyze({
   sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
@@ -144,6 +147,7 @@ assert(!emptySample.insights.some(x => x.id.indexOf('soil-test') === 0), 'missin
 assert(!emptySample.dataGaps.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not be reported as a data gap');
 assert(emptySample.insights.every(x => x.evidence.every(e => e.value === null || e.value !== undefined)), 'evidence values must be explicit');
 const soilWorkspace = read('garden-soil.js');
+const todaySource = read('index.html');
 const winterModule = read('garden-v5.js');
 const inputGuidance = read('garden-v4.js');
 assert(!soilWorkspace.includes('Record a soil test.') && !soilWorkspace.includes('No soil test linked.'), 'soil workspace must not require lab tests for a useful plan');
@@ -151,6 +155,9 @@ assert(soilWorkspace.includes('Lab reports are optional') && soilWorkspace.inclu
 assert(!/soil-test.{0,35}(Get the soil test done|Take or review a soil test)/i.test(soilWorkspace), 'seasonal soil checklist must not schedule lab testing as required work');
 assert(!winterModule.includes('soil test'), 'winter weekly and monthly priorities must not depend on lab testing');
 assert(!inputGuidance.includes('soil-test rate') && !inputGuidance.includes('soil test identifies'), 'amendment guidance must not make lab testing the sole path to action');
+assert(soilWorkspace.includes('window.GardenSeasonProfile=Object.freeze({read:seasonProfile})'),'soil season profile must be exposed as the shared season source');
+assert(todaySource.includes('function gardenAdvisorCard()')&&todaySource.includes('${gardenAdvisorCard()}'),'Today screen must render the shared Garden Advisor');
+assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season})'),'Today Advisor must use saved-location seasonal profile and evidence engine');
 
 
 console.log('Garden AI static checks passed.');
