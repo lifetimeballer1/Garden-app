@@ -109,6 +109,7 @@ function seasonProfile(){
  var list=(phase==='Fall preparation'?tasks.fall:phase==='Early winter'?tasks.winter:phase==='Late winter'?tasks.lateWinter:phase==='Early spring'?tasks.spring:tasks.grow);
  return {date:d,month:m,year:y,phase:phase,key:key,city:city,zone:zone,tasks:list};
 }
+window.GardenSeasonProfile=Object.freeze({read:seasonProfile});
 function soilConditionPanel(){
  var host=typeof S!=='undefined'?S:null,weather=host&&host.weather||null,d=weather&&weather.daily||{},now=today(),cut=new Date();cut.setDate(cut.getDate()-2);var cutoff=cut.getFullYear()+'-'+String(cut.getMonth()+1).padStart(2,'0')+'-'+String(cut.getDate()).padStart(2,'0');
  var logged=arr(host&&host.rain).filter(function(x){return x&&x.date>=cutoff&&x.date<=now;}).reduce(function(sum,x){return sum+n(x.amount,0);},0);
