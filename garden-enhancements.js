@@ -562,6 +562,8 @@ window.gxImport = function () {
       try { j = JSON.parse(t); } catch (e) { toastMsg('Invalid backup: the file is not valid JSON.'); return; }
       if (!isObj(j)) { toastMsg('Invalid backup file.'); return; }
 
+      var hasEnhancementField = Object.prototype.hasOwnProperty.call(j, 'enhancements') ||
+        Object.prototype.hasOwnProperty.call(j, 'toolkit');
       var sourceEnh = isObj(j.enhancements) ? j.enhancements : (isObj(j.toolkit) ? j.toolkit : null);
       var nextEnh = sourceEnh ? normalizeBackupEnhancements(sourceEnh) : null;
       var hasSoilField = Object.prototype.hasOwnProperty.call(j, 'soil');
@@ -569,6 +571,7 @@ window.gxImport = function () {
       var hasGarden = isObj(j.garden) && (Array.isArray(j.garden.plants) || isObj(j.garden.settings));
       var hasEnh = !!nextEnh;
       var hasSoil = !!nextSoil;
+      if (hasEnhancementField && !hasEnh) { toastMsg('Invalid toolkit data: the enhancement section is malformed.'); return; }
       if (hasSoilField && !hasSoil) { toastMsg('Invalid soil data: the soil section is malformed.'); return; }
       if (!hasGarden && !hasEnh && !hasSoil) {
         toastMsg('This file does not contain a recognized Garden AI backup.');
@@ -606,7 +609,7 @@ window.gxImport = function () {
         }
         if (hasGarden) window.S = JSON.parse(changes.filter(function (x) { return x.key === 'garden-ai-v6'; })[0].value);
         if (hasEnh) X = nextEnh;
-        LEGACY_KEYS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+        if (hasEnh) LEGACY_KEYS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
         toastMsg('Backup restored. Reloading garden…');
         setTimeout(function () { window.location.reload(); }, 350);
       } catch (e) {
