@@ -36,9 +36,9 @@ assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose th
 for (const file of ['garden-enhancements.js', 'garden-v4.js', 'garden-v5.js', 'garden-seedkit.js', 'garden-plot.js', 'plant-picker.js', 'garden-soil.js']) {
   const source = read(file);
   assert(source.includes('gardenModalOpen') || source.includes('openSheet'), file + ' must use the shared app modal controller');
-  assert(!/window\\.open\\s*\\(/.test(source), file + ' must not call the browser window.open API for dialogs');
-  assert(!/window\\.close\\s*\\(/.test(source), file + ' must not call the browser window.close API for dialogs');
-  assert(!/onclick=(['"])closeSheet\\(\\)\\1/.test(source), file + ' contains an ambiguous inline close handler');
+  assert(!/window\.open\s*\(/.test(source), file + ' must not call the browser window.open API for dialogs');
+  assert(!/window\.close\s*\(/.test(source), file + ' must not call the browser window.close API for dialogs');
+  assert(!/onclick=(['"])closeSheet\(\)\1/.test(source), file + ' contains an ambiguous inline close handler');
 }
 for (const file of ['index.html', 'garden-enhancements.js', 'garden-v4.js', 'garden-v5.js']) {
   assert(!/toISOString\(\)\.slice\(0,\s*10\)/.test(read(file)), file + ' contains a UTC-based date-only default');
