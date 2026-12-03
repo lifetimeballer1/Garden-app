@@ -23,6 +23,7 @@ for (const src of scriptSources) {
   if (/\.js(?:\?|$)/i.test(file)) new vm.Script(read(file), { filename: file });
 }
 new vm.Script(read('sw.js'), { filename: 'sw.js' });
+new vm.Script(read('garden-context.js'), { filename: 'garden-context.js' });
 const manifest = JSON.parse(read('manifest.json'));
 assert(manifest.name === 'Garden AI', 'manifest identity changed unexpectedly');
 
@@ -38,6 +39,7 @@ for (const id of navTabs) {
 assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
 assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
 assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
+assert(html.includes('./garden-context.js'), 'shared read-only Garden Context module must load after existing data modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
 assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai-soil-v1'"), 'reset must clear the separate enhancement and soil data stores');
@@ -65,6 +67,29 @@ for (const file of ['index.html', 'garden-enhancements.js', 'garden-v4.js', 'gar
   assert(!/toISOString\(\)\.slice\(0,\s*10\)/.test(read(file)), file + ' contains a UTC-based date-only default');
 }
 
+const contextSource = read('garden-context.js');
+assert(contextSource.includes("var PRIMARY = 'garden-ai-v6'"), 'Garden Context must read the current primary store');
+assert(contextSource.includes("var SOIL = 'garden-ai-soil-v1'"), 'Garden Context must read the existing soil store');
+assert(contextSource.includes("var ENHANCEMENTS = 'garden-ai-enhancements-v1'"), 'Garden Context must read the existing enhancements store');
+assert(contextSource.includes('readOnly: true'), 'Garden Context must declare read-only behavior');
+assert(contextSource.includes('compostPileTracker') && contextSource.includes('compostRecords'), 'the two existing compost workflows must remain separate');
+assert(contextSource.includes("status: 'invalid'") && contextSource.includes("status: 'absent'"), 'Garden Context must distinguish invalid and absent sources');
+// Exercise the adapter against isolated stores and prove it never writes.
+const sandboxStores = new Map([
+  ['garden-ai-v6', JSON.stringify({ settings: { piles: [{ id: 'pile-1' }] }, plants: [{ id: 'tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 })],
+  ['garden-ai-soil-v1', JSON.stringify({ beds: [{ id: 'bed-1' }], tests: [], inputs: [], compost: [{ id: 'compost-1' }], manure: [], seasonChecks: {} })],
+  ['garden-ai-enhancements-v1', '{broken-json']
+]);
+let storageWrites = 0;
+const contextWindow = { localStorage: { getItem: key => sandboxStores.has(key) ? sandboxStores.get(key) : null, setItem: () => { storageWrites++; } } };
+vm.runInNewContext(contextSource, { window: contextWindow, Date, JSON, Number, Array, Object });
+const snapshot = contextWindow.GardenContext.read();
+assert(snapshot.readOnly === true && snapshot.schemaVersion === 1, 'context snapshot must identify its read-only contract');
+assert(snapshot.sources.garden.status === 'valid' && snapshot.garden.plants.length === 1, 'context must read primary garden records');
+assert(snapshot.sources.soil.status === 'valid' && snapshot.soil.beds.length === 1, 'context must read soil records');
+assert(snapshot.sources.enhancements.status === 'invalid', 'context must report malformed enhancement storage without hiding it');
+assert(snapshot.garden.compostPileTracker.length === 1 && snapshot.soil.compostRecords.length === 1, 'compost sources must remain separately addressable');
+assert(storageWrites === 0, 'context reads must never write or migrate local storage');
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');
