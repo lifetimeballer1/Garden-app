@@ -254,3 +254,13 @@ Manual checks (crop planner): open a 4 × 8 ft bed, add Scarlet Nantes Carrot an
 - Limits: colour is per crop kind, so two tomato varieties share one colour; the rulers are numbers on both axes.
 
 Manual checks (readable bed): open a 4 × 8 ft bed and confirm 1–8 down the left and 1–4 across the top; plant three carrots in one cell and confirm emoji, then add to six and confirm dots plus a "6" badge; plant a tomato beside the carrots and confirm only those marks carry a red ring while the rest have none; preview a carrot/radish mix and confirm orange and pink cell tints plus a colour chip per crop row; tap a cell and confirm the card names the cell the rulers show.
+
+### Organic practice pass: IPM pest log, evidence-graded neighbours, honest numbers
+
+- The pest log now follows IPM: pest, severity, the damage you will accept, and the step taken, with the ladder stated as least-toxic first. Tolerance is written into the record's note text, so existing pest records and the backup schema are unchanged; the generic pest check on Today points at the same sequence.
+- Neighbours & spacing gains a short tested-evidence block (sweet alyssum and lettuce, Blue Hubbard as a perimeter trap crop, hairy vetch before tomatoes, clover undersown under brassicas, three-plus kinds mixed, black walnut and tomatoes) and states plainly that marigolds against Colorado potato beetle and scent-repellent herbs are not supported.
+- The compost coach adds the ~65/35 browns-to-greens volume starting point and the 4 × 5 × 5 ft pile size alongside the existing 25–40:1 C:N guidance.
+- Wood-chip mulch now reads 2–3 in around stems and crowns, 4–6 in where weeds and winter cover matter.
+- The soil-test sheet asks for a lead test near old paint, roads or industry and names the 400 ppm lab flag.
+
+Manual checks: log a pest with tolerance "Some damage" and confirm the saved record reads `Tolerance: Some damage. <what you did>` and older pest records still display; confirm the pest form refuses an empty pest; open Neighbours & spacing and confirm the tested-evidence card appears above the crop groups; open the wood-chip guide and confirm the mix and pile-size rows; open Record a soil report and confirm the lead sentence; confirm the service-worker cache advanced to v54.

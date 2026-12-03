@@ -260,6 +260,20 @@ function logForm(kind) {
   if (kind === 'harvest') return harvestForm(null);
   var c = LOG_CFG[kind];
   if (!c) return;
+  /* Pests get the IPM shape: identify, set a tolerance, act least-toxic first. */
+  if (kind === 'pests') {
+    var tol = ['None - act now', 'Light damage', 'Some damage', 'Heavy damage'];
+    modal('<h3>' + c[0] + '</h3>' +
+      '<div class="field"><label>' + esc(c[1]) + '</label><input id="gx1" placeholder="Aphids on kale, slug damage..."></div>' +
+      '<div class="field"><label>Severity (1-5)</label><input id="gx2" inputmode="numeric" placeholder="e.g. 2"></div>' +
+      '<div class="field"><label>Damage you will accept before acting</label><select id="gxtol">' +
+      tol.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
+      '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
+      '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'pests\')">Save</button>' +
+      '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
+    return;
+  }
   modal('<h3>' + c[0] + '</h3><div class="field"><label>' + esc(c[1]) + '</label><input id="gx1"></div>' +
     '<div class="field"><label>' + esc(c[2]) + '</label><input id="gx2"></div>' +
     '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
@@ -273,8 +287,11 @@ window.gxSaveLog = function (kind) {
       c = document.getElementById('gx3'), d = document.getElementById('gxdate');
   var v = a ? a.value.trim() : '';
   if (!v) { toastMsg('Enter the main detail first'); return; }
+  var note = c ? c.value.slice(0, 2000) : '';
+  var tol = document.getElementById('gxtol');
+  if (tol && tol.value) note = 'Tolerance: ' + tol.value + '. ' + note;
   X[kind].push({ ts: Date.now(), date: d && d.value ? d.value : todayStr(),
-    a: v.slice(0, 500), b: b ? b.value.slice(0, 500) : '', c: c ? c.value.slice(0, 2000) : '' });
+    a: v.slice(0, 500), b: b ? b.value.slice(0, 500) : '', c: note });
   saveX();
   if (typeof window.closeSheet === 'function') window.gardenModalClose();
   toastMsg('Garden record saved');

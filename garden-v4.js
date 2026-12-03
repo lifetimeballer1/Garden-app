@@ -57,7 +57,7 @@ var INPUTS=[
 ['chicken-manure','Composted poultry manure','Varies by source','Use soil-test guidance and material analysis',60,'Can be nutrient-dense and salty. Compost properly and avoid repeated phosphorus loading.'],
 ['blood','Blood meal','Use product label','Only when a soil/crop plan identifies a nitrogen need',30,'Concentrated nitrogen; follow label directions and keep away from pets.'],
 ['bone','Bone meal','Use product label','Only when a soil test identifies a phosphorus need',90,'Do not add phosphorus by habit; excess phosphorus can accumulate in garden soil.'],
-['mulch','Wood-chip surface mulch','No fertilizer analysis','2–3in surface layer; keep away from stems and crowns',90,'Keep chips on top as mulch. Do not mix fresh high-carbon chips into vegetable-bed soil.'],
+['mulch','Wood-chip surface mulch','No fertilizer analysis','2–3in around stems and crowns; 4–6in where weeds and winter cover matter',90,'Keep chips on top as mulch. Do not mix fresh high-carbon chips into vegetable-bed soil.'],
 ['lime','Garden lime','pH amendment','Only at the soil-test rate',180,'Do not apply automatically. Soil-test pH and buffer recommendations determine need and rate.'],
 ['sulfur','Elemental sulfur','pH amendment','Only at the soil-test rate',180,'Do not apply automatically. Soil-test pH and soil type determine need and rate.']
 ];
