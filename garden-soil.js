@@ -313,7 +313,6 @@ window.gsOpen=function(){
  render();
 };
 if(typeof window.gxSeason==='function')window.gxSeason=function(){window.gsOpen();};
-if(typeof window.gv5Winter==='function')window.gv5Winter=function(){window.gsOpen();};
 window.gsExport=exportData;
 function init(){
  var nav=document.querySelector('.nav');
