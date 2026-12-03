@@ -1,185 +1,138 @@
-# Plant Catalog — Design Spec
+# Plant Picker Unification — Design Spec (revised)
 
 - **Date:** 2026-12-03
-- **Status:** Draft for user review
+- **Status:** Approved direction; revised after new remote work was discovered
 - **Repo:** Garden-app (`lifetimeballer1/Garden-app`)
-- **Path classification:** Architectural (new data subsystem and new add-plant flow)
 
-## 1. Context and problem
+## 1. Context and revision
 
-The app already contains a 25-crop plant library in `garden-v4.js` (`DB`, a positional array). `gv4Lib()` renders it under **More → Plant library** and `gv4Add()` one-tap-adds a crop with sensible defaults. However:
+The original spec proposed a new 50-record `plant-catalog.js`. After that spec was written, four commits landed on `main` adding **`garden-seedkit.js`**: a 40-variety database with root depth, spacing, sun, pH, germination, days to maturity, sow/harvest windows, water, harvest instructions and variety notes, grouped by plant family. It already provides a picker (`gv6Kit()`), one-tap add (`gv6Add()`), duplicate checking, a Today card, fall windows and companion notes, and registers every variety into `GV4.DB`.
 
-- The primary **"＋ Add a crop"** buttons on Today and Garden open `plantModal()`, a blank form requiring the user to type name, emoji, root depth, interval, sun, stage and notes.
-- The library is buried two levels deep in More.
-- The data is a positional array that is hard to read and extend.
-- The planting calendar (`gv4Cal()`) reads the same array, so any future catalog must not create a second source of truth.
+Together with `garden-v4.js`'s 25 base crops, `GV4.DB` now holds **65 plants** with complete presets. The actual gap is that Today and Garden's **"＋ Add a crop"** buttons still open the blank `plantModal()` form.
 
-**Goal:** make a curated catalog the normal way to add a plant, so a common crop can be added with one tap and no typing, while manual entry remains available for unusual plants.
+Building a third dataset would duplicate the seed kit and violate the single-source-of-truth goal. **The revised design adds no new plant data.** It adds one picker module over the existing datasets.
 
 ## 2. Goals and non-goals
 
 ### Goals
-1. A single curated catalog of ~50 common edible garden crops suited to Zone 7b/8a.
-2. One-tap add from every "Add a crop" entry point, with all existing plant fields prefilled.
-3. A searchable, categorised picker and a per-plant reference view.
-4. One source of truth shared by the picker, the v4 library button and the planting calendar.
-5. Fully offline — the catalog ships with the app and is service-worker cached.
-6. No change to storage keys, saved-state schema, weather logic, task logic or watering scores.
+1. One searchable, categorised picker over the 65 existing plants.
+2. All "Add a crop" entry points open that picker; manual entry stays as "Add custom".
+3. One-tap add reusing the existing `gv4Add`/`gv6Add` implementations — no new add logic.
+4. Details view showing the reference data already present in the records.
+5. Fully offline: the new module is local and service-worker cached.
+6. No new plant records; no storage-key, state-schema, weather, task or watering changes.
 
 ### Non-goals
-- Cloud sync, accounts, or user-contributed catalog entries.
-- Photos/images, ornamentals, cover crops, or AI-generated care plans.
-- Editing the default preset values in the UI before adding (manual entry covers this).
-- Extracting the inline CSS into a separate stylesheet (deferred from earlier phases).
+- No new data file, no rewrites of `garden-v4.js` or `garden-seedkit.js`.
+- No cloud sync, user-contributed entries, photos, or ornamentals.
+- No CSS extraction; styles stay inline in `index.html` as agreed.
 
-## 3. Decisions made with the user
+## 3. Decisions
 
 | Topic | Decision |
 |---|---|
-| Relationship to v4 library | Unify and expand: new catalog owns the data; v4 becomes a consumer |
-| Catalog scope | ~50 food crops (vegetables, herbs, small fruits) |
-| Add behavior | One tap, add instantly; "Edit" remains available afterward |
-| Data location | Static file in the repo, precached by the service worker |
-| Extra reference data | Keep it; show it in a Details view, do not require typing it |
-| Entry points | All add buttons plus More → Plant library |
-| Duplicates | Mark as "Added", disable, and block in code |
-| Approach | New `plant-catalog.js` module, rewire entry points, v4 derives from it |
+| Relationship to existing data | Unify over `GV4.DB` + `GV6.flat`; add no new dataset |
+| Catalog scope | The 65 plants already shipped (25 v4 crops + 40 seed-kit varieties) |
+| Add behavior | One tap, instant add via existing `gv4Add`/`gv6Add` |
+| Data location | Existing local JS modules; new file contains UI only |
+| Reference data | Shown in a Details view, never typed |
+| Entry points | Today, Garden, empty-state button, More → Plant library, Today seed-kit card, More seed-kit card |
+| Duplicates | Existing duplicate checks; row shows "Added" and is disabled |
+| Approach | New `plant-picker.js` module, override `gv4Lib`/`gv6Kit` to delegate to it |
 
 ## 4. Architecture
 
-### 4.1 New module: `plant-catalog.js`
+### 4.1 New module: `plant-picker.js`
 
-Loaded with `<script defer>` **before** `garden-v4.js` in `index.html`. Wrapped in an IIFE, sets `window.PlantCatalog`, and reads host globals (`S`, `save`, `render`, `toast`, `open`, `close`) lazily at call time, matching the pattern used by `garden-v4.js` and `garden-v5.js`.
+Loaded with `<script defer>` **after** `garden-seedkit.js`, so `GV4.DB` has all 65 rows registered. IIFE, sets `window.PlantPicker`, reads host globals lazily like the other modules.
 
 Public API:
 
 | Function | Purpose |
 |---|---|
-| `all()` | Return the catalog array (read-only by convention) |
-| `find(id)` | Return one record or `null` |
-| `categories()` | Ordered category labels used by the chips |
-| `preset(id)` | Return an object with exactly the fields a `S.plants` entry needs |
-| `add(id)` | Duplicate-check, push preset onto `S.plants`, `save()`, `render()`, toast, return boolean |
-| `isAdded(id)` | Normalized-name check against current `S.plants` |
-| `openPicker()` | Render the picker sheet through the host `open()` |
-| `details(id)` | Render the reference sheet through the host `open()` |
-| `rowsForV4()` | Return records mapped to v4's existing positional `DB` shape |
+| `open()` | Render the unified picker through `openSheet()` |
+| `details(key)` | Render the reference sheet for one plant |
+| `add(key)` | Delegate to `gv4Add(v4Index)` or `gv6Add(flatIndex)` |
+| `isAdded(name)` | Normalized-name check against current `S.plants` |
+| `entries()` | Build the unified, categorised list from `GV4.DB` and `GV6.flat` |
 
-### 4.2 Data model
+### 4.2 Unified entries
 
-Each record is a named object. Required fields:
+Each entry is derived, not authored:
 
 ```js
-{
-  id: 'tomato', name: 'Tomatoes', emoji: '🍅',
-  category: 'Fruiting',                 // one of categories()
-  depth: 18, interval: 2,               // root depth (in), watering interval (days)
-  sun: 'Full sun', moisture: 55,        // starting saved moisture (%), sun exposure
-  stage: 'Planned',                     // starting growth stage
-  spacing: 24,                          // in
-  phLo: 6, phHi: 6.8,
-  germDays: 7, harvestDays: 75,
-  sowInWeeks: 6,                        // weeks before last frost; 99 = direct sow
-  sowOutWeeks: 2,                       // weeks after last frost
-  waterPerWeek: 1.5,
-  notes: '…'                            // concise care note, prefilled into plant.notes
-}
+{ key, name, emoji, category, row, v4Index, seedIndex, summary }
 ```
 
-`preset(id, zone)` returns only `name, emoji, depth, interval, sun, stage, moisture, notes` — the exact fields the existing `S.plants` objects use. Therefore **no storage-key or state-schema change** occurs. All numeric values are passed through the app's existing `clampNum`/`finNum` helpers before being saved.
+`row` is the existing 14-column `GV4.DB` row. `seedIndex` is set when `GV6.flat` has a matching `k`, enabling richer Details. `category` is derived from a deterministic keyword map over the name (Herbs, Small fruits, Legumes, Alliums, Brassicas, Roots, Leafy, Fruiting, Other); `GV6` family labels are used as a hint when present. `summary` is `root depth · sun · days to harvest` from the row.
 
-### 4.3 Planned crop list (50)
+### 4.3 Delegation, not duplication
 
-Existing 25: tomato, cucumber, zucchini, bell pepper, serrano pepper, green bean, beet, broccoli, Brussels sprout, cabbage, carrot, cauliflower, celery, sweet corn, eggplant, kale, lettuce mix, spinach, onion, radish, cantaloupe, watermelon, strawberry, basil, bok choy.
-
-Added 25: asparagus, garlic, leek, shallot, potato, sweet potato, pumpkin, butternut squash, okra, English pea, snow pea, sugar snap pea, arugula, cilantro, dill, parsley, mint, oregano, thyme, rosemary, turnip, parsnip, blueberry, raspberry, blackberry.
-
-Categories: Fruiting, Leafy, Roots, Herbs, Legumes, Brassicas, Alliums, Small fruits, Other. Every crop belongs to exactly one category. Numeric and text values are hand-curated from common extension-style guidance for Zone 7b/8a and are treated as planning estimates, not guarantees — the app's existing advisory disclaimers apply.
-
-### 4.4 Avoiding duplicate data
-
-`garden-v4.js` stops defining its own `DB` literal. Instead:
-
-```js
-var DB = window.PlantCatalog.rowsForV4();
-```
-
-`gv4Lib()` becomes `window.PlantCatalog.openPicker()`; `gv4Add(i)` becomes `window.PlantCatalog.add(DB[i].id)`. `planFor()`, `gv4Cal()`, `gv4Inputs()` and `gv4Soil()` keep working against the derived rows. There is no fallback copy: v4 depends on the catalog file, which is local and precached.
-
-`rowsForV4()` must return v4's existing 14-column positional shape exactly: `[id, name, emoji, depthIn, spacingIn, sun, phLo, phHi, germDays, matDays, inWksBeforeLastFrost, outWksAfterLastFrost, waterInWk, notes]`. The `99` sentinel for `inWksBeforeLastFrost` still means direct sow.
+- `add(key)` finds the seed-kit entry by `k`; if found calls `gv6Add(flatIndex)`, otherwise `gv4Add(v4Index)`. Both existing functions already duplicate-check, push a preset-filled plant, save, render and toast.
+- After load, `window.gv4Lib` and `window.gv6Kit` are replaced with `PlantPicker.open`. Because `gv4Add()` ends with `window.gv4Lib()` and `gv6Add()` ends with `window.gv6Kit()`, the unified picker stays open after an add.
+- Existing seed-kit UI buttons that call `gv6Kit()` (Today card, More card, Back buttons) therefore open the unified picker too.
+- `GV4.planFor(row, zone)` supplies sowing windows in Details for every row; seed-kit entries additionally show harvest instructions.
 
 ## 5. UI flow
 
 ### 5.1 Picker sheet
 
-Rendered with the host `open()` so the existing focus trap, Escape handling and grab handle apply.
-
-- Heading "Add a plant"; subtitle "Pick from common garden crops · Zone 7b/8a".
+- Heading "Add a plant"; subtitle "65 crops and varieties · Zone 7b/8a".
 - Labelled search input filters by name or category.
-- Category chips (All + the nine categories) are real buttons with `aria-pressed`.
-- Result rows: emoji tile, name, one-line summary (`root depth · sun · days to harvest`), a **Details** button and an **Add** button.
-- `Add` calls `PlantCatalog.add(id)`; on success the row becomes "Added" and disabled, and a toast confirms.
-- Footer link **"Can't find it? Add custom"** calls the existing `plantModal()`. Manual entry stays available but demoted.
+- Category chips (All + nine categories) are real buttons with `aria-pressed`.
+- Result rows: emoji tile, name, one-line summary, a **Details** button and an **Add** button.
+- Add calls `PlantPicker.add(key)`; on success the row becomes "Added" and disabled, with a toast from the existing add function.
+- Footer link **"Can't find it? Add custom"** calls `plantModal()`.
+- Footer links to `gv6Companions()` and `gv4Cal()` keep existing reference views reachable.
 
 ### 5.2 Details sheet
 
 - Emoji, name, category.
-- Facts: spacing, pH range, germination days, days to harvest, water per week.
-- Zone-aware sowing windows via `GV4.frostFor()` with the saved zone: "Start indoors ~Feb 8 / out ~Apr 5", or "Direct sow ~Apr 12" for direct-sown crops.
-- Care notes.
-- Buttons: **Add to garden** (same `PlantCatalog.add`) and **Back** (reopens the picker).
+- Facts from the row: spacing, pH range, germination days, days to harvest, water per week.
+- Zone-aware sowing windows via `GV4.planFor()` and the saved zone.
+- Care notes; for seed-kit entries also harvest instructions.
+- Buttons **Add to garden** and **Back** (reopens the picker).
 
 ### 5.3 Entry points
 
-- Today's "＋ Add a crop" → `PlantCatalog.openPicker()`
-- Garden's "＋ Add a crop" → `PlantCatalog.openPicker()`
-- Garden's empty-state "＋ Add your first crop" → `PlantCatalog.openPicker()`
-- More → Plant library (`gv4Lib`) → `PlantCatalog.openPicker()`
-- `plantModal()` remains reachable via "Add custom" and from Edit actions, unchanged.
+Today "＋ Add a crop", Garden "＋ Add a crop", Garden's empty-state button, More → Plant library, and both seed-kit buttons all open the unified picker. `plantModal()` is reached via "Add custom" and Edit actions only.
 
 ## 6. Error handling
 
-- **Duplicates:** `isAdded()` compares normalized (lowercase, trimmed) names; `add()` rechecks before pushing and toasts "Already in garden".
-- **Bad data:** every numeric preset is clamped with existing helpers; strings are escaped with the app's `esc()` before insertion into HTML.
-- **Missing globals:** host functions are resolved at call time; a missing `toast`/`render` is skipped rather than throwing.
-- **Unknown ID:** `find()` returns `null`; `add()` and `details()` no-op with a toast.
-- **Zone/frost:** `GV4.frostFor` access is guarded; fallback text "after last frost" is used.
-- **Storage:** existing `save()` already catches quota/permission failures.
+- `GV4`/`GV6` may be unavailable: picker shows a short "Plant data is still loading" message rather than throwing; a `window.load` retry rebuilds the list.
+- Duplicate checks remain in the existing add functions; `isAdded()` only controls the disabled label.
+- All interpolated text is escaped with the app's `esc()`.
+- Unknown keys no-op with a toast.
+- Zone/frost lookups are guarded; fallback "after last frost" text is used.
+- Storage failures stay inside the existing `save()`.
 
 ## 7. Files touched
 
 | File | Change |
 |---|---|
-| `plant-catalog.js` (new) | 50 records, API, picker and details UI, v4 row mapping |
-| `index.html` | Script tag before v4; three `onclick` changes; appended CSS using Phase 1 tokens |
-| `garden-v4.js` | `DB` derived from catalog; `gv4Lib` and `gv4Add` delegate |
-| `sw.js` | Precache `plant-catalog.js`; cache `garden-ai-v23` → `garden-ai-v24` |
+| `plant-picker.js` (new) | Unified picker and details UI, category mapping, delegation (~10 KB) |
+| `index.html` | Script tag after `garden-seedkit.js`; three `onclick` changes; appended CSS using Phase 1 tokens |
+| `sw.js` | Precache `plant-picker.js`; cache `garden-ai-v39` → `garden-ai-v40` |
 
-Estimated added weight: ~20 KB of JS. Existing Phase 1 asset budget was ≤120 KB added; this stays well within it.
+`garden-v4.js` and `garden-seedkit.js` are **not edited**. No new asset weight beyond ~10 KB of JS and ~2 KB of CSS.
 
 ## 8. Testing
 
-1. Static: `node --check` on all JS files, including `plant-catalog.js` and the inline script in `index.html`.
-2. Structure: 0 CSS brace imbalance, 0 undefined `var(--…)` references, all 50 records have every required field and unique IDs/names.
+1. `node --check` on all JS files and the inline script.
+2. CSS brace balance and undefined-variable check.
 3. Headless Edge over local HTTP at 390 px and 1280 px:
-   - Picker opens from Today, Garden, empty-state button and More → Plant library.
-   - Search narrows results; category chips filter correctly.
-   - Details opens and Back returns to the picker.
-   - Adding a plant increases `S.plants` by one and the new entry contains all preset fields.
-   - A second add of the same plant is blocked and the row shows "Added".
+   - Picker opens from all entry points and lists 65 plants.
+   - Search and category chips filter correctly.
+   - Details opens, shows zone-aware windows and returns via Back.
+   - Adding a plant increases `S.plants` by one with all preset fields; a second add is blocked and shows "Added".
    - "Add custom" opens the original blank form.
-   - The planting calendar still lists crops after the v4 rewiring.
-   - Service worker cache `v24` contains `plant-catalog.js`.
-   - No horizontal overflow at either width.
-4. Regression: storage keys, state shape, weather logic, task generation and watering scores unchanged.
+   - Seed-kit family view, companions, calendar and Today card still work through the delegated globals.
+   - Service worker cache `v40` includes the new module; no horizontal overflow at either width.
+4. Regression: storage keys, state shape, weather, tasks and watering scores unchanged.
 
 ## 9. Implementation sequence
 
-1. Create `plant-catalog.js` with the data records and pure API (`all`, `find`, `categories`, `preset`, `rowsForV4`).
-2. Add picker/details UI and `add()` to the same module.
-3. Rewire `index.html` entry points and append CSS.
-4. Rewire `garden-v4.js` to derive `DB` and delegate library/add.
-5. Update `sw.js` precache and cache version.
-6. Run the test plan above.
-
-A detailed implementation plan will be produced with the `writing-plans` skill after this spec is approved.
+1. Create `plant-picker.js` with entry building, category map, add delegation and picker/details UI.
+2. Add the script tag and rewire the three add buttons in `index.html`; append CSS.
+3. Update `sw.js` precache and cache version.
+4. Run the test plan.
