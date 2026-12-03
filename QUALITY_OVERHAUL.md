@@ -59,8 +59,9 @@ This checks inline and external JavaScript syntax, local script references, mani
 - [ ] Confirm unfinished wood chips are recommended as surface mulch, not mixed into vegetable-bed soil.
 
 ### Data and PWA
-- [ ] Export a backup, clear test data, import it and compare plants, beds, soil tests, inputs, compost, harvest, journal and settings.
-- [ ] Test invalid/corrupt backup and storage-quota failure without silently overwriting valid records.
+- [ ] Export a full backup and verify it contains garden settings/plants, enhancement logs, seed inventory, soil beds, soil tests, inputs, compost batches, manure applications and seasonal checks.
+- [ ] Restore into a clean test profile and compare all exported records; also verify older v4 backups still restore without erasing soil records.
+- [ ] Test malformed JSON, empty/malformed sections, user cancellation and storage-quota failure; confirm failed writes attempt rollback and do not silently overwrite valid records.
 - [ ] Install/update the PWA; verify the new service-worker cache activates.
 - [ ] Load once online, then test app shell and saved records offline.
 - [ ] Test narrow iPhone viewport, keyboard, safe areas, portrait/landscape and desktop widths.
