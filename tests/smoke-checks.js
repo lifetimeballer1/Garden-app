@@ -30,6 +30,14 @@ const screens = ['today', 'garden', 'soil', 'water', 'weather', 'journal', 'more
 for (const id of screens) {
   assert(html.includes('id="' + id + '"') || html.includes("id='" + id + "'"), 'missing screen: ' + id);
 }
+const navTabs = [...html.matchAll(/data-tab=["']([^"']+)["']/g)].map(m => m[1]);
+assert(navTabs.length >= 5, 'primary navigation must expose its expected tabs');
+for (const id of navTabs) {
+  assert(screens.includes(id), 'navigation tab has no registered screen: ' + id);
+}
+assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
+assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
+assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
 assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai-soil-v1'"), 'reset must clear the separate enhancement and soil data stores');
