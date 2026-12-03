@@ -34,6 +34,13 @@ assert(html.includes('window.gardenModalOpen=open'), 'host must expose the share
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
 assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai-soil-v1'"), 'reset must clear the separate enhancement and soil data stores');
 assert(html.includes('window.location.reload()'), 'reset must reload modules after clearing their stored data');
+const backup = read('garden-enhancements.js');
+assert(backup.includes("version: 5") && backup.includes("'garden-ai-soil-v1'"), 'full backup must include a versioned soil-record snapshot');
+assert(backup.includes('soil: isObj(soil) ? soil : null'), 'full backup must package soil records with garden and enhancement data');
+assert(backup.includes('normalizeBackupEnhancements') && backup.includes('normalizeBackupSoil'), 'restore must normalize enhancement and soil schemas');
+assert(backup.includes('window.confirm('), 'restore must ask before replacing local records');
+assert(backup.includes('previous.forEach(function (x)'), 'restore must attempt rollback if a storage write fails');
+assert(backup.includes('window.location.reload()'), 'restore must reload modules after replacing their stored state');
 
 for (const file of ['garden-enhancements.js', 'garden-v4.js', 'garden-v5.js', 'garden-seedkit.js', 'garden-plot.js', 'plant-picker.js', 'garden-soil.js']) {
   const source = read(file);
