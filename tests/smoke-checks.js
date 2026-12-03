@@ -90,6 +90,14 @@ assert(snapshot.sources.soil.status === 'valid' && snapshot.soil.beds.length ===
 assert(snapshot.sources.enhancements.status === 'invalid', 'context must report malformed enhancement storage without hiding it');
 assert(snapshot.garden.compostPileTracker.length === 1 && snapshot.soil.compostRecords.length === 1, 'compost sources must remain separately addressable');
 assert(storageWrites === 0, 'context reads must never write or migrate local storage');
+// Malformed timestamps must not make the whole context snapshot fail.
+sandboxStores.set('garden-ai-v6', JSON.stringify({ settings: {}, plants: [], rain: [], water: [], journal: [], done: {}, weather: {}, lastWeather: 1e100 }));
+const malformedTimeSnapshot = contextWindow.GardenContext.read();
+assert(malformedTimeSnapshot.garden.weather.lastUpdatedAt === null && malformedTimeSnapshot.garden.weather.stale === null, 'invalid weather timestamps must be represented as unknown');
+// Returned records are snapshots, not live references to localStorage data.
+snapshot.garden.plants[0].name = 'changed in consumer';
+const reread = contextWindow.GardenContext.read();
+assert(reread.garden.plants[0].id === undefined || reread.garden.plants[0].name !== 'changed in consumer', 'consumer edits must not mutate stored source records');
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');
