@@ -89,14 +89,14 @@ function seasonProfile(){
    ['compost-check','Check whether compost is truly mature','Finished compost should be dark, crumbly and earthy, with no recognizable fresh ingredients. If it still heats or smells sour/ammoniacal, keep curing it.'],
    ['cover-crop-plan','Plan cover-crop termination','Choose a termination date that leaves enough time for residue to break down before planting. Do not bury thick, fresh growth immediately before sowing.'],
    ['bed-map','Map spring beds and rotations','Plan where tomatoes, peppers, cucumbers, watermelons and strawberries will go; avoid repeating the same crop family in the same spot when practical.'],
-   ['input-audit','Review manure and amendment history','Avoid stacking compost, manure, fish products and fertilizers without checking soil-test phosphorus and the nutrient content of each product.']
+   ['input-audit','Review manure and amendment history','Avoid stacking compost, manure, fish products and fertilizers. Check product analysis, application history, crop response and reliable local guidance before adding more.']
   ],
   spring:[
    ['soil-workable','Wait until soil is workable','Squeeze a handful: if it smears or forms a wet sticky ball, wait. Work beds when they crumble rather than compact.'],
    ['finished-compost','Topdress with mature compost if needed','Use only finished, known-source compost. Keep it near the surface for a no-dig bed; do not bury fresh wood chips or raw manure.'],
    ['mulch-planting','Prepare planting rows through mulch','Pull wood chips aside where seeds need soil contact. Reapply surface mulch after seedlings establish, keeping it off stems.'],
    ['cover-crop-cut','Finish cover crops before planting','Cut or terminate cover crops in time for residues to settle and decompose; timing depends on species and the next crop.'],
-   ['spring-nutrients','Feed crops only from evidence','Use soil-test recommendations and product labels. Do not automatically add fish, manure, lime or high-phosphorus products to every bed.']
+   ['spring-nutrients','Feed crops cautiously and selectively','Do not apply lime or sulfur when pH is unknown, or add concentrated nutrients by habit. Use crop-specific evidence, product analysis and label directions; correct clear growing problems before feeding.']
   ],
   grow:[
    ['mulch-check','Maintain surface mulch','Keep beds covered but avoid thick, wet mulch against plant stems or strawberry crowns.'],
@@ -161,8 +161,8 @@ function bedPlanner(){
   var inputs=state.inputs.filter(function(x){return (x.bed===b.name||x.bed==='Whole garden')&&x.date&&x.date<=now&&daysSince(x.date)<=120;}).sort(function(a,c){return (c.date||'').localeCompare(a.date||'');});
   var high=!!(test&&(test.pRating==='High'||test.pRating==='Very high')),warnings=[];
   if(!test)warnings.push('No lab data is recorded. Use this bed’s drainage, texture, crop performance and input history as practical clues; avoid lime or sulfur when pH is unknown and do not add concentrated nutrients by habit.');
-  else if(age>730)warnings.push('Soil test is over two years old. Retest before relying on it for current nutrient decisions.');
-  else if(age>365)warnings.push('Soil test is over a year old. Consider retesting.');
+  else if(age>730)warnings.push('This saved lab result is over two years old; treat it as historical context rather than a current measurement.');
+  else if(age>365)warnings.push('This saved lab result is over a year old; treat it as context, not a current measurement.');
   if(high)warnings.push('Phosphorus is rated '+test.pRating.toLowerCase()+' on the '+scope+' report. Avoid routine manure, compost or phosphorus additions unless the lab plan calls for them.');
   if(inputs.length)warnings.push(inputs.length+' organic input record(s) in the last 120 days. Review amounts and nutrient content before adding more.');
   var latest=test?'<b>Soil baseline:</b> '+esc(test.date)+' · '+esc(scope)+' · pH '+esc(test.ph==null?'not recorded':test.ph)+' · P '+esc(test.pRating||'rating not recorded')+' · '+age+' days old':'<b>Soil baseline:</b> none recorded';
