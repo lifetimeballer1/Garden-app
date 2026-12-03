@@ -5,7 +5,7 @@
 function S(){return (window.S&&typeof window.S==='object')?window.S:null}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(x){try{if(typeof window.toast==='function')window.toast(x)}catch(e){}}
-function modal(h){try{if(typeof window.openSheet==='function')window.openSheet(h);else if(typeof window.open==='function')window.open(h)}catch(e){}}
+function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else if(typeof window.openSheet==='function')window.openSheet(h)}catch(e){}}
 var CATS=['All','Fruiting','Leafy','Roots','Herbs','Legumes','Brassicas','Alliums','Small fruits','Other'];
 var MAP=[
  ['Herbs',/basil|cilantro|coriander|dill|parsley|mint|oregano|thyme|rosemary|fennel/i],
