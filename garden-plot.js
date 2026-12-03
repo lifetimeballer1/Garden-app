@@ -200,39 +200,110 @@ function conflicts(bed) {
   return out;
 }
 
+/* One colour per crop kind, reused by the plant mark, the planner block tint
+ * and the crop chip, so a bed reads by colour before it reads by emoji. */
+var CROP_COLORS = {
+  tomato: '#d9635a', pepper: '#d98b4a', eggplant: '#9b74c4', brassica: '#7fa3c8',
+  bokchoy: '#7fb98a', lettuce: '#8fbf6a', spinach: '#5f9e57', arugula: '#79b36a',
+  chard: '#4f9b6b', celery: '#a9c47a', carrot: '#d9822b', beet: '#a5476b',
+  turnip: '#c9a86a', radish: '#d6567a', onion: '#c9b47a', pea: '#8fbf6a',
+  bean: '#6f9e57', okra: '#8aa85a', squash: '#d9a25e', cucumber: '#5d9e6b',
+  melon: '#c8d06a', wintersquash: '#b98a5a', corn: '#d9c05e', basil: '#6fae6a',
+  oregano: '#8a9e6a', thyme: '#9aa87a', cilantro: '#7fbf7a'
+};
+var CROP_FALLBACK = ['#d9822b', '#7fa3c8', '#d6567a', '#8fbf6a', '#c9a86a', '#9b74c4', '#5d9e6b', '#d9635a'];
+/* Variety keys are short (car-scarletnantes), so the crop kind comes from the
+ * variety's own crop name: "Butterhead Lettuce" reads as lettuce. */
+var KIND_HINTS = [
+  ['brussels', 'brassica'], ['cauliflower', 'brassica'], ['broccoli', 'brassica'], ['collard', 'brassica'],
+  ['cabbage', 'brassica'], ['kohlrabi', 'brassica'], ['kale', 'brassica'], ['bok choy', 'bokchoy'], ['pak choi', 'bokchoy'],
+  ['watermelon', 'melon'], ['pumpkin', 'wintersquash'], ['zucchini', 'squash'], ['butternut', 'wintersquash'],
+  ['cucumber', 'cucumber'], ['eggplant', 'eggplant'], ['pepper', 'pepper'], ['tomato', 'tomato'],
+  ['lettuce', 'lettuce'], ['spinach', 'spinach'], ['arugula', 'arugula'], ['chard', 'chard'],
+  ['carrot', 'carrot'], ['radish', 'radish'], ['beet', 'beet'], ['turnip', 'turnip'], ['onion', 'onion'], ['leek', 'onion'],
+  ['celery', 'celery'], ['okra', 'okra'], ['squash', 'squash'], ['melon', 'melon'], ['corn', 'corn'],
+  ['basil', 'basil'], ['oregano', 'oregano'], ['thyme', 'thyme'], ['cilantro', 'cilantro'],
+  ['pea', 'pea'], ['bean', 'bean']
+];
+function cropKind(v) {
+  var name = String((v && (v.c || v.n)) || '').toLowerCase(), best = '';
+  KIND_HINTS.forEach(function (hint) {
+    if (name.indexOf(hint[0]) >= 0 && hint[0].length > best.length) best = hint[0];
+  });
+  if (best) return KIND_HINTS.filter(function (h) { return h[0] === best; })[0][1];
+  return '';
+}
+function cropColor(v) {
+  if (v && v.plotCell) v = varietyOf(v);
+  if (!v) return '#' + '8fae7a';
+  var kind = cropKind(v);
+  if (CROP_COLORS[kind]) return CROP_COLORS[kind];
+  var key = v.k || v.n || kind, h = 0;
+  for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return CROP_FALLBACK[h % CROP_FALLBACK.length];
+}
+
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
+  var PAD = 4.5; /* inches of margin for the row and column rulers */
   var flag = {};
   conf.forEach(function (c) { [c.a.id, c.b.id].forEach(function (id) { if (flag[id] !== 'space') flag[id] = c.kind; }); });
-  var out = '<svg id="gvp-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
+  var out = '<svg id="gvp-svg" viewBox="' + (-PAD) + ' ' + (-PAD) + ' ' + (W + PAD + 1.5) + ' ' + (H + PAD + 1.5) +
+    '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
+  out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#2d2419"/><stop offset="1" stop-color="#191410"/></linearGradient>' +
+    '<clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
+  out += '<rect class="gvp-frame" x="-1.7" y="-1.7" width="' + (W + 3.4) + '" height="' + (H + 3.4) + '" rx="2.6"/>';
   out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
   for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
   for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
+  out += '<g clip-path="url(#gvp-clip)">';
+  ghostTint.forEach(function (t) {
+    out += '<rect class="gvp-tint" x="' + (t.c * CELL + 0.8) + '" y="' + (t.r * CELL + 0.8) + '" width="' + (CELL - 1.6) +
+      '" height="' + (CELL - 1.6) + '" rx="1.6" fill="' + t.color + '"/>';
+  });
   cellsOf(bed).forEach(function (cell) {
     out += '<rect class="gvp-cell" x="' + (cell.c * CELL + 0.6) + '" y="' + (cell.r * CELL + 0.6) +
       '" width="' + (CELL - 1.2) + '" height="' + (CELL - 1.2) + '" rx="1.4"/>';
   });
-  var cellCount = {};
+  var cellCount = {}, labels = '';
   items.forEach(function (p) { var key = p.plotCell.join(','); cellCount[key] = (cellCount[key] || 0) + 1; });
   items.forEach(function (p) {
-    var pos = posOf(p), shared = cellCount[p.plotCell.join(',')] > 1;
-    var rad = shared
-      ? Math.max(0.8, Math.min(spOf(p) / 2, 4.5))
-      : Math.max(5.5, spOf(p) / 2);
-    var fs = shared ? Math.min(2.6, spOf(p) * 0.8) : 2.6;
-    var cls = flag[p.id] === 'keep' ? 'gvp-keep' : flag[p.id] === 'space' ? 'gvp-space' : 'gvp-ok';
-    out += '<circle class="gvp-plant ' + cls + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad +
-      '"><title>' + esc(p.name) + ' · needs ' + spOf(p) + ' in</title></circle>';
-    out += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px" x="' + pos.x + '" y="' + pos.y + '">' +
-      esc(p.emoji || '🌱') + '</text>';
+    var key = p.plotCell.join(','), many = (cellCount[key] || 1) > 3;
+    var pos = posOf(p), col = cropColor(p);
+    var state = flag[p.id] === 'keep' ? 'gvp-keep' : flag[p.id] === 'space' ? 'gvp-space' : '';
+    /* Marks are compact, not full footprints: a 30" tomato would otherwise
+     * draw a ring across two and a half cells and drown the bed. */
+    var rad = many ? 0.62 : Math.min(5, Math.max(2.2, spOf(p) / 2));
+    var fillOp = many ? 0.95 : 0.26;
+    out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
+      '" fill="' + col + '" fill-opacity="' + fillOp + '"><title>' + esc(p.name) + ' · needs ' + spOf(p) + ' in</title></circle>';
+    if (!many) {
+      /* Glyphs stay unclipped so an edge plant is not cut in half, and scale to
+       * the in-row spacing so neighbours in the same cell never overlap. */
+      var fs = Math.min(2.6, spOf(p) * 0.85, rad * 0.95);
+      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px" x="' + pos.x + '" y="' + pos.y + '">' +
+        esc(p.emoji || '🌱') + '</text>';
+    }
+  });
+  /* Above three plants a cell drops the emoji for coloured dots and a count. */
+  Object.keys(cellCount).forEach(function (key) {
+    if (cellCount[key] <= 3) return;
+    var xy = key.split(','), c = +xy[0], r = +xy[1];
+    var bx = c * CELL + CELL - 3.4, by = r * CELL + 0.8;
+    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="2.6" height="2.6" rx=".8"/>';
+    out += '<text class="gvp-count" x="' + (bx + 1.3) + '" y="' + (by + 1.32) + '" text-anchor="middle" dominant-baseline="central">' +
+      cellCount[key] + '</text>';
   });
   (ghost || []).forEach(function (p) {
     var pos = posOf(p);
-    var rad = Math.max(1, Math.min(spOf(p) / 2, 4.5));
-    var fs = Math.min(2.6, spOf(p) * 0.8);
-    out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad + '"><title>Planned ' + esc(p.name) + '</title></circle>';
-    out += '<text class="gvp-ghost-emoji" style="font-size:' + fs.toFixed(2) + 'px" x="' + pos.x + '" y="' + pos.y + '">' + esc(p.emoji || '🌱') + '</text>';
+    out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + Math.max(0.62, Math.min(spOf(p) / 2, 4.6)).toFixed(2) +
+      '" fill="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
   });
+  out += '</g>';
+  out += labels;
+  for (var rc = 0; rc < d.cols; rc++) out += '<text class="gvp-ruler" x="' + (rc * CELL + 6) + '" y="-2.2" text-anchor="middle">' + (rc + 1) + '</text>';
+  for (var rr = 0; rr < d.rows; rr++) out += '<text class="gvp-ruler" x="-2.3" y="' + (rr * CELL + 6) + '" text-anchor="end">' + (rr + 1) + '</text>';
   return out + '</svg>';
 }
 
@@ -310,7 +381,7 @@ function place(bed, v, c, r) {
  * chooses how many rows and columns to fill, and sees the planting ghosted on
  * the bed before anything is written. Blocks are laid down in the order the
  * crops were added, each cell packed to its spacing capacity. */
-var want = [], wantRows = null, wantCols = null, ghost = [];
+var want = [], wantRows = null, wantCols = null, ghost = [], ghostTint = [];
 
 function cropByKey(key) {
   var k = kit();
@@ -390,7 +461,7 @@ function wantRowHtml(w, i, plan) {
   var v = cropByKey(w.k);
   if (!v) return '';
   var info = plan.crops[i] || { planted: 0, cells: 0, used: 0, blocked: 0 };
-  return '<div class="gvp-wantrow"><span><b>' + esc(v.e + ' ' + v.n) + '</b><br><small>' + info.planted + ' plant' +
+  return '<div class="gvp-wantrow"><span><b><span class="gvp-swatch" style="background:' + cropColor(v) + '"></span>' + esc(v.n) + '</b><br><small>' + info.planted + ' plant' +
     (info.planted === 1 ? '' : 's') + ' · ' + spanText(info, plan.C) +
     (info.blocked ? ' · ' + info.blocked + ' blocked' : '') + '</small></span>' +
     '<span class="gvp-stepper"><button class="gxbtn" onclick="gv7WantStep(' + i + ',-1)" aria-label="One fewer cell">−</button>' +
@@ -403,6 +474,15 @@ function syncWant(bed) {
   if (!bed || !list) return;
   var area = wantArea(bed), plan = wantPlan(bed, area);
   ghost = plan.take.map(function (x) { return x.p; });
+  ghostTint = [];
+  plan.crops.forEach(function (info) {
+    if (!info || !info.cells) return;
+    var col = cropColor(info.v);
+    for (var i = 0; i < info.cells && info.start + i < plan.total; i++) {
+      var idx = info.start + i;
+      ghostTint.push({ c: idx % plan.C, r: Math.floor(idx / plan.C), color: col });
+    }
+  });
   list.innerHTML = want.length
     ? want.map(function (w, i) { return wantRowHtml(w, i, plan); }).join('')
     : '<p class="small">No crops yet. Pick a variety above and add it.</p>';
@@ -599,10 +679,24 @@ function removeP(id, bed) {
 function tap(e, bed) {
   var el = document.getElementById('gvp-svg');
   if (!el) return;
-  var rect = el.getBoundingClientRect(), d = dims(bed);
-  if (!rect.width || !rect.height) return;
-  var c = Math.floor(((e.clientX - rect.left) / rect.width) * d.cols);
-  var r = Math.floor(((e.clientY - rect.top) / rect.height) * d.rows);
+  var d = dims(bed), x, y;
+  /* The rulers add margin to the viewBox, so map through the SVG matrix instead
+   * of assuming the whole rendered box is soil. */
+  try {
+    var m = el.getScreenCTM();
+    if (!m) return;
+    var pt = el.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var u = pt.matrixTransform(m.inverse());
+    x = u.x; y = u.y;
+  } catch (err) {
+    var rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    x = ((e.clientX - rect.left) / rect.width) * d.cols * CELL;
+    y = ((e.clientY - rect.top) / rect.height) * d.rows * CELL;
+  }
+  var c = Math.floor(x / CELL);
+  var r = Math.floor(y / CELL);
   if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return;
   if (moving) { dropHere(c, r, bed); return; }
   if (plantsInCell(bed, c, r).length) { selectCell(c, r, bed); return; }
@@ -626,7 +720,7 @@ function openPlot(bed) {
   h += '<div class="gvp-summary" id="gvp-summary">' + summary(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
   h += '<div id="gvp-sel"></div>';
-  h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> placed <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Each dot is one plant; a 12" cell can hold several small crops, and different small crops can share one. Spacing and neighbour notes are planning hints, not guarantees.</p>';
+  h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> placed <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Marks are colour-coded by crop; cells with four or more plants show dots and a count. A 12" cell can hold several small crops, and different small crops can share one. Spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += '<div id="gvp-report">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="closeSheet()">Close</button></div>';
   modal(h);
@@ -737,15 +831,19 @@ function css() {
   var s = document.createElement('style');
   s.id = 'gv7-css';
   s.textContent =
-    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk)}' +
+    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px rgba(0,0,0,.45)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
-    '.gvp-soil{fill:#241d15;stroke:rgba(143,174,122,.35);stroke-width:.25}' +
-    '.gvp-grid{stroke:rgba(143,174,122,.18);stroke-width:.12}' +
-    '.gvp-cell{fill:rgba(255,255,255,.05);stroke:rgba(143,174,122,.3);stroke-width:.12}' +
-    '.gvp-plant{stroke-width:.22;stroke-dasharray:.6 .45}' +
-    '.gvp-ok{fill:rgba(143,174,122,.07);stroke:rgba(143,174,122,.75)}' +
-    '.gvp-space{fill:rgba(214,92,92,.1);stroke:#d65c5c}' +
-    '.gvp-keep{fill:rgba(227,185,104,.1);stroke:#e3b968}' +
+    '.gvp-frame{fill:none;stroke:#6d5541;stroke-width:1.7}' +
+    '.gvp-soil{fill:url(#gvp-soilg);stroke:rgba(169,139,114,.45);stroke-width:.3}' +
+    '.gvp-grid{stroke:rgba(143,174,122,.16);stroke-width:.12}' +
+    '.gvp-cell{fill:rgba(255,255,255,.045);stroke:rgba(143,174,122,.22);stroke-width:.12}' +
+    '.gvp-tint{opacity:.14;stroke:none}' +
+    '.gvp-mark{stroke-width:.14;stroke:rgba(0,0,0,.45)}' +
+    '.gvp-space{stroke:#e0675c;stroke-width:.7}' +
+    '.gvp-keep{stroke:#e3b968;stroke-width:.7}' +
+    '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:#f1eee4}' +
+    '.gvp-countbg{fill:rgba(9,13,10,.62);stroke:none}' +
+    '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:rgba(241,238,228,.38)}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
@@ -774,8 +872,8 @@ function css() {
     '.gvp-gridline{display:flex;gap:14px;margin:10px 0 0;flex-wrap:wrap}' +
     '.gvp-gridline label{display:flex;align-items:center;gap:6px;font-size:12px}' +
     '.gvp-gridline input{width:62px;padding:8px 9px;border-radius:10px;border:1px solid var(--line2);background:var(--panel-sunk);color:inherit;font-size:15px}' +
-    '.gvp-ghost{fill:rgba(255,255,255,.06);stroke:rgba(255,255,255,.75);stroke-width:.3;stroke-dasharray:1 .7}' +
-    '.gvp-ghost-emoji{text-anchor:middle;dominant-baseline:central;opacity:.5;pointer-events:none}' +
+    '.gvp-ghost{fill-opacity:.45;stroke:none}' +
+    '.gvp-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}' +
     '.gvp-chip{display:inline-block;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.2px}' +
     '.gvp-chip.ok{background:rgba(143,174,122,.15);color:var(--green2);border:1px solid rgba(143,174,122,.45)}' +
     '.gvp-chip.bad{background:rgba(214,92,92,.14);color:var(--red-soft);border:1px solid rgba(214,92,92,.5)}' +
