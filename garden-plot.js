@@ -10,7 +10,7 @@
 if (window.__gv7) return;
 window.__gv7 = true;
 
-var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {};
+var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null;
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -252,13 +252,54 @@ function selectCell(p, bed) {
   box.innerHTML = '<div class="gvp-selcard"><div><b>' + esc(p.name) + '</b> <span class="small">' + here +
     esc(p.stage || 'Stage not set') + ' · needs ' + spOf(p) + '"</span></div><div class="gvp-actions">' +
     (growing ? '' : '<button class="gxbtn primary" onclick="gv7Planted(\'' + esc(p.id) + '\')">Mark planted</button>') +
+    '<button class="gxbtn" onclick="gv7Move(\'' + esc(p.id) + '\')">Move</button>' +
     '<button class="gxbtn danger" onclick="gv7Remove(\'' + esc(p.id) + '\')">Remove</button>' +
     '<button class="gxbtn" onclick="gv7ClearSel()">Close</button></div></div>';
 }
 function clearSel() { var box = document.getElementById('gvp-sel'); if (box) box.innerHTML = ''; }
+function plantById(id) {
+  var s = S();
+  if (!s) return null;
+  return (s.plants || []).filter(function (x) { return x && x.id === id; })[0] || null;
+}
+/* Move mode: pick the plant, then tap a free cell. Only plotCell changes, so
+ * the record, its spacing and every conflict check stay the same. */
+function startMove(id) {
+  var p = plantById(id), bed = currentBed;
+  if (!p || !bed) return;
+  moving = id;
+  var canvas = document.getElementById('gvp-canvas');
+  if (canvas) canvas.classList.add('gvp-moving');
+  var box = document.getElementById('gvp-sel');
+  if (!box) return;
+  box.innerHTML = '<div class="gvp-selcard moving"><div><b>Moving ' + esc(p.name) + '</b> <span class="small">tap a free cell in ' +
+    esc(bed.name) + ', or cancel to leave it where it is.</span></div>' +
+    '<div class="gvp-actions"><button class="gxbtn" onclick="gv7CancelMove()">Cancel move</button></div></div>';
+}
+function cancelMove() {
+  moving = null;
+  var canvas = document.getElementById('gvp-canvas');
+  if (canvas) canvas.classList.remove('gvp-moving');
+  clearSel();
+}
+function dropHere(c, r, bed) {
+  var p = plantById(moving);
+  if (!p) { cancelMove(); return; }
+  if (p.plotCell[0] === c && p.plotCell[1] === r) { cancelMove(); return; }
+  var taken = placed(bed).some(function (x) { return x.id !== p.id && x.plotCell[0] === c && x.plotCell[1] === r; });
+  if (taken) { toast('That cell is already planted'); return; }
+  p.plotCell = [c, r];
+  moving = null;
+  var canvas = document.getElementById('gvp-canvas');
+  if (canvas) canvas.classList.remove('gvp-moving');
+  clearSel();
+  saveH(); rer(); refresh(bed);
+  toast(p.name + ' moved to cell ' + (c + 1) + ',' + (r + 1));
+}
 function markPlanted(id) {
   var s = S();
   if (!s || !currentBed) return;
+  if (moving) cancelMove();
   var p = (s.plants || []).filter(function (x) { return x && x.id === id; })[0];
   if (!p) return;
   p.stage = 'Growing';
@@ -267,6 +308,7 @@ function markPlanted(id) {
 }
 function removeCell(id) {
   if (!currentBed) return;
+  if (moving) cancelMove();
   var s = S(), p = s && (s.plants || []).filter(function (x) { return x && x.id === id; })[0];
   if (!p) return;
   if (confirm('Remove ' + p.name + ' from ' + currentBed.name + '?')) { removeP(id, currentBed); clearSel(); }
@@ -288,6 +330,7 @@ function tap(e, bed) {
   var c = Math.floor(((e.clientX - rect.left) / rect.width) * d.cols);
   var r = Math.floor(((e.clientY - rect.top) / rect.height) * d.rows);
   if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return;
+  if (moving) { dropHere(c, r, bed); return; }
   var hit = placed(bed).filter(function (p) { return p.plotCell[0] === c && p.plotCell[1] === r; })[0];
   if (hit) { selectCell(hit, bed); return; }
   var k = kit();
@@ -298,10 +341,11 @@ function tap(e, bed) {
 
 function openPlot(bed) {
   claim(bed);
+  moving = null;
   var d = dims(bed);
   var h = '<h3>Plot · ' + esc(bed.name) + '</h3>';
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
-    ' ft. Pick a variety, then tap a free cell, or auto-fill the bed in rows. Tap a planted cell to mark it planted or remove it.</p>';
+    ' ft. Pick a variety, then tap a free cell, or auto-fill the bed in rows. Tap a planted cell to mark it planted, move it to another cell or remove it.</p>';
   h += '<div class="field"><label for="gvp-variety">Variety to plant</label><select id="gvp-variety">' + options() + '</select></div>';
   h += '<div class="gvp-fill"><b>Fill the bed in rows</b><p class="small" id="gvp-fill-line"></p>' +
     '<button class="gxbtn" id="gvp-fill-btn" onclick="gv7Fill()">Auto-fill</button></div>';
@@ -423,7 +467,12 @@ function css() {
     '.gvp-keep{fill:rgba(227,185,104,.1);stroke:#e3b968}' +
     '.gvp-emoji{font-size:2.6px;text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
-    '.gvp-selcard{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
+    '#gvp-sel:empty{display:none}' +
+    '.gvp-selcard{padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);box-shadow:0 8px 22px rgba(0,0,0,.5)}' +
+    '.gvp-selcard .gxbtn{min-height:40px}' +
+    '.gvp-selcard.moving{border-color:rgba(227,185,104,.85);background:#2b2419}' +
+    '.gvp-canvas.gvp-moving{outline:2px dashed rgba(227,185,104,.8);outline-offset:2px}' +
     '.gv7-picks{margin:10px 0 0;border-top:1px solid var(--line)}' +
     '.gv7-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.45;cursor:pointer}' +
     '.gv7-row input{width:20px;height:20px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--green2)}' +
@@ -455,6 +504,8 @@ window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
 window.gv7Fill = function () { if (currentBed) fill(currentBed); };
 window.gv7Planted = markPlanted;
+window.gv7Move = startMove;
+window.gv7CancelMove = cancelMove;
 /* Ticks live in module state so a Garden re-render keeps them, because the
  * card is re-injected from scratch on every render. */
 function pickCount(el) {
