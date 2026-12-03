@@ -494,7 +494,18 @@ window.dashboard = window.dashboard || dashboard;
 
 window.gxExport = function () {
   try {
-    var payload = { version: 4, exported: new Date().toISOString(), garden: S(), enhancements: X };
+    var soil = null;
+    try {
+      var soilRaw = localStorage.getItem('garden-ai-soil-v1');
+      soil = soilRaw ? JSON.parse(soilRaw) : null;
+    } catch (e) { throw new Error('Soil records could not be read'); }
+    var payload = {
+      version: 5,
+      exported: new Date().toISOString(),
+      garden: S(),
+      enhancements: X,
+      soil: isObj(soil) ? soil : null
+    };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -502,38 +513,89 @@ window.gxExport = function () {
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toastMsg('Backup exported');
-  } catch (e) { toastMsg('Backup export failed'); }
+    toastMsg('Full garden backup exported');
+  } catch (e) { toastMsg('Backup export failed. Check storage access and try again.'); }
 };
+
+function normalizeBackupEnhancements(source) {
+  if (!isObj(source)) return null;
+  var out = baseState();
+  ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'].forEach(function (k) {
+    out[k] = arr(source[k]);
+  });
+  if (!out.amendments.length && arr(source.soil).length) out.amendments = arr(source.soil);
+  var meta = isObj(source.plantsMeta) ? source.plantsMeta : (isObj(source.stages) ? source.stages : {});
+  out.plantsMeta = meta;
+  return out;
+}
+function normalizeBackupSoil(source) {
+  if (!isObj(source)) return null;
+  var out = { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} };
+  ['beds', 'tests', 'inputs', 'compost', 'manure'].forEach(function (k) { out[k] = arr(source[k]); });
+  out.seasonChecks = isObj(source.seasonChecks) ? source.seasonChecks : {};
+  return out;
+}
 window.gxImport = function () {
   var i = document.createElement('input');
   i.type = 'file';
-  i.accept = 'application/json';
+  i.accept = 'application/json,.json';
   i.onchange = function () {
-    try {
-      var f = i.files && i.files[0];
-      if (!f) return;
-      f.text().then(function (t) {
+    var f = i.files && i.files[0];
+    if (!f) return;
+    f.text().then(function (t) {
+      var j;
+      try { j = JSON.parse(t); } catch (e) { toastMsg('Invalid backup: the file is not valid JSON.'); return; }
+      if (!isObj(j)) { toastMsg('Invalid backup file.'); return; }
+
+      var sourceEnh = isObj(j.enhancements) ? j.enhancements : (isObj(j.toolkit) ? j.toolkit : null);
+      var nextEnh = sourceEnh ? normalizeBackupEnhancements(sourceEnh) : null;
+      var nextSoil = isObj(j.soil) ? normalizeBackupSoil(j.soil) : null;
+      var hasGarden = isObj(j.garden) && (Array.isArray(j.garden.plants) || isObj(j.garden.settings));
+      var hasEnh = !!nextEnh;
+      var hasSoil = !!nextSoil;
+      if (!hasGarden && !hasEnh && !hasSoil) {
+        toastMsg('This file does not contain a recognized Garden AI backup.');
+        return;
+      }
+      if (hasGarden && (j.garden.plants != null && !Array.isArray(j.garden.plants))) {
+        toastMsg('Invalid garden data: plant records are not in the expected format.');
+        return;
+      }
+      if (!window.confirm('Restore the data contained in this backup? Matching Garden AI records will be replaced. Export your current data first if you want a safety copy.')) return;
+
+      var changes = [];
+      try {
+        if (hasGarden) {
+          if (typeof window.deepMerge !== 'function' || !window.S) throw new Error('Garden app is not ready');
+          var nextGarden = window.deepMerge(window.S, j.garden);
+          changes.push({ key: 'garden-ai-v6', value: JSON.stringify(nextGarden) });
+        }
+        if (hasEnh) changes.push({ key: STORE_KEY, value: JSON.stringify(nextEnh) });
+        if (hasSoil) changes.push({ key: 'garden-ai-soil-v1', value: JSON.stringify(nextSoil) });
+
+        var previous = changes.map(function (x) {
+          return { key: x.key, value: localStorage.getItem(x.key) };
+        });
         try {
-          var j = JSON.parse(t);
-          if (isObj(j)) {
-            if (isObj(j.enhancements) || isObj(j.toolkit)) {
-              X = fromLegacy(j.enhancements || j.toolkit);
-              var cur = loadX();
-              Object.keys(X).forEach(function (k) { cur[k] = X[k]; });
-              X = cur;
-              saveX();
-            }
-            if (isObj(j.garden) && typeof window.deepMerge === 'function' && window.S) {
-              window.S = window.deepMerge(window.S, j.garden);
-              saveHost();
-            }
-            toastMsg('Backup imported');
-            rerender();
-          } else { toastMsg('Invalid backup file'); }
-        } catch (e) { toastMsg('Invalid backup file'); }
-      });
-    } catch (e) { toastMsg('Invalid backup file'); }
+          changes.forEach(function (x) { localStorage.setItem(x.key, x.value); });
+        } catch (writeError) {
+          previous.forEach(function (x) {
+            try {
+              if (x.value == null) localStorage.removeItem(x.key);
+              else localStorage.setItem(x.key, x.value);
+            } catch (rollbackError) { /* report the original write failure */ }
+          });
+          throw writeError;
+        }
+        if (hasGarden) window.S = JSON.parse(changes.filter(function (x) { return x.key === 'garden-ai-v6'; })[0].value);
+        if (hasEnh) X = nextEnh;
+        LEGACY_KEYS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+        toastMsg('Backup restored. Reloading garden…');
+        setTimeout(function () { window.location.reload(); }, 350);
+      } catch (e) {
+        toastMsg('Restore failed. Existing records were kept where storage allowed.');
+      }
+    }).catch(function () { toastMsg('Could not read the selected backup file.'); });
   };
   i.click();
 };
