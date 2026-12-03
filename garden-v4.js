@@ -54,12 +54,12 @@ var INPUTS=[
 ['compost-fish','Fish + manure compost','Varies by feedstock','Use only when mature; consider material analysis, crop needs and application history',60,'Nutrient content varies. Confirm manure source and compost maturity; do not treat age alone as proof of safety.'],
 ['fish-emul','Fish emulsion / hydrolysate','Use product label','Follow the exact product label; record label N-P-K',14,'Liquid fish products differ in concentration. Do not use a generic dilution or rate.'],
 ['cow-manure','Composted cow manure','Varies by source','Use material analysis, crop needs and application history',60,'Use composted material for food beds. Ask about hay/pasture herbicides before using.'],
-['chicken-manure','Composted poultry manure','Varies by source','Use soil-test guidance and material analysis',60,'Can be nutrient-dense and salty. Compost properly and avoid repeated phosphorus loading.'],
+['chicken-manure','Composted poultry manure','Varies by source','Use material analysis, crop needs and application history',60,'Can be nutrient-dense and salty. Compost properly and avoid repeated phosphorus loading.'],
 ['blood','Blood meal','Use product label','Only when a soil/crop plan identifies a nitrogen need',30,'Concentrated nitrogen; follow label directions and keep away from pets.'],
 ['bone','Bone meal','Use product label','Only when a clear crop-specific need is established; avoid routine phosphorus additions',90,'Do not add phosphorus by habit; excess phosphorus can accumulate in garden soil.'],
 ['mulch','Wood-chip surface mulch','No fertilizer analysis','2–3in surface layer; keep away from stems and crowns',90,'Keep chips on top as mulch. Do not mix fresh high-carbon chips into vegetable-bed soil.'],
 ['lime','Garden lime','pH amendment','Only when a pH need is established and a reliable rate is available',180,'Do not apply automatically. Confirm that pH correction is actually needed and use reliable local guidance for the material and rate.'],
-['sulfur','Elemental sulfur','pH amendment','Only at the soil-test rate',180,'Do not apply automatically. Confirm that pH correction is actually needed and use reliable local guidance for the material and rate.']
+['sulfur','Elemental sulfur','pH amendment','Only when a pH need is established and a reliable rate is available',180,'Do not apply automatically. Confirm that pH correction is actually needed and use reliable local guidance for the material and rate.']
 ];
 function xStore(){try{var x=JSON.parse(localStorage.getItem('garden-ai-enhancements-v1')||'null');if(!isObj(x))return null;return x}catch(e){return null}}
 function xSave(x){try{localStorage.setItem('garden-ai-enhancements-v1',JSON.stringify(x))}catch(e){}}
