@@ -176,12 +176,12 @@ function addStyles() {
   s.id = 'gxstyle';
   s.textContent = '.gxgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}' +
     '.gxbtn{min-height:42px;padding:9px 11px;border:1px solid var(--line);background:var(--panel2);border-radius:11px;color:var(--text)}' +
-    '.gxbtn.primary{background:#31552b;border-color:#527f48}' +
+    '.gxbtn.primary{background:var(--btn-primary-2-hover);border-color:var(--btn-primary-line)}' +
     '.gxstat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px}' +
-    '.gxstat b{display:block;font:700 21px Georgia,serif;margin-top:4px}' +
+    '.gxstat b{display:block;font:700 21px var(--font-display);margin-top:4px}' +
     '.gxlist>div{border-top:1px solid var(--line);padding:10px 0}' +
     '.gxlist>div:first-child{border-top:0}' +
-    '.gxscore{font:700 28px Georgia,serif}' +
+    '.gxscore{font:700 28px var(--font-display)}' +
     '.gxwarn{color:var(--orange)}.gxgood{color:var(--green2)}.gxbad{color:var(--red)}';
   document.head.appendChild(s);
 }
