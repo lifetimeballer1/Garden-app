@@ -242,6 +242,36 @@ function fill(bed) {
     fp.rows + ' row' + (fp.rows === 1 ? '' : 's'));
 }
 
+/* Tapping a planted cell opens its actions inline, so a plan can become a crop
+ * without leaving the bed. */
+function selectCell(p, bed) {
+  var box = document.getElementById('gvp-sel');
+  if (!box) return;
+  var here = Array.isArray(p.plotCell) ? 'cell ' + (p.plotCell[0] + 1) + ',' + (p.plotCell[1] + 1) + ' · ' : '';
+  var growing = /^growing$/i.test(String(p.stage || '').trim());
+  box.innerHTML = '<div class="gvp-selcard"><div><b>' + esc(p.name) + '</b> <span class="small">' + here +
+    esc(p.stage || 'Stage not set') + ' · needs ' + spOf(p) + '"</span></div><div class="gvp-actions">' +
+    (growing ? '' : '<button class="gxbtn primary" onclick="gv7Planted(\'' + esc(p.id) + '\')">Mark planted</button>') +
+    '<button class="gxbtn danger" onclick="gv7Remove(\'' + esc(p.id) + '\')">Remove</button>' +
+    '<button class="gxbtn" onclick="gv7ClearSel()">Close</button></div></div>';
+}
+function clearSel() { var box = document.getElementById('gvp-sel'); if (box) box.innerHTML = ''; }
+function markPlanted(id) {
+  var s = S();
+  if (!s || !currentBed) return;
+  var p = (s.plants || []).filter(function (x) { return x && x.id === id; })[0];
+  if (!p) return;
+  p.stage = 'Growing';
+  saveH(); rer(); refresh(currentBed); clearSel();
+  toast(p.name + ' marked as planted');
+}
+function removeCell(id) {
+  if (!currentBed) return;
+  var s = S(), p = s && (s.plants || []).filter(function (x) { return x && x.id === id; })[0];
+  if (!p) return;
+  if (confirm('Remove ' + p.name + ' from ' + currentBed.name + '?')) { removeP(id, currentBed); clearSel(); }
+}
+
 function removeP(id, bed) {
   var s = S();
   if (!s) return;
@@ -259,10 +289,7 @@ function tap(e, bed) {
   var r = Math.floor(((e.clientY - rect.top) / rect.height) * d.rows);
   if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return;
   var hit = placed(bed).filter(function (p) { return p.plotCell[0] === c && p.plotCell[1] === r; })[0];
-  if (hit) {
-    if (confirm('Remove ' + hit.name + ' from ' + bed.name + '?')) removeP(hit.id, bed);
-    return;
-  }
+  if (hit) { selectCell(hit, bed); return; }
   var k = kit();
   if (!k) return;
   var v = k.flat[pick];
@@ -274,12 +301,13 @@ function openPlot(bed) {
   var d = dims(bed);
   var h = '<h3>Plot · ' + esc(bed.name) + '</h3>';
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
-    ' ft. Pick a variety, then tap a free cell, or auto-fill the bed in rows. Tap a planted cell to remove it.</p>';
+    ' ft. Pick a variety, then tap a free cell, or auto-fill the bed in rows. Tap a planted cell to mark it planted or remove it.</p>';
   h += '<div class="field"><label for="gvp-variety">Variety to plant</label><select id="gvp-variety">' + options() + '</select></div>';
   h += '<div class="gvp-fill"><b>Fill the bed in rows</b><p class="small" id="gvp-fill-line"></p>' +
     '<button class="gxbtn" id="gvp-fill-btn" onclick="gv7Fill()">Auto-fill</button></div>';
   h += '<div class="gvp-summary" id="gvp-summary">' + summary(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
+  h += '<div id="gvp-sel"></div>';
   h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> placed <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Rings show each plant\'s in-row footprint; spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += '<div id="gvp-report">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="closeSheet()">Close</button></div>';
@@ -315,6 +343,31 @@ function bedList() {
   modal(h);
 }
 
+/* One-time prompt for crops saved as Planned before Planned meant "not planted". */
+function legacyPlans() {
+  var s = S();
+  if (!s || !Array.isArray(s.plants)) return [];
+  return s.plants.filter(function (p) {
+    return p && /^planned$/i.test(String(p.stage || '').trim()) &&
+      !Array.isArray(p.plotCell) && !p.plotKey && !p.plotBedId;
+  });
+}
+function fixDone() {
+  var s = S();
+  return !!(s && s.settings && s.settings.plannedFix);
+}
+function fixCard() {
+  if (fixDone()) return '';
+  var n = legacyPlans().length;
+  if (!n) return '';
+  return '<div class="card" id="gv7-fix"><div class="label">Crops saved as planned</div>' +
+    '<p class="small">' + n + ' crop' + (n === 1 ? ' was' : 's were') + ' saved with stage Planned before Planned meant \u201cnot planted\u201d. Planned crops are not watered or counted, so mark ' +
+    (n === 1 ? 'it' : 'them') + ' as growing if ' + (n === 1 ? 'it is' : 'they are') + ' already in the ground.</p>' +
+    '<div class="actions"><button class="gxbtn primary" onclick="gv7MovePlanned()">Mark ' + n + ' as growing</button>' +
+    '<button class="gxbtn" onclick="gv7KeepPlanned()">Leave ' + (n === 1 ? 'it' : 'them') + ' as planned</button></div>' +
+    '<p class="small">Any crop\u2019s stage can still be changed from Garden \u2192 the crop \u2192 Edit.</p></div>';
+}
+
 function entryCard() {
   var bs = beds();
   return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
@@ -329,8 +382,12 @@ function inject() {
     if (!g) return;
     var old = document.getElementById('gv7-entry');
     if (old) old.remove();
+    var oldFix = document.getElementById('gv7-fix');
+    if (oldFix) oldFix.remove();
     var hero = g.querySelector('.hero');
     if (hero) hero.insertAdjacentHTML('afterend', entryCard());
+    var entry = document.getElementById('gv7-entry'), fix = fixCard();
+    if (entry && fix) entry.insertAdjacentHTML('afterend', fix);
   } catch (e) {}
 }
 function css() {
@@ -349,6 +406,8 @@ function css() {
     '.gvp-keep{fill:rgba(227,185,104,.1);stroke:#e3b968}' +
     '.gvp-emoji{font-size:2.6px;text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
+    '.gvp-selcard{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-selcard .gvp-actions{margin:8px 0 0}' +
     '.gvp-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}' +
     '.gvp-fill{margin:12px 0 0;padding:11px 12px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
     '.gvp-fill>b{font-size:13px}' +
@@ -374,6 +433,28 @@ window.gv7Beds = bedList;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
 window.gv7Fill = function () { if (currentBed) fill(currentBed); };
+window.gv7Planted = markPlanted;
+window.gv7MovePlanned = function () {
+  var s = S();
+  if (!s) return;
+  s.settings = s.settings || {};
+  if (s.settings.plannedFix) return;
+  var moved = legacyPlans();
+  moved.forEach(function (p) { p.stage = 'Growing'; });
+  s.settings.plannedFix = 'moved';
+  saveH(); rer();
+  toast(moved.length + ' crop' + (moved.length === 1 ? '' : 's') + ' moved to Growing');
+};
+window.gv7KeepPlanned = function () {
+  var s = S();
+  if (!s) return;
+  s.settings = s.settings || {};
+  s.settings.plannedFix = 'kept';
+  saveH(); rer();
+  toast('Kept as planned');
+};
+window.gv7Remove = removeCell;
+window.gv7ClearSel = clearSel;
 /* Called by the soil workspace when a bed is renamed: keep placements attached. */
 window.gv7RenameBed = function (id, oldName, newName) {
   var s = S();
