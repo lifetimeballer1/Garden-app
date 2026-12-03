@@ -8,14 +8,14 @@
 
 The original spec proposed a new 50-record `plant-catalog.js`. After that spec was written, four commits landed on `main` adding **`garden-seedkit.js`**: a 40-variety database with root depth, spacing, sun, pH, germination, days to maturity, sow/harvest windows, water, harvest instructions and variety notes, grouped by plant family. It already provides a picker (`gv6Kit()`), one-tap add (`gv6Add()`), duplicate checking, a Today card, fall windows and companion notes, and registers every variety into `GV4.DB`.
 
-Together with `garden-v4.js`'s 25 base crops, `GV4.DB` now holds **65 plants** with complete presets. The actual gap is that Today and Garden's **"＋ Add a crop"** buttons still open the blank `plantModal()` form.
+Together with `garden-v4.js`'s 25 base crops, `GV4.DB` now holds **64 plants** with complete presets (25 + 40 − 1: Bok Choy exists in both datasets, so the seed kit's registration skips the duplicate). The actual gap is that Today and Garden's **"＋ Add a crop"** buttons still open the blank `plantModal()` form.
 
 Building a third dataset would duplicate the seed kit and violate the single-source-of-truth goal. **The revised design adds no new plant data.** It adds one picker module over the existing datasets.
 
 ## 2. Goals and non-goals
 
 ### Goals
-1. One searchable, categorised picker over the 65 existing plants.
+1. One searchable, categorised picker over the 64 existing plants.
 2. All "Add a crop" entry points open that picker; manual entry stays as "Add custom".
 3. One-tap add reusing the existing `gv4Add`/`gv6Add` implementations — no new add logic.
 4. Details view showing the reference data already present in the records.
@@ -32,7 +32,7 @@ Building a third dataset would duplicate the seed kit and violate the single-sou
 | Topic | Decision |
 |---|---|
 | Relationship to existing data | Unify over `GV4.DB` + `GV6.flat`; add no new dataset |
-| Catalog scope | The 65 plants already shipped (25 v4 crops + 40 seed-kit varieties) |
+| Catalog scope | The 64 plants already shipped (25 v4 crops + 40 seed-kit varieties) |
 | Add behavior | One tap, instant add via existing `gv4Add`/`gv6Add` |
 | Data location | Existing local JS modules; new file contains UI only |
 | Reference data | Shown in a Details view, never typed |
@@ -44,7 +44,7 @@ Building a third dataset would duplicate the seed kit and violate the single-sou
 
 ### 4.1 New module: `plant-picker.js`
 
-Loaded with `<script defer>` **after** `garden-seedkit.js`, so `GV4.DB` has all 65 rows registered. IIFE, sets `window.PlantPicker`, reads host globals lazily like the other modules.
+Loaded with `<script defer>` **after** `garden-seedkit.js`, so `GV4.DB` has all 64 rows registered. IIFE, sets `window.PlantPicker`, reads host globals lazily like the other modules.
 
 Public API:
 
@@ -77,7 +77,7 @@ Each entry is derived, not authored:
 
 ### 5.1 Picker sheet
 
-- Heading "Add a plant"; subtitle "65 crops and varieties · Zone 7b/8a".
+- Heading "Add a plant"; subtitle "64 crops and varieties · Zone 7b/8a".
 - Labelled search input filters by name or category.
 - Category chips (All + nine categories) are real buttons with `aria-pressed`.
 - Result rows: emoji tile, name, one-line summary, a **Details** button and an **Add** button.
@@ -121,7 +121,7 @@ Today "＋ Add a crop", Garden "＋ Add a crop", Garden's empty-state button, Mo
 1. `node --check` on all JS files and the inline script.
 2. CSS brace balance and undefined-variable check.
 3. Headless Edge over local HTTP at 390 px and 1280 px:
-   - Picker opens from all entry points and lists 65 plants.
+   - Picker opens from all entry points and lists 64 plants.
    - Search and category chips filter correctly.
    - Details opens, shows zone-aware windows and returns via Back.
    - Adding a plant increases `S.plants` by one with all preset fields; a second add is blocked and shows "Added".

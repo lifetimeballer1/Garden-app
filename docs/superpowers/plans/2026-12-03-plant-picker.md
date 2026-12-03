@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the blank "Add a crop" form with one searchable picker over the 65 plants already in `GV4.DB` + `GV6.flat`.
+**Goal:** Replace the blank "Add a crop" form with one searchable picker over the 64 plants already in `GV4.DB` + `GV6.flat`.
 
 **Architecture:** A new UI-only module `plant-picker.js` loads after `garden-seedkit.js`, builds unified entries from the two existing datasets, and delegates adds to the existing `gv4Add`/`gv6Add`. It overrides `gv4Lib` and `gv6Kit` so every old library entry point opens the same picker. No plant data is authored or duplicated.
 
@@ -261,7 +261,7 @@ JSON.stringify({
   overflow: document.documentElement.scrollWidth
 })
 ```
-Expected: `entries:65`, `cats:10`, `buttons:2` on the visible screen, `overflow:390`.
+Expected: `entries:64`, `cats:10`, `buttons:2` on the visible screen, `overflow:390`.
 
 - [ ] **Step 3: Check search, categories, details and add**
 
