@@ -82,8 +82,9 @@
     var settings = objectAt(garden, 'settings');
     var weather = garden.weather == null ? null : clone(garden.weather);
     var lastWeather = Number(garden.lastWeather);
-    var weatherAgeMs = Number.isFinite(lastWeather) && lastWeather > 0
-      ? Math.max(0, Date.now() - lastWeather) : null;
+    var weatherDate = Number.isFinite(lastWeather) && lastWeather > 0 ? new Date(lastWeather) : null;
+    var validWeatherDate = weatherDate && Number.isFinite(weatherDate.getTime());
+    var weatherAgeMs = validWeatherDate ? Math.max(0, Date.now() - lastWeather) : null;
 
     return {
       schemaVersion: 1,
@@ -103,8 +104,7 @@
         completedTasks: objectAt(garden, 'done'),
         weather: {
           payload: weather,
-          lastUpdatedAt: Number.isFinite(lastWeather) && lastWeather > 0
-            ? new Date(lastWeather).toISOString() : null,
+          lastUpdatedAt: validWeatherDate ? weatherDate.toISOString() : null,
           ageMs: weatherAgeMs,
           stale: weatherAgeMs == null ? null : weatherAgeMs > 36 * 60 * 60 * 1000
         },
