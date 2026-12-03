@@ -519,19 +519,34 @@ window.gxExport = function () {
 
 function normalizeBackupEnhancements(source) {
   if (!isObj(source)) return null;
+  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'];
+  var recognized = keys.some(function (k) { return Object.prototype.hasOwnProperty.call(source, k); }) ||
+    isObj(source.plantsMeta) || isObj(source.stages);
+  if (!recognized) return null;
+  for (var i = 0; i < keys.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(source, keys[i]) && !Array.isArray(source[keys[i]])) return null;
+  }
+  if (source.plantsMeta != null && !isObj(source.plantsMeta)) return null;
+  if (source.stages != null && !isObj(source.stages)) return null;
+  if (source.soil != null && !Array.isArray(source.soil)) return null;
   var out = baseState();
-  ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'].forEach(function (k) {
-    out[k] = arr(source[k]);
-  });
+  keys.forEach(function (k) { out[k] = arr(source[k]); });
   if (!out.amendments.length && arr(source.soil).length) out.amendments = arr(source.soil);
-  var meta = isObj(source.plantsMeta) ? source.plantsMeta : (isObj(source.stages) ? source.stages : {});
-  out.plantsMeta = meta;
+  out.plantsMeta = isObj(source.plantsMeta) ? source.plantsMeta : (isObj(source.stages) ? source.stages : {});
   return out;
 }
 function normalizeBackupSoil(source) {
   if (!isObj(source)) return null;
+  var keys = ['beds', 'tests', 'inputs', 'compost', 'manure'];
+  var recognized = keys.some(function (k) { return Object.prototype.hasOwnProperty.call(source, k); }) ||
+    Object.prototype.hasOwnProperty.call(source, 'seasonChecks');
+  if (!recognized) return null;
+  for (var i = 0; i < keys.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(source, keys[i]) && !Array.isArray(source[keys[i]])) return null;
+  }
+  if (source.seasonChecks != null && !isObj(source.seasonChecks)) return null;
   var out = { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} };
-  ['beds', 'tests', 'inputs', 'compost', 'manure'].forEach(function (k) { out[k] = arr(source[k]); });
+  keys.forEach(function (k) { out[k] = arr(source[k]); });
   out.seasonChecks = isObj(source.seasonChecks) ? source.seasonChecks : {};
   return out;
 }
