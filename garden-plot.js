@@ -820,7 +820,7 @@ function inject() {
     var oldFix = document.getElementById('gv7-fix');
     if (oldFix) oldFix.remove();
     var hero = g.querySelector('.hero');
-    if (hero) hero.insertAdjacentHTML('afterend', entryCard());
+    if (hero) hero.insertAdjacentHTML('beforebegin', entryCard());
     var entry = document.getElementById('gv7-entry'), fix = fixCard();
     if (entry && fix) entry.insertAdjacentHTML('afterend', fix);
     pickCount();
