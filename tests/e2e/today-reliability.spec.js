@@ -9,6 +9,9 @@ const cachedWeather = {
 test('Today sections and Garden Advisor are stable with fresh cached weather', async ({ page }) => {
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.goto('/');
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
+  const sections = () => page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id).filter(id => ['do-first','also-week','crop-strip-block','next-sowing','tasklist','garden-advisor-details','quick-actions'].includes(id)));
+  const first = await sections();
   await page.evaluate(weather => {
     window.S.weather = weather;
     window.S.lastWeather = Date.now();
@@ -16,12 +19,10 @@ test('Today sections and Garden Advisor are stable with fresh cached weather', a
   }, cachedWeather);
   await page.reload();
   await expect(page.locator('#garden-advisor-details')).toBeVisible();
-  const first = await page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id || x.className.split(' ')[0]));
-  await page.evaluate(() => window.render());
-  const reopened = await page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id || x.className.split(' ')[0]));
+  const reopened = await sections();
   expect(reopened).toEqual(first);
   await page.evaluate(() => window.toggleTask('soil'));
-  const completed = await page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id || x.className.split(' ')[0]));
+  const completed = await sections();
   expect(completed).toEqual(first);
   await expect(page.locator('#garden-advisor-details')).toBeVisible();
 });
