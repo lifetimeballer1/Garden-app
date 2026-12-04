@@ -152,7 +152,7 @@
     var month = now.getMonth();
     var phase;
     if (northern) phase = month === 11 || month <= 1 ? 'Winter' : month <= 4 ? 'Spring' : month <= 7 ? 'Summer' : 'Autumn';
-    else phase = month === 4 || month <= 7 ? 'Winter' : month <= 10 ? 'Spring' : month === 11 || month <= 1 ? 'Summer' : 'Autumn';
+    else phase = month >= 4 && month <= 6 ? 'Winter' : month >= 7 && month <= 9 ? 'Spring' : month >= 10 || month <= 0 ? 'Summer' : 'Autumn';
 
     var tasks = [];
     if (phase === 'Winter') {
