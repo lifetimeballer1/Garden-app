@@ -226,7 +226,7 @@ assert(!winterModule.includes('soil test'), 'winter weekly and monthly prioritie
 assert(!inputGuidance.includes('soil-test rate') && !inputGuidance.includes('soil test identifies'), 'amendment guidance must not make lab testing the sole path to action');
 assert(soilWorkspace.includes('window.GardenSeasonProfile=Object.freeze({read:seasonProfile})'),'soil season profile must be exposed as the shared season source');
 assert(todaySource.includes('function gardenAdvisorCard()')&&todaySource.includes('gardenAdvisorCard()')&&todaySource.includes('id="garden-advisor-details"'),'Today screen must render the shared Garden Advisor in its collapsed section');
-assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season})'),'Today Advisor must use saved-location seasonal profile and evidence engine');
+assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season,calendar:cal})'),'Today Advisor must use saved-location seasonal profile and evidence engine');
 
 
 console.log('Garden AI static checks passed.');
