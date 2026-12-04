@@ -92,7 +92,7 @@ assert(contextSource.includes('compostPileTracker') && contextSource.includes('c
 assert(contextSource.includes("status: 'invalid'") && contextSource.includes("status: 'absent'"), 'Garden Context must distinguish invalid and absent sources');
 // Exercise the adapter against isolated stores and prove it never writes.
 const sandboxStores = new Map([
-  ['garden-ai-v6', JSON.stringify({ settings: { piles: [{ id: 'pile-1' }] }, plants: [{ id: 'tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 })],
+  ['garden-ai-v6', JSON.stringify({ settings: { city: 'Rogersville', zone: '7b/8a', lat: 34.8265, piles: [{ id: 'pile-1' }] }, plants: [{ id: 'tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 })],
   ['garden-ai-soil-v1', JSON.stringify({ beds: [{ id: 'bed-1' }], tests: [], inputs: [], compost: [{ id: 'compost-1' }], manure: [], seasonChecks: {} })],
   ['garden-ai-enhancements-v1', '{broken-json']
 ]);
