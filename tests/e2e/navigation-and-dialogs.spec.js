@@ -94,6 +94,7 @@ test('More tools are grouped without duplicate library, seed kit, compost or soi
 
 
 test('Weather leads with frost nights and keeps the forecast row horizontally contained', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
     const days = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10);
