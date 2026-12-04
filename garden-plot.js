@@ -807,7 +807,7 @@ function entryCard() {
   var bs = beds();
   return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
     '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety, or auto-fill the bed in rows at the kit\'s spacing. Small crops fit several to a cell and different small crops can share one, and spacing and neighbour conflicts show before you plant.</p>' +
-    '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">Plan a bed</button>' +
+    '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">'+lineIcon('soil')+'Plan a bed</button>' +
     (bs.length ? '<span class="small" style="align-self:center">' + bs.length + ' bed' + (bs.length === 1 ? '' : 's') + ' with a size</span>' : '') +
     '</div></div>';
 }
