@@ -43,6 +43,7 @@ assert(html.includes('window.GardenSections={register:function(name,order,fn)') 
 assert(html.includes("document.addEventListener('DOMContentLoaded',function(){render()},{once:true})"), 'host must render again after deferred modules have loaded');
 assert(html.includes('function hasWaterHistory(p)') && html.includes('if(!p||isPlanned(p)||!hasWaterHistory(p))return null'), 'watering score must remain unknown without a recorded watering');
 assert(html.includes('No watering has been logged for this crop'), 'missing watering history must produce a soil-check task, not a guessed watering task');
+assert(html.includes('if(forecastFresh()&&fr>=.75)') && html.includes('rainAhead=wateringRainAhead()'), 'stale forecast data must not drive watering advice or queue status');
 assert(html.includes('No watering history is recorded. Check soil at root depth'), 'watering queue must explain missing history');
 assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
 assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
