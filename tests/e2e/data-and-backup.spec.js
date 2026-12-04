@@ -125,3 +125,43 @@ test('malformed backup is rejected without changing saved garden data', async ({
   expect(stores.soil.beds[0].id).toBe('keep-this-bed');
   await expect.poll(() => page.evaluate(() => window.S && window.S.plants?.[0]?.id)).toBe('keep-this-plant');
 });
+
+
+test('cancelling reset preserves every garden data store', async ({ page }) => {
+  await page.evaluate(data => {
+    localStorage.setItem('garden-ai-v6', JSON.stringify(data.garden));
+    localStorage.setItem('garden-ai-enhancements-v1', JSON.stringify(data.enhancements));
+    localStorage.setItem('garden-ai-soil-v1', JSON.stringify(data.soil));
+  }, { garden, enhancements, soil });
+  await page.reload();
+  await page.locator('.nav button[data-tab="more"]').click();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'Reset local data' }).click();
+
+  const saved = await page.evaluate(() => ({
+    garden: JSON.parse(localStorage.getItem('garden-ai-v6') || 'null'),
+    enhancements: JSON.parse(localStorage.getItem('garden-ai-enhancements-v1') || 'null'),
+    soil: JSON.parse(localStorage.getItem('garden-ai-soil-v1') || 'null')
+  }));
+  expect(saved.garden.plants[0].id).toBe('tomato-roundtrip');
+  expect(saved.enhancements).not.toBeNull();
+  expect(saved.soil.beds[0].id).toBe('bed-roundtrip');
+});
+
+test('confirmed reset clears primary, soil and enhancement stores', async ({ page }) => {
+  await page.evaluate(data => {
+    localStorage.setItem('garden-ai-v6', JSON.stringify(data.garden));
+    localStorage.setItem('garden-ai-enhancements-v1', JSON.stringify(data.enhancements));
+    localStorage.setItem('garden-ai-soil-v1', JSON.stringify(data.soil));
+  }, { garden, enhancements, soil });
+  await page.reload();
+  await page.locator('.nav button[data-tab="more"]').click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Reset local data' }).click();
+
+  await expect.poll(() => page.evaluate(() => ({
+    garden: localStorage.getItem('garden-ai-v6'),
+    enhancements: localStorage.getItem('garden-ai-enhancements-v1'),
+    soil: localStorage.getItem('garden-ai-soil-v1')
+  }))).toEqual({ garden: null, enhancements: null, soil: null });
+});
