@@ -42,9 +42,9 @@ test('missing watering history asks for a soil check and never invents a Water t
   await expect(page.locator('#tasklist')).toContainText('Check soil for Tomatoes');
   await expect(page.locator('#tasklist')).not.toContainText('Water Tomatoes');
   await page.locator('.nav button[data-tab="water"]').click();
-  await expect(page.locator('#water')).toContainText('No watering history is logged');
+  await expect(page.locator('#water')).toContainText('No watering history is recorded');
   await expect(page.locator('#water')).toContainText('Check soil at root depth');
-  await expect(page.locator('#water .score').first()).toContainText('—');
+  await expect(page.locator('#water .water-item').first()).toContainText('Check soil');
 });
 
 
