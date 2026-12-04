@@ -147,7 +147,7 @@ function forecastRainIn() {
 }
 function plantScoreIn(p) {
   if (typeof window.plantScore === 'function') {
-    try { return num(window.plantScore(p), 50); } catch (e) { return 50; }
+    try { var score = window.plantScore(p); return score == null ? 50 : num(score, 50); } catch (e) { return 50; }
   }
   return 50;
 }
@@ -196,8 +196,8 @@ function stageOf(p) {
 }
 function plantTimeline() {
   var ps = plants();
-  if (!ps.length) { modal('<h3>🌱 Growth & Care Timeline</h3><div class="empty">No crops tracked yet.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>'); return; }
-  modal('<h3>🌱 Growth & Care Timeline</h3><p class="small">Track where each crop is and what should happen next. This is your season-long memory, not just today\'s checklist.</p><div class="gxlist">' +
+  if (!ps.length) { modal('<h3>'+lineIcon('leaf')+'Growth &amp; Care Timeline</h3><div class="empty">No crops tracked yet. Add a crop in Garden to start its growth timeline.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>'); return; }
+  modal('<h3>'+lineIcon('leaf')+'Growth &amp; Care Timeline</h3><p class="small">Track where each crop is and what should happen next. This is your season-long memory, not just today\'s checklist.</p><div class="gxlist">' +
     ps.map(function (p) {
       var m = X.plantsMeta[p.id] || {};
       return '<div><div class="row"><b>' + esc(p.emoji) + ' ' + esc(p.name) + '</b><span class="' +
@@ -246,7 +246,7 @@ function harvestForm(record) {
   var date = h.date || todayStr();
   var note = h.notes != null ? h.notes : (h.c || '');
   var bed = h.bed || 'Whole garden';
-  modal('<h3>🧺 ' + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
+  modal('<h3>'+lineIcon('leaf') + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
     '<div class="field"><label>Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
     '<div class="field"><label>Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
     '<div class="grid"><div class="field"><label>Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
@@ -347,7 +347,7 @@ function records(kind, title, emoji) {
         '<div class="small">' + detail + '</div>' +
         (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
         '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + actualIndex + ')">Delete</button></div>';
-    }).join('') : '<div class="empty">No records yet.</div>') + '</div>' +
+    }).join('') : '<div class="empty">No records yet. Log a harvest or add a garden observation to start your history.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxRenameBedRecords = function (oldName, newName) {
@@ -376,13 +376,13 @@ window.gxDelete = function (k, i) {
 
 /* ---------- seed inventory ---------- */
 function seedInventory() {
-  modal('<h3>🌰 Seed Inventory</h3><p class="small">Track what you have before buying more.</p>' +
+  modal('<h3>'+lineIcon('seed')+'Seed Inventory</h3><p class="small">Track what you have before buying more.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSeedAdd()">＋ Add seed</button></div>' +
     '<div class="gxlist">' + (X.seeds.length ? X.seeds.map(function (x, i) {
       return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || '') + '</span></div>' +
         '<div class="small">' + esc(x.year || '') + ' · ' + esc(x.notes || '') + '</div>' +
         '<button class="gxbtn" onclick="gxSeedDel(' + i + ')">Delete</button></div>';
-    }).join('') : '<div class="empty">No seeds tracked.</div>') + '</div>' +
+    }).join('') : '<div class="empty">No seeds tracked. Use Add seed above to record the varieties you have.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxSeeds = seedInventory;
@@ -423,7 +423,7 @@ function rainReport() {
     return arr(s.rain).filter(function (x) { return x && x.date >= cut; })
       .reduce(function (a, x) { return a + num(x.amount, 0); }, 0);
   }
-  modal('<h3>🌧️ Rain & Water Report</h3><div class="gxgrid">' +
+  modal('<h3>'+lineIcon('rain')+'Rain &amp; Water Report</h3><div class="gxgrid">' +
     '<div class="gxstat"><span class="label">7-day logged</span><b class="blue">' + tot(7).toFixed(2) + '”</b></div>' +
     '<div class="gxstat"><span class="label">30-day logged</span><b class="blue">' + tot(30).toFixed(2) + '”</b></div>' +
     '<div class="gxstat"><span class="label">Waterings logged</span><b>' + arr(s.water).length + '</b></div>' +
@@ -447,7 +447,7 @@ function season() {
     ['Oct', 'Cool-season harvest and soil building'],
     ['Nov', 'Compost, cover crops, protect perennials'],
     ['Dec', 'Review journal and plan next season']];
-  modal('<h3>📅 Seasonal Planner</h3><p class="small">General planning guide. Actual planting should follow local weather and soil conditions.</p><div class="gxlist">' +
+  modal('<h3>'+lineIcon('calendar')+'Seasonal Planner</h3><p class="small">General planning guide. Actual planting should follow local weather and soil conditions.</p><div class="gxlist">' +
     rows.map(function (x, i) {
       return '<div class="row"><b>' + x[0] + '</b><span class="small" style="max-width:78%;text-align:right">' + x[1] +
         ((i + 1 === month) ? ' · <b class="gold">THIS MONTH</b>' : '') + '</span></div>';
@@ -469,9 +469,9 @@ function alerts() {
     if (m < 30) list.push('💧 ' + p.name + ' is very dry in the recorded soil estimate — verify the root zone.');
     if (m > 85) list.push('🌊 ' + p.name + ' is very wet in the recorded estimate — avoid adding water.');
   });
-  modal('<h3>🚨 Garden Alerts</h3>' + (list.length
+  modal('<h3>'+lineIcon('snow')+'Garden Alerts</h3>' + (list.length
     ? list.map(function (x) { return '<div class="card">' + esc(x) + '</div>'; }).join('')
-    : '<div class="empty">No major alerts from the data currently available.</div>') +
+    : '<div class="empty">No major alerts from the data currently available. Keep recording observations; alerts appear when saved records show a concern.</div>') +
     '<div class="actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxAlerts = alerts;
@@ -479,7 +479,7 @@ window.gxAlerts = alerts;
 /* ---------- dashboard ---------- */
 function dashboard() {
   var h = health(), s = S() || {};
-  modal('<h3>🧠 Garden Command Center</h3><div class="gxgrid">' +
+  modal('<h3>'+lineIcon('soil')+'Garden Command Center</h3><div class="gxgrid">' +
     '<div class="gxstat"><span class="label">Garden health</span><b class="' +
     (h >= 75 ? 'gxgood' : h >= 50 ? 'gxwarn' : 'gxbad') + '">' + h + '/100</b></div>' +
     '<div class="gxstat"><span class="label">Crops</span><b>' + plants().length + '</b></div>' +
@@ -641,54 +641,33 @@ window.gxImport = function () {
 function inject() {
   try {
     addStyles();
-    var more = document.getElementById('more');
+    var more = document.getElementById('more-records');
     if (more && !document.getElementById('gx-command')) {
       var box = document.createElement('div');
       box.id = 'gx-command';
       box.className = 'card';
-      box.innerHTML = '<div class="label">Advanced garden tools</div>' +
-        '<p class="small">Your garden is more than a watering timer. Track the whole season and keep a record of what actually happened.</p>' +
-        '<div class="actions"><button class="gxbtn primary" onclick="gxCenter()">🧠 Command Center</button>' +
-        '<button class="gxbtn" onclick="gxAlerts()">🚨 Alerts</button>' +
-        '<button class="gxbtn" onclick="plantTimeline()">🌱 Growth</button>' +
-        '<button class="gxbtn" onclick="gxRain()">🌧️ Rain report</button></div>';
+      box.innerHTML = '<div class="label">Garden tools</div>' +
+        '<p class="small">Review garden health, alerts, growth history and rainfall records.</p>' +
+        '<div class="actions"><button class="gxbtn" onclick="gxCenter()">'+lineIcon('soil')+'Command Center</button>' +
+        '<button class="gxbtn" onclick="gxAlerts()">'+lineIcon('snow')+'Alerts</button>' +
+        '<button class="gxbtn" onclick="plantTimeline()">'+lineIcon('history')+'Growth history</button>' +
+        '<button class="gxbtn" onclick="gxRain()">'+lineIcon('rain')+'Rain report</button></div>';
       more.prepend(box);
     }
-    var t = document.getElementById('today');
-    if (t && !document.getElementById('gx-today')) {
-      var b = document.createElement('div');
-      b.id = 'gx-today';
-      b.className = 'card';
-      b.innerHTML = '<div class="row"><div><div class="label">Garden health</div>' +
-        '<div class="gxscore" id="gx-health">' + health() + '/100</div>' +
-        '<div class="small">Based on recorded plant moisture, care activity and garden records.</div></div>' +
-        '<button class="gxbtn primary" onclick="gxCenter()">Open center</button></div>';
-      t.insertBefore(b, t.children[1] || null);
+    if (more && !document.getElementById('gx-health-card')) {
+      var healthBox = document.createElement('div');
+      healthBox.id = 'gx-health-card';
+      healthBox.className = 'card';
+      healthBox.innerHTML = '<div class="row"><div><div class="label">Garden health</div>' +
+        '<div class="gxscore">' + health() + '/100</div>' +
+        '<div class="small">Based on recorded moisture, care activity and garden records.</div></div>' +
+        '<button class="gxbtn" onclick="gxCenter()">Open center</button></div>';
+      var command = document.getElementById('gx-command');
+      if (command && command.parentNode === more) more.insertBefore(healthBox, command.nextSibling);
+      else more.appendChild(healthBox);
     }
   } catch (e) { /* never break host render */ }
 }
 
-function wrapRender() {
-  if (typeof window.render !== 'function' || window.__gxRenderWrapped) return;
-  window.__gxRenderWrapped = true;
-  var oldRender = window.render;
-  window.render = function () {
-    try { oldRender(); } catch (e) { /* host render threw; still inject */ }
-    setTimeout(inject, 0);
-  };
-}
-
-wrapRender();
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', function () { wrapRender(); setTimeout(inject, 50); });
-} else {
-  setTimeout(inject, 50);
-}
-window.addEventListener('load', function () { wrapRender(); setTimeout(inject, 50); });
-setInterval(function () {
-  try {
-    var h = document.getElementById('gx-health');
-    if (h) h.textContent = health() + '/100';
-  } catch (e) { /* ignore */ }
-}, 5000);
+window.GardenSections&&window.GardenSections.register('advanced-garden-tools',10,inject);
 })();

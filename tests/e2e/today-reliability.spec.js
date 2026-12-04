@@ -1,0 +1,120 @@
+const { test, expect } = require('@playwright/test');
+
+const cachedWeather = {
+  current: { temp: 51, code: 2 },
+  daily: { time: ['2026-12-03'], code: [2], hi: [55], lo: [31], rain: [0.9], prob: [80], et0: [0.1] },
+  hourly: {}
+};
+
+test('Today sections and Garden Advisor are stable with fresh cached weather', async ({ page }) => {
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
+  const sections = () => page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id).filter(id => ['do-first','also-week','crop-strip-block','next-sowing','tasklist','garden-advisor-details','quick-actions'].includes(id)));
+  const first = await sections();
+  await page.evaluate(weather => {
+    window.S.weather = weather;
+    window.S.lastWeather = Date.now();
+    window.save();
+  }, cachedWeather);
+  await page.reload();
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
+  const reopened = await sections();
+  expect(reopened).toEqual(first);
+  await page.evaluate(() => window.toggleTask('soil'));
+  const completed = await sections();
+  expect(completed).toEqual(first);
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
+});
+
+test('missing watering history asks for a soil check and never invents a Water task', async ({ page }) => {
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(weather => {
+    window.S.water = [];
+    window.S.weather = weather;
+    window.S.lastWeather = Date.now();
+    window.save();
+  }, cachedWeather);
+  await page.reload();
+  await expect(page.locator('#today')).toContainText('No watering has been logged for this crop');
+  await page.locator('#tasklist > summary').click();
+  await expect(page.locator('#tasklist')).toContainText('Check soil for Tomatoes');
+  await expect(page.locator('#tasklist')).not.toContainText('Water Tomatoes');
+  await page.locator('.nav button[data-tab="water"]').click();
+  await expect(page.locator('#water')).toContainText('No watering history is recorded');
+  await expect(page.locator('#water')).toContainText('Check soil at root depth');
+  await expect(page.locator('#water .water-item').first()).toContainText('Check soil');
+});
+
+
+test('theme choice persists and updates the browser theme color', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.nav button[data-tab="more"]').click();
+  await page.locator('#themeInput').selectOption('night');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0E1411');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+  await page.locator('.nav button[data-tab="more"]').click();
+  await expect(page.locator('#themeInput')).toHaveValue('night');
+  await page.evaluate(() => { window.S.settings.theme = 'auto'; window.save(); });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+  for (const width of [375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ['daylight', 'night']) {
+      await page.evaluate(value => { window.S.settings.theme = value; window.save(); window.applyTheme && window.applyTheme(); }, theme);
+      const dimensions = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+      expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
+    }
+  }
+});
+
+
+test('Today puts frost, one action and its primary button above the fold', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(weather => { window.S.weather = weather; window.S.lastWeather = Date.now(); window.save(); }, cachedWeather);
+  await page.reload();
+  await expect(page.locator('#frost-banner')).toBeVisible();
+  await expect(page.locator('#do-first')).toBeVisible();
+  await expect(page.locator('#do-first .btn.primary')).toBeVisible();
+  const primaryBottom = await page.locator('#do-first .btn.primary').evaluate(el => el.getBoundingClientRect().bottom);
+  expect(primaryBottom).toBeLessThanOrEqual(760);
+  await expect(page.locator('#also-week')).toBeVisible();
+  await expect(page.locator('#crop-strip')).toBeVisible();
+  await expect(page.locator('#next-sowing')).toBeVisible();
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
+});
+
+test('Today crop strip excludes planned crops and scrolls without page overflow', async ({ page }) => {
+  await page.goto('/');
+  for (const count of [0, 1, 5, 30]) {
+    await page.evaluate(n => {
+      window.S.plants = Array.from({ length: n }, (_, i) => ({ id: 'crop-' + i, name: 'Crop ' + i, emoji: '🌱', depth: 12, interval: 3, stage: 'Growing', moisture: 55 }));
+      if (n) window.S.plants.push({ id: 'planned-only', name: 'Planned crop', emoji: '🌱', stage: 'Planned', moisture: 50 });
+      window.save(); window.render();
+    }, count);
+    await expect(page.locator('#crop-strip .crop-tile')).toHaveCount(count);
+    await expect(page.locator('#crop-strip')).not.toContainText('Planned crop');
+    const width = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+    expect(width.scroll).toBeLessThanOrEqual(width.client);
+  }
+});
+
+
+test('frost banner only appears at 36°F or below and stale forecasts are labeled', async ({ page }) => {
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(weather => { window.S.weather = weather; window.S.lastWeather = Date.now(); window.save(); }, cachedWeather);
+  await page.reload();
+  await expect(page.locator('#frost-banner')).toBeVisible();
+  await page.evaluate(() => { window.S.weather.daily.lo = [37]; window.save(); window.render(); });
+  await expect(page.locator('#frost-banner')).toHaveCount(0);
+  await page.evaluate(weather => { window.S.weather = weather; window.S.lastWeather = Date.now() - 37 * 60 * 60 * 1000; window.save(); window.render(); }, cachedWeather);
+  await expect(page.locator('#frost-banner')).toContainText('Forecast out of date');
+  await expect(page.locator('#frost-banner button')).toHaveText('Refresh');
+});

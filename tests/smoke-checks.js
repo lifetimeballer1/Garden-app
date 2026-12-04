@@ -27,6 +27,8 @@ new vm.Script(read('garden-context.js'), { filename: 'garden-context.js' });
 new vm.Script(read('garden-intelligence.js'), { filename: 'garden-intelligence.js' });
 const manifest = JSON.parse(read('manifest.json'));
 assert(manifest.name === 'Garden AI', 'manifest identity changed unexpectedly');
+assert(manifest.theme_color === '#F4EFE2' && manifest.background_color === '#F4EFE2', 'manifest must use the daylight seed-packet colors');
+assert(html.includes('id="themeInput"') && html.includes('function applyTheme()') && html.includes('function themeSave(value)'), 'Auto, Daylight and Night theme controls must be present and persistent');
 
 const screens = ['today', 'garden', 'soil', 'water', 'weather', 'journal', 'more'];
 for (const id of screens) {
@@ -37,6 +39,12 @@ assert(navTabs.length >= 5, 'primary navigation must expose its expected tabs');
 for (const id of navTabs) {
   assert(screens.includes(id), 'navigation tab has no registered screen: ' + id);
 }
+assert(html.includes('window.GardenSections={register:function(name,order,fn)') && html.includes('window.GardenSections.render()'), 'Today and extension sections must use the deterministic host registry');
+assert(html.includes("document.addEventListener('DOMContentLoaded',function(){render()},{once:true})"), 'host must render again after deferred modules have loaded');
+assert(html.includes('function hasWaterHistory(p)') && html.includes('if(!p||isPlanned(p)||!hasWaterHistory(p))return null'), 'watering score must remain unknown without a recorded watering');
+assert(html.includes('No watering has been logged for this crop'), 'missing watering history must produce a soil-check task, not a guessed watering task');
+assert(html.includes('if(forecastFresh()&&fr>=.75)') && html.includes('rainAhead=wateringRainAhead()'), 'stale forecast data must not drive watering advice or queue status');
+assert(html.includes('No watering history is recorded. Check soil at root depth'), 'watering queue must explain missing history');
 assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
 assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
 assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
@@ -44,7 +52,11 @@ assert(html.includes('./garden-context.js') && html.includes('./garden-intellige
 const externalScriptCount = html.split('<script src=').length - 1;
 const scriptCloseCount = html.split('</script>').length - 1;
 assert(externalScriptCount >= 9 && scriptCloseCount >= externalScriptCount + 1, 'all deferred external script tags must be explicitly closed');
-assert(read('sw.js').includes("const CACHE = 'garden-ai-v56'"), 'service worker cache must be versioned for the updated intelligence engine');
+for (const file of ['garden-enhancements.js','garden-v4.js','garden-v5.js','garden-seedkit.js','garden-plot.js','garden-soil.js']) {
+  assert(!/window\.render\s*=\s*function/.test(read(file)), file + ' must not wrap the host render function');
+  assert(!/setTimeout\(inject/.test(read(file)), file + ' must not inject screen sections on a delayed timer');
+}
+assert(read('sw.js').includes("const CACHE = 'garden-ai-v56'"), 'service worker cache must be versioned for the new modules');
 assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
@@ -82,7 +94,7 @@ assert(contextSource.includes('compostPileTracker') && contextSource.includes('c
 assert(contextSource.includes("status: 'invalid'") && contextSource.includes("status: 'absent'"), 'Garden Context must distinguish invalid and absent sources');
 // Exercise the adapter against isolated stores and prove it never writes.
 const sandboxStores = new Map([
-  ['garden-ai-v6', JSON.stringify({ settings: { piles: [{ id: 'pile-1' }] }, plants: [{ id: 'tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 })],
+  ['garden-ai-v6', JSON.stringify({ settings: { city: 'Rogersville', zone: '7b/8a', lat: 34.8265, piles: [{ id: 'pile-1' }] }, plants: [{ id: 'tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 })],
   ['garden-ai-soil-v1', JSON.stringify({ beds: [{ id: 'bed-1' }], tests: [], inputs: [], compost: [{ id: 'compost-1' }], manure: [], seasonChecks: {} })],
   ['garden-ai-enhancements-v1', '{broken-json']
 ]);
@@ -167,7 +179,6 @@ const emptySample = engine.analyze({
 assert(!emptySample.insights.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not create advisor prompts or warnings');
 assert(!emptySample.dataGaps.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not be reported as a data gap');
 assert(emptySample.insights.every(x => x.evidence.every(e => e.value === null || e.value !== undefined)), 'evidence values must be explicit');
-
 const plantSample = engine.analyze({
   sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
   garden: {
@@ -205,6 +216,13 @@ const calendarSample = engine.analyze({
 }, { now: '2026-12-03T12:00:00.000Z', calendar: [{ x: { n: 'Radish' }, st: 'soon' }] });
 assert(calendarSample.insights.some(x => x.id === 'sowing-window-open' && x.evidence.some(e => e.field === 'status')), 'an open or soon sowing window must become an evidence-linked insight');
 
+const staleForecastSample = engine.analyze({
+  sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
+  garden: { plants: [], weather: { payload: { daily: { hi: [95], rain: [1.2] } }, stale: true } },
+  soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(!staleForecastSample.insights.some(x => x.id === 'rain-forecast-hold' || x.id === 'heat-water-demand'), 'stale forecasts must not drive Garden Advisor recommendations');
+
 const soilWorkspace = read('garden-soil.js');
 const todaySource = read('index.html');
 const winterModule = read('garden-v5.js');
@@ -215,8 +233,10 @@ assert(!/soil-test.{0,35}(Get the soil test done|Take or review a soil test)/i.t
 assert(!winterModule.includes('soil test'), 'winter weekly and monthly priorities must not depend on lab testing');
 assert(!inputGuidance.includes('soil-test rate') && !inputGuidance.includes('soil test identifies'), 'amendment guidance must not make lab testing the sole path to action');
 assert(soilWorkspace.includes('window.GardenSeasonProfile=Object.freeze({read:seasonProfile})'),'soil season profile must be exposed as the shared season source');
-assert(todaySource.includes('function gardenAdvisorCard()')&&todaySource.includes('${gardenAdvisorCard()}'),'Today screen must render the shared Garden Advisor');
-assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season,calendar:cal})'),'Today Advisor must pass the seasonal profile and seed-kit calendar to the evidence engine');
+assert(todaySource.includes('function gardenAdvisorCard()')&&todaySource.includes('gardenAdvisorCard()')&&todaySource.includes('id="garden-advisor-details"'),'Today screen must render the shared Garden Advisor in its collapsed section');
+assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season,calendar:cal})'),'Today Advisor must use saved-location seasonal profile and evidence engine');
+const plotSource = read('garden-plot.js');
+assert(plotSource.includes('stop-color="var(--map-soil-top)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens');
 
 
 console.log('Garden AI static checks passed.');

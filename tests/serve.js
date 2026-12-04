@@ -22,4 +22,4 @@ http.createServer((req, res) => {
       res.end(data);
     });
   });
-}).listen(4173, '127.0.0.1');
+}).listen(Number(process.env.PORT) || 4173, '127.0.0.1');

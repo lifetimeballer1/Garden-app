@@ -15,15 +15,15 @@ test.beforeEach(async ({ page }) => {
 
 test('plant profile logs watering and preserves the record after reload', async ({ page }) => {
   await page.locator('.nav button[data-tab="garden"]').click();
-  await page.getByRole('button', { name: 'View plant profile' }).click();
+  await page.getByRole('button', { name: 'View profile' }).click();
   await expect(page.getByRole('dialog', { name: 'Workflow tomato' })).toBeVisible();
   await page.getByRole('button', { name: 'Log watering' }).click();
 
   await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(75);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(40);
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(75);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(40);
 });
 
 test('rain log saves from the Water section', async ({ page }) => {
@@ -44,7 +44,7 @@ test('rain log saves from the Water section', async ({ page }) => {
 test('field journal creates and persists an observation', async ({ page }) => {
   await page.locator('.nav button[data-tab="more"]').click();
   await page.getByRole('button', { name: /Field journal/ }).click();
-  await page.getByRole('button', { name: '＋ New note', exact: true }).first().click();
+  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
   await page.locator('#jt').fill('Winter bed check');
   await page.locator('#jx').fill('Wood-chip mulch is breaking down; beds remain covered.');
   await page.getByRole('button', { name: 'Save note' }).click();
@@ -77,4 +77,32 @@ test('harvest records save, summarize by unit and persist after reload', async (
   await page.evaluate(() => window.records('harvest', 'Harvest', '🧺'));
   await expect(page.getByRole('dialog')).toContainText('Roma tomatoes');
   await expect(page.getByRole('dialog')).toContainText('3.5 lb');
+});
+
+
+test('Water queue explains missing history and supports one-tap log with Undo', async ({ page }) => {
+  await page.locator('.nav button[data-tab="water"]').click();
+  await expect(page.locator('#water')).toContainText('No watering history is recorded');
+  await expect(page.locator('#water')).toContainText('Check soil');
+  await expect(page.locator('#water')).toContainText('Log rain');
+  const before = await page.evaluate(() => window.S.plants[0].moisture);
+  await page.getByRole('button', { name: 'Log watering' }).first().click();
+  await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(before);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(before);
+});
+
+
+test('Garden leads with the visual planner and keeps crop cards compact', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await expect(page.locator('#garden > #gv7-entry')).toBeVisible();
+  await expect(page.locator('#garden .crop-card.compact')).toHaveCount(1);
+  await expect(page.locator('#garden .crop-card.compact')).toContainText('Check soil');
+  await expect(page.locator('#garden .crop-card.compact')).toContainText('40%');
+  await expect(page.locator('#garden .crop-card.compact button')).toHaveCount(1);
+  await expect(page.locator('#garden .gsgrid')).toHaveCount(0);
+  await expect(page.locator('#garden .garden-timeline')).toHaveCount(0);
 });

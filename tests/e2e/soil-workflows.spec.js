@@ -78,9 +78,19 @@ test('raw manure input is added to the manure safety tracker', async ({ page }) 
 
 test('soil workspace provides useful observation-first guidance without a soil test', async ({ page }) => {
   await expect(page.locator('#soil')).toContainText('Lab reports are optional');
-  await expect(page.locator('#soil')).toContainText('practical guidance can use your observations');
+  await expect(page.locator('#soil')).toContainText('Use observations, crop history and saved inputs');
   const data = await page.evaluate(() => window.GardenContext.read());
   expect(data.soil.tests).toEqual([]);
   expect(data.sources.soil.status).toBe('valid-empty');
-  expect(await page.locator('#soil').getByText(/No test recorded/).count()).toBe(1);
+  expect(await page.locator('#soil').getByText(/No lab report is saved/).count()).toBe(1);
+});
+
+
+test('Soil starts with three jobs and keeps manure warnings visible', async ({ page }) => {
+  const first = page.locator('#soil > *').first();
+  await expect(first).toContainText('What to do now');
+  await expect(page.locator('#soil .gs-season-task:visible')).toHaveCount(3);
+  await expect(page.locator('#soil .gs-note').filter({ hasText: 'Manure safety' })).toBeVisible();
+  await expect(page.locator('#soil details.gs-guidance').first()).not.toHaveAttribute('open', '');
+  await expect(page.locator('#soil')).toContainText('Lab reports are optional');
 });

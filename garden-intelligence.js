@@ -209,20 +209,22 @@
         }), 'moderate');
     }
 
+    var weatherState = obj(context.garden && context.garden.weather);
+    var weatherFresh = weatherState.stale === false;
     var weatherPayload = obj(context.garden && context.garden.weather && context.garden.weather.payload);
     var daily = obj(weatherPayload.daily);
     var forecastRain = arr(daily.rain).slice(0, 7).reduce(function (sum, value) {
       var amount = Number(value);
       return sum + (Number.isFinite(amount) ? amount : 0);
     }, 0);
-    if (forecastRain >= 0.5 && !dryPlants.length) {
+    if (weatherFresh && forecastRain >= 0.5 && !dryPlants.length) {
       add('rain-forecast-hold', 62, 'info', 'Rain is forecast — hold off on irrigation',
         'Let the soil decide. Check the root zone before adding water ahead of forecast rain.',
         'The saved forecast totals at least 0.5 inches over seven days and no active crop is below 40% moisture.',
         [evidence('garden.weather', null, 'rain7', forecastRain, 'Seven-day forecast rain (inches)')], 'moderate');
     }
     var high = Number(daily.hi && daily.hi[0]);
-    if (Number.isFinite(high) && high >= 90) {
+    if (weatherFresh && Number.isFinite(high) && high >= 90) {
       add('heat-water-demand', 58, 'info', 'Heat is raising water demand',
         'Check root-zone moisture more often during heat, and water the soil rather than the leaves.',
         'The saved forecast high for today is at least 90°F.',
