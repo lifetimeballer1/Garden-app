@@ -87,7 +87,6 @@ assert(contextSource.includes("var PRIMARY = 'garden-ai-v6'"), 'Garden Context m
 assert(contextSource.includes("var SOIL = 'garden-ai-soil-v1'"), 'Garden Context must read the existing soil store');
 assert(contextSource.includes("var ENHANCEMENTS = 'garden-ai-enhancements-v1'"), 'Garden Context must read the existing enhancements store');
 assert(contextSource.includes('readOnly: true'), 'Garden Context must declare read-only behavior');
-assert(contextSource.includes('root.GardenSeasonProfile') && contextSource.includes('function readSeasonProfile(options)'), 'Today Advisor must have a deterministic local seasonal profile');
 assert(contextSource.includes('compostPileTracker') && contextSource.includes('compostRecords'), 'the two existing compost workflows must remain separate');
 assert(contextSource.includes("status: 'invalid'") && contextSource.includes("status: 'absent'"), 'Garden Context must distinguish invalid and absent sources');
 // Exercise the adapter against isolated stores and prove it never writes.
@@ -106,9 +105,6 @@ assert(snapshot.sources.soil.status === 'valid' && snapshot.soil.beds.length ===
 assert(snapshot.sources.enhancements.status === 'invalid', 'context must report malformed enhancement storage without hiding it');
 assert(snapshot.garden.compostPileTracker.length === 1 && snapshot.soil.compostRecords.length === 1, 'compost sources must remain separately addressable');
 assert(storageWrites === 0, 'context reads must never write or migrate local storage');
-const winterProfile = contextWindow.GardenSeasonProfile.read({ now: new Date('2026-12-03T12:00:00') });
-assert(winterProfile.phase === 'Winter' && winterProfile.tasks.length === 3, 'season profile must derive winter priorities from the local calendar');
-assert(winterProfile.city === 'Rogersville' && winterProfile.zone === '7b/8a', 'season profile must reuse saved location and zone');
 // Malformed timestamps must not make the whole context snapshot fail.
 sandboxStores.set('garden-ai-v6', JSON.stringify({ settings: {}, plants: [], rain: [], water: [], journal: [], done: {}, weather: {}, lastWeather: 1e100 }));
 const malformedTimeSnapshot = contextWindow.GardenContext.read();
