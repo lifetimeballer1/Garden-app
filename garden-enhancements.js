@@ -196,7 +196,7 @@ function stageOf(p) {
 }
 function plantTimeline() {
   var ps = plants();
-  if (!ps.length) { modal('<h3>🌱 Growth & Care Timeline</h3><div class="empty">No crops tracked yet.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>'); return; }
+  if (!ps.length) { modal('<h3>'+lineIcon('leaf')+'Growth &amp; Care Timeline</h3><div class="empty">No crops tracked yet. Add a crop in Garden to start its growth timeline.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>'); return; }
   modal('<h3>🌱 Growth & Care Timeline</h3><p class="small">Track where each crop is and what should happen next. This is your season-long memory, not just today\'s checklist.</p><div class="gxlist">' +
     ps.map(function (p) {
       var m = X.plantsMeta[p.id] || {};
@@ -347,7 +347,7 @@ function records(kind, title, emoji) {
         '<div class="small">' + detail + '</div>' +
         (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
         '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + actualIndex + ')">Delete</button></div>';
-    }).join('') : '<div class="empty">No records yet.</div>') + '</div>' +
+    }).join('') : '<div class="empty">No records yet. Log a harvest or add a garden observation to start your history.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxRenameBedRecords = function (oldName, newName) {
@@ -382,7 +382,7 @@ function seedInventory() {
       return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || '') + '</span></div>' +
         '<div class="small">' + esc(x.year || '') + ' · ' + esc(x.notes || '') + '</div>' +
         '<button class="gxbtn" onclick="gxSeedDel(' + i + ')">Delete</button></div>';
-    }).join('') : '<div class="empty">No seeds tracked.</div>') + '</div>' +
+    }).join('') : '<div class="empty">No seeds tracked. Use Add seed above to record the varieties you have.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxSeeds = seedInventory;
@@ -469,9 +469,9 @@ function alerts() {
     if (m < 30) list.push('💧 ' + p.name + ' is very dry in the recorded soil estimate — verify the root zone.');
     if (m > 85) list.push('🌊 ' + p.name + ' is very wet in the recorded estimate — avoid adding water.');
   });
-  modal('<h3>🚨 Garden Alerts</h3>' + (list.length
+  modal('<h3>'+lineIcon('snow')+'Garden Alerts</h3>' + (list.length
     ? list.map(function (x) { return '<div class="card">' + esc(x) + '</div>'; }).join('')
-    : '<div class="empty">No major alerts from the data currently available.</div>') +
+    : '<div class="empty">No major alerts from the data currently available. Keep recording observations; alerts appear when saved records show a concern.</div>') +
     '<div class="actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxAlerts = alerts;
@@ -479,7 +479,7 @@ window.gxAlerts = alerts;
 /* ---------- dashboard ---------- */
 function dashboard() {
   var h = health(), s = S() || {};
-  modal('<h3>🧠 Garden Command Center</h3><div class="gxgrid">' +
+  modal('<h3>'+lineIcon('soil')+'Garden Command Center</h3><div class="gxgrid">' +
     '<div class="gxstat"><span class="label">Garden health</span><b class="' +
     (h >= 75 ? 'gxgood' : h >= 50 ? 'gxwarn' : 'gxbad') + '">' + h + '/100</b></div>' +
     '<div class="gxstat"><span class="label">Crops</span><b>' + plants().length + '</b></div>' +
