@@ -84,3 +84,13 @@ test('soil workspace provides useful observation-first guidance without a soil t
   expect(data.sources.soil.status).toBe('valid-empty');
   expect(await page.locator('#soil').getByText(/No test recorded/).count()).toBe(1);
 });
+
+
+test('Soil starts with three jobs and keeps manure warnings visible', async ({ page }) => {
+  const first = page.locator('#soil > *').first();
+  await expect(first).toContainText('What to do now');
+  await expect(page.locator('#soil .gs-season-task:visible')).toHaveCount(3);
+  await expect(page.locator('#soil .gs-note').filter({ hasText: 'Manure safety' })).toBeVisible();
+  await expect(page.locator('#soil details.gs-guidance').first()).not.toHaveAttribute('open', '');
+  await expect(page.locator('#soil')).toContainText('Lab reports are optional');
+});
