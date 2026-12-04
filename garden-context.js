@@ -136,4 +136,64 @@
     version: 1,
     read: read
   });
+
+  // A date- and location-aware seasonal profile for Today. It derives only
+  // from the local calendar and saved settings; it does not infer weather,
+  // soil measurements, frost safety, or completed garden work.
+  function readSeasonProfile(options) {
+    options = isObject(options) ? options : {};
+    var now = options.now instanceof Date ? new Date(options.now.getTime()) :
+      (options.now ? new Date(options.now) : new Date());
+    if (!Number.isFinite(now.getTime())) now = new Date();
+    var snapshot = read();
+    var settings = snapshot.garden.settings || {};
+    var latitude = Number(settings.lat);
+    var northern = !Number.isFinite(latitude) || latitude >= 0;
+    var month = now.getMonth();
+    var phase;
+    if (northern) phase = month === 11 || month <= 1 ? 'Winter' : month <= 4 ? 'Spring' : month <= 7 ? 'Summer' : 'Autumn';
+    else phase = month === 4 || month <= 7 ? 'Winter' : month <= 10 ? 'Spring' : month === 11 || month <= 1 ? 'Summer' : 'Autumn';
+
+    var tasks = [];
+    if (phase === 'Winter') {
+      var piles = snapshot.garden.compostPileTracker;
+      tasks.push([
+        'compost-review',
+        piles.length ? 'Check the wood-chip compost pile' : 'Set up the wood-chip compost pile',
+        piles.length
+          ? 'Check moisture by feel and look for compaction or sour odor. Add water only if the material is dry; aim for a wrung-out-sponge feel.'
+          : 'Combine the stored wood chips with nitrogen-rich material, moisten evenly and record the starting conditions. Keep fresh chips out of vegetable-bed soil.'
+      ]);
+      tasks.push([
+        'bed-review',
+        'Inspect beds and plan soil care',
+        'Check bed cover, drainage and surface condition. Avoid digging or compacting beds while the soil is wet.'
+      ]);
+      tasks.push([
+        'seed-review',
+        'Review seeds and spring bed layout',
+        'Check seed packet instructions, saved zone and crop-family rotation before deciding what to start or plant.'
+      ]);
+    } else if (phase === 'Spring') {
+      tasks.push(['bed-workability', 'Check whether beds are workable', 'Use a soil squeeze test before digging or adding materials; delay work if soil is wet and smears or compacts.']);
+      tasks.push(['sowing-plan', 'Review sowing windows', 'Use the saved zone, local forecast and seed packet instructions together. A calendar estimate is not a frost-safety guarantee.']);
+      tasks.push(['young-crops', 'Inspect young crops and bed cover', 'Check establishment, weeds and mulch depth; record observations before changing care.']);
+    } else if (phase === 'Summer') {
+      tasks.push(['root-zone', 'Check root-zone moisture', 'Check soil at the crop’s root depth before watering. A surface reading alone does not establish that the root zone is dry.']);
+      tasks.push(['harvest-review', 'Harvest ready crops', 'Check crops regularly and record harvest amounts with their original units.']);
+      tasks.push(['crop-inspection', 'Inspect leaves and stems', 'Look for pest activity, disease symptoms and heat stress; record what you observe before choosing a response.']);
+    } else {
+      tasks.push(['bed-cleanup', 'Review spent crops and bed cleanup', 'Remove diseased material carefully and leave healthy organic matter only where it will not harbor pests or disease.']);
+      tasks.push(['soil-cover', 'Protect bare soil', 'Use suitable finished compost or a protective surface mulch; keep fresh high-carbon wood chips out of vegetable-bed soil.']);
+      tasks.push(['rotation-review', 'Plan next season’s crop rotation', 'Review crop families, bed history and seed inventory before assigning next year’s beds.']);
+    }
+    return {
+      phase: phase,
+      date: now,
+      city: settings.city || 'Your garden',
+      zone: settings.zone || 'Zone not recorded',
+      tasks: tasks
+    };
+  }
+  root.GardenSeasonProfile = Object.freeze({ version: 1, read: readSeasonProfile });
 })(typeof window !== 'undefined' ? window : null);
