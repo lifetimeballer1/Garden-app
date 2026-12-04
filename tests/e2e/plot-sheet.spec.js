@@ -137,3 +137,15 @@ test('tapping a cell plants the visible variety and the tiles split plans from g
   expect(await tileValues(page)).toEqual(['1', '0', '1/32', '0']);
   expect(await page.evaluate(() => window.S.plants[0].stage)).toBe('Growing');
 });
+
+test('the bed uses a textured soil surface, timber edging, and readable crop marks', async ({ page }) => {
+  await pickVariety(page, /tomato/i);
+  const point = await cellPoint(page, 0, 0);
+  await page.mouse.click(point.x, point.y);
+
+  await expect(page.locator('#gvp-svg .gvp-frame-shadow')).toHaveCount(1);
+  await expect(page.locator('#gvp-svg .gvp-frame-inner')).toHaveCount(1);
+  await expect(page.locator('#gvp-svg .gvp-earth-grain')).toHaveCount(1);
+  const mark = await page.locator('#gvp-svg .gvp-emoji').first().getAttribute('style');
+  expect(parseFloat(mark.match(/font-size:([\\d.]+)px/)[1])).toBeGreaterThanOrEqual(2.7);
+});
