@@ -37,6 +37,11 @@ assert(navTabs.length >= 5, 'primary navigation must expose its expected tabs');
 for (const id of navTabs) {
   assert(screens.includes(id), 'navigation tab has no registered screen: ' + id);
 }
+assert(html.includes('window.GardenSections={register:function(name,order,fn)') && html.includes('window.GardenSections.render()'), 'Today and extension sections must use the deterministic host registry');
+assert(html.includes("document.addEventListener('DOMContentLoaded',function(){render()},{once:true})"), 'host must render again after deferred modules have loaded');
+assert(html.includes('function hasWaterHistory(p)') && html.includes('if(!p||isPlanned(p)||!hasWaterHistory(p))return null'), 'watering score must remain unknown without a recorded watering');
+assert(html.includes('No watering has been logged for this crop'), 'missing watering history must produce a soil-check task, not a guessed watering task');
+assert(html.includes('No watering history is logged. Check soil at root depth'), 'watering queue must explain missing history');
 assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
 assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
 assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
@@ -44,6 +49,10 @@ assert(html.includes('./garden-context.js') && html.includes('./garden-intellige
 const externalScriptCount = html.split('<script src=').length - 1;
 const scriptCloseCount = html.split('</script>').length - 1;
 assert(externalScriptCount >= 9 && scriptCloseCount >= externalScriptCount + 1, 'all deferred external script tags must be explicitly closed');
+for (const file of ['garden-enhancements.js','garden-v4.js','garden-v5.js','garden-seedkit.js','garden-plot.js','garden-soil.js']) {
+  assert(!/window\\.render\\s*=\\s*function/.test(read(file)), file + ' must not wrap the host render function');
+  assert(!/setTimeout\\(inject/.test(read(file)), file + ' must not inject screen sections on a delayed timer');
+}
 assert(read('sw.js').includes("const CACHE = 'garden-ai-v55'"), 'service worker cache must be versioned for the new modules');
 assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');

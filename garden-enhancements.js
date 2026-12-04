@@ -147,7 +147,7 @@ function forecastRainIn() {
 }
 function plantScoreIn(p) {
   if (typeof window.plantScore === 'function') {
-    try { return num(window.plantScore(p), 50); } catch (e) { return 50; }
+    try { var score = window.plantScore(p); return score == null ? 50 : num(score, 50); } catch (e) { return 50; }
   }
   return 50;
 }
@@ -668,27 +668,5 @@ function inject() {
   } catch (e) { /* never break host render */ }
 }
 
-function wrapRender() {
-  if (typeof window.render !== 'function' || window.__gxRenderWrapped) return;
-  window.__gxRenderWrapped = true;
-  var oldRender = window.render;
-  window.render = function () {
-    try { oldRender(); } catch (e) { /* host render threw; still inject */ }
-    setTimeout(inject, 0);
-  };
-}
-
-wrapRender();
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', function () { wrapRender(); setTimeout(inject, 50); });
-} else {
-  setTimeout(inject, 50);
-}
-window.addEventListener('load', function () { wrapRender(); setTimeout(inject, 50); });
-setInterval(function () {
-  try {
-    var h = document.getElementById('gx-health');
-    if (h) h.textContent = health() + '/100';
-  } catch (e) { /* ignore */ }
-}, 5000);
+window.GardenSections&&window.GardenSections.register('advanced-garden-tools',10,inject);
 })();

@@ -333,11 +333,5 @@ function init(){
  if(main&&!el('soil')){var sec=document.createElement('section');sec.id='soil';sec.className='screen';main.appendChild(sec);}
  attach();render();
 }
-var oldRender=window.render;
-if(typeof oldRender==='function'&&!window.__gardenSoilRenderWrapped){
- window.__gardenSoilRenderWrapped=true;
- window.render=function(){oldRender();attach();render();};
-}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
-window.addEventListener('load',init);
+window.GardenSections&&window.GardenSections.register('soil-workspace',90,init);
 })();

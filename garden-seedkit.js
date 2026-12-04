@@ -279,7 +279,6 @@ function inject(){try{
  var more=document.getElementById('more');if(more&&!document.getElementById('gv6')){var b=document.createElement('div');b.id='gv6';b.className='card';b.innerHTML='<div class="label">Seed kit · 40 varieties</div><p class="small">Your Sereniseed pack, grouped by plant family, with sow and harvest windows for zone '+esc(zone())+'.</p><div class="actions"><button class="gxbtn primary" onclick="gv6Kit()">Open seed kit</button><button class="gxbtn" onclick="gv6Companions()">Neighbours &amp; spacing</button></div>';var g4=document.getElementById('gv4');if(g4&&g4.parentNode===more)more.insertBefore(b,g4.nextSibling);else more.prepend(b)}
  var t=document.getElementById('today');if(t){var card=document.getElementById('gv6today');if(!card){card=document.createElement('div');card.id='gv6today';var secs=t.querySelectorAll('.section');if(secs.length)t.insertBefore(card,secs[0]);else t.appendChild(card)}var html=todayCard();if(card.innerHTML!==html)card.innerHTML=html}
 }catch(e){}}
-function wrap(){if(typeof window.render!=='function'||window.__gv6w)return;window.__gv6w=true;var o=window.render;window.render=function(){try{o()}catch(e){}setTimeout(inject,0)}}
 register();audit();window.addEventListener('load',register);
-wrap();if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){wrap();setTimeout(inject,50)});else setTimeout(inject,50);window.addEventListener('load',function(){wrap();setTimeout(inject,50)});
+window.GardenSections&&window.GardenSections.register('seed-kit-sections',40,inject);
 })();

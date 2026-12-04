@@ -1012,13 +1012,5 @@ window.gv7RenameBed = function (id, oldName, newName) {
 };
 
 css();
-(function () {
-  if (typeof window.render !== 'function' || window.__gv7w) return;
-  window.__gv7w = true;
-  var o = window.render;
-  window.render = function () { try { o(); } catch (e) {} setTimeout(inject, 0); };
-})();
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(inject, 60); });
-else setTimeout(inject, 60);
-window.addEventListener('load', function () { setTimeout(inject, 60); });
+window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();
