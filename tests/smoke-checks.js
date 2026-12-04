@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+'use strict';
+
+// Static regression checks only. These do not replace browser or iPhone QA.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.resolve(__dirname, '..');
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+
+const html = read('index.html');
+const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+assert(inline.length > 0, 'index.html must contain its inline application script');
+inline.forEach((m, i) => new vm.Script(m[1], { filename: 'index.html:inline-' + (i + 1) }));
+
+const scriptSources = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].map(m => m[1]);
+assert(scriptSources.length > 0, 'index.html must load application scripts');
+for (const src of scriptSources) {
+  if (/^(https?:)?\/\//i.test(src)) continue;
+  const file = src.replace(/^\.\//, '');
+  assert(fs.existsSync(path.join(root, file)), 'missing script referenced by index.html: ' + src);
+  if (/\.js(?:\?|$)/i.test(file)) new vm.Script(read(file), { filename: file });
+}
+new vm.Script(read('sw.js'), { filename: 'sw.js' });
+new vm.Script(read('garden-context.js'), { filename: 'garden-context.js' });
+new vm.Script(read('garden-intelligence.js'), { filename: 'garden-intelligence.js' });
+const manifest = JSON.parse(read('manifest.json'));
+assert(manifest.name === 'Garden AI', 'manifest identity changed unexpectedly');
+
+const screens = ['today', 'garden', 'soil', 'water', 'weather', 'journal', 'more'];
+for (const id of screens) {
+  assert(html.includes('id="' + id + '"') || html.includes("id='" + id + "'"), 'missing screen: ' + id);
+}
+const navTabs = [...html.matchAll(/data-tab=["']([^"']+)["']/g)].map(m => m[1]);
+assert(navTabs.length >= 5, 'primary navigation must expose its expected tabs');
+for (const id of navTabs) {
+  assert(screens.includes(id), 'navigation tab has no registered screen: ' + id);
+}
+assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
+assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
+assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
+assert(html.includes('./garden-context.js') && html.includes('./garden-intelligence.js'), 'shared context and intelligence modules must load');
+const externalScriptCount = html.split('<script src=').length - 1;
+const scriptCloseCount = html.split('</script>').length - 1;
+assert(externalScriptCount >= 9 && scriptCloseCount >= externalScriptCount + 1, 'all deferred external script tags must be explicitly closed');
+assert(read('sw.js').includes("const CACHE = 'garden-ai-v56'"), 'service worker cache must be versioned for the new modules');
+assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
+assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
+assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
+assert(html.includes("'garden-ai-enhancements-v1'") && html.includes("'garden-ai-soil-v1'"), 'reset must clear the separate enhancement and soil data stores');
+assert(html.includes('window.location.reload()'), 'reset must reload modules after clearing their stored data');
+const backup = read('garden-enhancements.js');
+assert(backup.includes("version: 5") && backup.includes("'garden-ai-soil-v1'"), 'full backup must include a versioned soil-record snapshot');
+assert(backup.includes('soil: isObj(soil) ? soil : { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} }'), 'full backup must preserve an empty soil store as an explicit snapshot');
+assert(backup.includes("Object.prototype.hasOwnProperty.call(j, 'soil')"), 'restore must distinguish older backups without soil from new backups with an empty soil store');
+assert(backup.includes('normalizeBackupEnhancements') && backup.includes('normalizeBackupSoil'), 'restore must normalize enhancement and soil schemas');
+assert(backup.includes('!recognized') && backup.includes('!Array.isArray(source[keys[i]])'), 'restore must reject empty or malformed enhancement/soil sections');
+assert(backup.includes('hasEnhancementField && !hasEnh'), 'restore must reject malformed enhancement sections instead of partially importing them');
+assert(backup.includes('if (hasEnh) LEGACY_KEYS.forEach'), 'soil-only and garden-only restores must preserve unrelated legacy toolkit records');
+assert(backup.includes('window.confirm('), 'restore must ask before replacing local records');
+assert(backup.includes('previous.forEach(function (x)'), 'restore must attempt rollback if a storage write fails');
+assert(backup.includes('window.location.reload()'), 'restore must reload modules after replacing their stored state');
+
+for (const file of ['garden-enhancements.js', 'garden-v4.js', 'garden-v5.js', 'garden-seedkit.js', 'garden-plot.js', 'plant-picker.js', 'garden-soil.js']) {
+  const source = read(file);
+  assert(source.includes('gardenModalOpen') || source.includes('openSheet'), file + ' must use the shared app modal controller');
+  assert(!/window\.open\s*\(/.test(source), file + ' must not call the browser window.open API for dialogs');
+  assert(!/window\.close\s*\(/.test(source), file + ' must not call the browser window.close API for dialogs');
+  assert(!/onclick=(['"])closeSheet\(\)\1/.test(source), file + ' contains an ambiguous inline close handler');
+}
+for (const file of ['index.html', 'garden-enhancements.js', 'garden-v4.js', 'garden-v5.js']) {
+  assert(!/toISOString\(\)\.slice\(0,\s*10\)/.test(read(file)), file + ' contains a UTC-based date-only default');
+}
+
+const contextSource = read('garden-context.js');
+assert(contextSource.includes("var PRIMARY = 'garden-ai-v6'"), 'Garden Context must read the current primary store');
+assert(contextSource.includes("var SOIL = 'garden-ai-soil-v1'"), 'Garden Context must read the existing soil store');
+assert(contextSource.includes("var ENHANCEMENTS = 'garden-ai-enhancements-v1'"), 'Garden Context must read the existing enhancements store');
+assert(contextSource.includes('readOnly: true'), 'Garden Context must declare read-only behavior');
+assert(contextSource.includes('compostPileTracker') && contextSource.includes('compostRecords'), 'the two existing compost workflows must remain separate');
+assert(contextSource.includes("status: 'invalid'") && contextSource.includes("status: 'absent'"), 'Garden Context must distinguish invalid and absent sources');
+// Exercise the adapter against isolated stores and prove it never writes.
+const sandboxStores = new Map([
+  ['garden-ai-v6', JSON.stringify({ settings: { piles: [{ id: 'pile-1' }] }, plants: [{ id: 'tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 })],
+  ['garden-ai-soil-v1', JSON.stringify({ beds: [{ id: 'bed-1' }], tests: [], inputs: [], compost: [{ id: 'compost-1' }], manure: [], seasonChecks: {} })],
+  ['garden-ai-enhancements-v1', '{broken-json']
+]);
+let storageWrites = 0;
+const contextWindow = { localStorage: { getItem: key => sandboxStores.has(key) ? sandboxStores.get(key) : null, setItem: () => { storageWrites++; } } };
+vm.runInNewContext(contextSource, { window: contextWindow, Date, JSON, Number, Array, Object });
+const snapshot = contextWindow.GardenContext.read();
+assert(snapshot.readOnly === true && snapshot.schemaVersion === 1, 'context snapshot must identify its read-only contract');
+assert(snapshot.sources.garden.status === 'valid' && snapshot.garden.plants.length === 1, 'context must read primary garden records');
+assert(snapshot.sources.soil.status === 'valid' && snapshot.soil.beds.length === 1, 'context must read soil records');
+assert(snapshot.sources.enhancements.status === 'invalid', 'context must report malformed enhancement storage without hiding it');
+assert(snapshot.garden.compostPileTracker.length === 1 && snapshot.soil.compostRecords.length === 1, 'compost sources must remain separately addressable');
+assert(storageWrites === 0, 'context reads must never write or migrate local storage');
+// Malformed timestamps must not make the whole context snapshot fail.
+sandboxStores.set('garden-ai-v6', JSON.stringify({ settings: {}, plants: [], rain: [], water: [], journal: [], done: {}, weather: {}, lastWeather: 1e100 }));
+const malformedTimeSnapshot = contextWindow.GardenContext.read();
+assert(malformedTimeSnapshot.garden.weather.lastUpdatedAt === null && malformedTimeSnapshot.garden.weather.stale === null, 'invalid weather timestamps must be represented as unknown');
+// Returned records are snapshots, not live references to localStorage data.
+sandboxStores.set('garden-ai-v6', JSON.stringify({ settings: {}, plants: [{ id: 'tomato', name: 'Tomato' }], rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 }));
+const isolatedSnapshot = contextWindow.GardenContext.read();
+isolatedSnapshot.garden.plants[0].name = 'changed in consumer';
+const reread = contextWindow.GardenContext.read();
+assert(reread.garden.plants[0].name === 'Tomato', 'consumer edits must not mutate stored source records');
+
+const intelligenceSource = read('garden-intelligence.js');
+assert(intelligenceSource.includes('requiresUserApproval: true') && intelligenceSource.includes('readOnly: true'), 'intelligence must be advisory and read-only');
+const intelligenceWindow = {};
+vm.runInNewContext(intelligenceSource, { window: intelligenceWindow, Date, Number, String, Array, Object, Math });
+const engine = intelligenceWindow.GardenIntelligence;
+const sample = engine.analyze({
+  sources: {
+    garden: { status: 'valid', key: 'garden-ai-v6' },
+    soil: { status: 'valid', key: 'garden-ai-soil-v1' },
+    enhancements: { status: 'valid', key: 'garden-ai-enhancements-v1' }
+  },
+  garden: {
+    plants: [{ id: 'tomato' }],
+    weather: { payload: { daily: {} }, stale: false, lastUpdatedAt: '2026-12-03T10:00:00.000Z' },
+    compostPileTracker: [{ id: 'chips-1', started: '2026-01-01' }]
+  },
+  soil: {
+    beds: [{ id: 'bed-1' }],
+    tests: [{ id: 'test-1', date: '2026-10-01', pRating: 'Very high', recommendations: 'No phosphorus needed' }],
+    compostRecords: [{ id: 'compost-1', status: 'Finished' }],
+    manureRecords: []
+  }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(sample.readOnly && sample.mode === 'evidence-first-local-rules', 'engine must disclose its mode and read-only contract');
+assert(sample.insights.some(x => x.id === 'soil-phosphorus-high' && x.evidence.some(e => e.recordId === 'test-1')), 'high phosphorus guidance must cite the triggering soil test');
+assert(sample.insights.some(x => x.id === 'compost-finished-review'), 'finished compost must not be treated as safety-certified');
+assert(sample.insights.some(x => x.id === 'wood-chip-use-review'), 'wood-chip guidance must be evidence-linked');
+
+const pileContext = engine.analyze({
+  sources:{garden:{status:'valid'},soil:{status:'valid'},enhancements:{status:'valid'}},
+  garden:{plants:[],weather:{payload:{daily:{}},stale:false},compostPileTracker:[
+    {id:'dry-pile',name:'Chip pile',moisture:20,n:false,readings:[{date:'2026-11-01',temp:88}]},
+    {id:'wet-pile',name:'Leaf pile',moisture:85,n:true,readings:[{date:'2026-12-02',temp:105}]}
+  ]},
+  soil:{beds:[],tests:[],compostRecords:[],manureRecords:[]}
+},{now:'2026-12-03T12:00:00.000Z'});
+assert(pileContext.insights.some(x=>x.id==='wood-pile-dry-dry-pile'&&x.evidence.some(e=>e.field==='moisture'&&e.value===20)),'dry pile advice must cite its saved moisture reading');
+assert(pileContext.insights.some(x=>x.id==='wood-pile-wet-wet-pile'),'very wet piles must get airflow/dry-brown guidance');
+assert(pileContext.insights.some(x=>x.id==='wood-pile-nitrogen-dry-pile'),'a pile with no nitrogen addition logged must get conditional blend guidance');
+assert(pileContext.insights.some(x=>x.id==='wood-pile-temperature-dry-pile'),'stale temperature logs must prompt a fresh observation without claiming readiness');
+assert(!pileContext.insights.some(x=>x.id==='wood-pile-dry-wet-pile'),'wet piles must not also be classified as dry');
+const unknownPileContext = engine.analyze({
+  sources:{garden:{status:'valid'},soil:{status:'valid'},enhancements:{status:'valid'}},
+  garden:{plants:[],weather:{payload:{daily:{}},stale:false},compostPileTracker:[{id:'unknown',moisture:'',n:true,readings:[]}]},
+  soil:{beds:[],tests:[],compostRecords:[],manureRecords:[]}
+},{now:'2026-12-03T12:00:00.000Z'});
+assert(!unknownPileContext.insights.some(x=>x.id.indexOf('wood-pile-dry-')===0||x.id.indexOf('wood-pile-wet-')===0),'missing pile moisture must remain unknown, not be guessed');
+
+const seasonalSample = engine.analyze({ sources:{garden:{status:'valid'},soil:{status:'valid'},enhancements:{status:'valid'}}, garden:{plants:[],weather:{payload:{daily:{}},stale:false}}, soil:{beds:[],tests:[],compostRecords:[],manureRecords:[]} }, {now:'2026-12-03T12:00:00.000Z',season:{phase:'Early winter',date:new Date('2026-12-03T12:00:00.000Z'),city:'Rogersville',zone:'7b/8a',tasks:[['bed-observation','Inspect beds while the garden rests','Check drainage and keep beds covered.']]}});
+assert(seasonalSample.insights.some(x=>x.id==='seasonal-focus'&&x.title.indexOf('Early winter')===0),'advisor must produce a season-aware insight when a location-based profile is supplied');
+assert(seasonalSample.insights.find(x=>x.id==='seasonal-focus').evidence.some(x=>x.field==='zone'&&x.value==='7b/8a'),'seasonal advice must expose the saved zone used');
+assert(sample.insights.every(x => x.requiresUserApproval && x.action === null), 'recommendations must require user approval and expose no automatic action');
+const emptySample = engine.analyze({
+  sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
+  garden: { plants: [], weather: { payload: null, stale: null } },
+  soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(!emptySample.insights.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not create advisor prompts or warnings');
+assert(!emptySample.dataGaps.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not be reported as a data gap');
+assert(emptySample.insights.every(x => x.evidence.every(e => e.value === null || e.value !== undefined)), 'evidence values must be explicit');
+const soilWorkspace = read('garden-soil.js');
+const todaySource = read('index.html');
+const winterModule = read('garden-v5.js');
+const inputGuidance = read('garden-v4.js');
+assert(!soilWorkspace.includes('Record a soil test.') && !soilWorkspace.includes('No soil test linked.'), 'soil workspace must not require lab tests for a useful plan');
+assert(soilWorkspace.includes('Lab reports are optional') && soilWorkspace.includes('Observation-based plan'), 'soil workspace must explain its observation-first fallback');
+assert(!/soil-test.{0,35}(Get the soil test done|Take or review a soil test)/i.test(soilWorkspace), 'seasonal soil checklist must not schedule lab testing as required work');
+assert(!winterModule.includes('soil test'), 'winter weekly and monthly priorities must not depend on lab testing');
+assert(!inputGuidance.includes('soil-test rate') && !inputGuidance.includes('soil test identifies'), 'amendment guidance must not make lab testing the sole path to action');
+assert(soilWorkspace.includes('window.GardenSeasonProfile=Object.freeze({read:seasonProfile})'),'soil season profile must be exposed as the shared season source');
+assert(todaySource.includes('function gardenAdvisorCard()')&&todaySource.includes('${gardenAdvisorCard()}'),'Today screen must render the shared Garden Advisor');
+assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season})'),'Today Advisor must use saved-location seasonal profile and evidence engine');
+
+
+console.log('Garden AI static checks passed.');
+console.log('- Inline app and all referenced local JavaScript parse');
+console.log('- Local script references and PWA shell are present');
+console.log('- Manifest and primary screens are valid');
+console.log('- Dialogs use the shared accessible modal controller');
+console.log('- Date-only keys use local calendar dates');
+console.log('Manual browser, backup/restore, offline and iPhone QA remains required.');

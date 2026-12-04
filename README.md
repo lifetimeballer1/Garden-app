@@ -263,6 +263,15 @@ Manual checks (readable bed): open a 4 × 8 ft bed and confirm 1–8 down the le
 - Planned records draw as hollow, faded marks: a 14 % fill with a dashed edge in the crop colour. A cell of four or more draws as a 30 % fill with an open ring, because a dash is not readable at dot size. Growing records stay solid; count badges, conflict rings and rulers are unchanged.
 - A placement made from the sheet is still `stage: 'Planned'`, so a fresh plan reads as a plan until its cell is marked planted. Mark planted flips that cell's marks to solid in place without moving them.
 - The legend names the two states first: growing, planned, too close, keep apart.
-- Cache bumped to `garden-ai-v54`.
+- Cache bumped to `garden-ai-v56`.
 
 Manual checks (bed first): open a bed and confirm the variety picker and `+ Plant` sit above the tiles and the bed, that scrolling the bed pins that row under the sheet header with the picker still usable, and that the four tiles read growing, planned, cells and conflicts; add a crop through the drawer and confirm ghosts and tints appear on the bed, then close and confirm they clear; auto-fill and confirm the drawer closes, the planned tile rises and the bed shows hollow marks; confirm one cell's marks turn solid and the growing tile rises while the planned tile falls after Mark planted; update a plant's stage elsewhere and confirm only its mark and the tiles change.
+### Organic practice pass: IPM pest log, evidence-graded neighbours, honest numbers
+
+- The pest log now follows IPM: pest, severity, the damage you will accept, and the step taken, with the ladder stated as least-toxic first. Tolerance is written into the record's note text, so existing pest records and the backup schema are unchanged; the generic pest check on Today points at the same sequence.
+- Neighbours & spacing gains a short tested-evidence block (sweet alyssum and lettuce, Blue Hubbard as a perimeter trap crop, hairy vetch before tomatoes, clover undersown under brassicas, three-plus kinds mixed, black walnut and tomatoes) and states plainly that marigolds against Colorado potato beetle and scent-repellent herbs are not supported.
+- The compost coach adds the ~65/35 browns-to-greens volume starting point and the 4 × 5 × 5 ft pile size alongside the existing 25–40:1 C:N guidance.
+- Wood-chip mulch now reads 2–3 in around stems and crowns, 4–6 in where weeds and winter cover matter.
+- The soil-test sheet asks for a lead test near old paint, roads or industry and names the 400 ppm lab flag.
+
+Manual checks: log a pest with tolerance "Some damage" and confirm the saved record reads `Tolerance: Some damage. <what you did>` and older pest records still display; confirm the pest form refuses an empty pest; open Neighbours & spacing and confirm the tested-evidence card appears above the crop groups; open the wood-chip guide and confirm the mix and pile-size rows; open Record a soil report and confirm the lead sentence; confirm the service-worker cache advanced to v56.

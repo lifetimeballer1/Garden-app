@@ -1,0 +1,41 @@
+name: Garden AI quality checks
+
+on:
+  push:
+    branches: [main, chat-gbt]
+  pull_request:
+    branches: [main]
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run static regression checks
+        run: node tests/smoke-checks.js
+
+  browser-tests:
+    runs-on: ubuntu-24.04
+    needs: static-checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install browser test dependency
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser interaction tests
+        run: npm run test:e2e
+      - name: Upload browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: garden-browser-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

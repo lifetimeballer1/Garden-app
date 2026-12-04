@@ -112,6 +112,7 @@ function esc(s) {
   });
 }
 function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function daysAgoStr(n) { var d = new Date(); d.setDate(d.getDate() - Math.max(0, Number(n) || 0)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function S() { return (typeof window.S !== 'undefined' && isObj(window.S)) ? window.S : null; }
 function plants() {
   var s = S();
@@ -120,6 +121,7 @@ function plants() {
 function modal(html) {
   var m = document.getElementById('modal'), sh = document.getElementById('sheet');
   if (!m || !sh) return;
+  if (typeof window.gardenModalOpen === 'function') { window.gardenModalOpen(html); return; }
   if (typeof window.openSheet === 'function') { window.openSheet(html); return; }
   sh.innerHTML = html; m.classList.add('open');
 }
@@ -194,7 +196,7 @@ function stageOf(p) {
 }
 function plantTimeline() {
   var ps = plants();
-  if (!ps.length) { modal('<h3>🌱 Growth & Care Timeline</h3><div class="empty">No crops tracked yet.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>'); return; }
+  if (!ps.length) { modal('<h3>🌱 Growth & Care Timeline</h3><div class="empty">No crops tracked yet.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>'); return; }
   modal('<h3>🌱 Growth & Care Timeline</h3><p class="small">Track where each crop is and what should happen next. This is your season-long memory, not just today\'s checklist.</p><div class="gxlist">' +
     ps.map(function (p) {
       var m = X.plantsMeta[p.id] || {};
@@ -206,7 +208,7 @@ function plantTimeline() {
         }).join('') + '</select></div>' +
         '<div class="field"><label>Expected first harvest</label><input id="gxharv-' + esc(p.id) + '" type="date" value="' + esc(m.harvest || '') + '"></div>' +
         '<button class="gxbtn primary" onclick="gxSaveStage(\'' + esc(p.id) + '\')">Save ' + esc(p.name) + '</button></div>';
-    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
+    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxSaveStage = function (id) {
   var s = S();
@@ -218,7 +220,7 @@ window.gxSaveStage = function (id) {
     { stage: stEl ? stEl.value : 'Growing', harvest: hvEl ? hvEl.value : '' });
   p.stage = X.plantsMeta[id].stage;
   saveX(); saveHost();
-  if (typeof window.closeSheet === 'function') window.closeSheet();
+  if (typeof window.closeSheet === 'function') window.gardenModalClose();
   toastMsg('Growth stage saved');
   rerender();
 };
@@ -252,18 +254,32 @@ function harvestForm(record) {
     '<div class="field"><label>Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
     '<div class="field"><label>Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveHarvest(' + (record ? X.harvest.indexOf(record) : -1) + ')">Save harvest</button>' +
-    '<button class="gxbtn" onclick="closeSheet()">Cancel</button></div>');
+    '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
 }
 function logForm(kind) {
   if (kind === 'harvest') return harvestForm(null);
   var c = LOG_CFG[kind];
   if (!c) return;
+  /* Pests get the IPM shape: identify, set a tolerance, act least-toxic first. */
+  if (kind === 'pests') {
+    var tol = ['None - act now', 'Light damage', 'Some damage', 'Heavy damage'];
+    modal('<h3>' + c[0] + '</h3>' +
+      '<div class="field"><label>' + esc(c[1]) + '</label><input id="gx1" placeholder="Aphids on kale, slug damage..."></div>' +
+      '<div class="field"><label>Severity (1-5)</label><input id="gx2" inputmode="numeric" placeholder="e.g. 2"></div>' +
+      '<div class="field"><label>Damage you will accept before acting</label><select id="gxtol">' +
+      tol.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
+      '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
+      '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'pests\')">Save</button>' +
+      '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
+    return;
+  }
   modal('<h3>' + c[0] + '</h3><div class="field"><label>' + esc(c[1]) + '</label><input id="gx1"></div>' +
     '<div class="field"><label>' + esc(c[2]) + '</label><input id="gx2"></div>' +
     '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
     '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'' + kind + '\')">Save</button>' +
-    '<button class="gxbtn" onclick="closeSheet()">Cancel</button></div>');
+    '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
 }
 window.gxSaveLog = function (kind) {
   if (!LOG_CFG[kind] || !Array.isArray(X[kind])) return;
@@ -271,10 +287,13 @@ window.gxSaveLog = function (kind) {
       c = document.getElementById('gx3'), d = document.getElementById('gxdate');
   var v = a ? a.value.trim() : '';
   if (!v) { toastMsg('Enter the main detail first'); return; }
+  var note = c ? c.value.slice(0, 2000) : '';
+  var tol = document.getElementById('gxtol');
+  if (tol && tol.value) note = 'Tolerance: ' + tol.value + '. ' + note;
   X[kind].push({ ts: Date.now(), date: d && d.value ? d.value : todayStr(),
-    a: v.slice(0, 500), b: b ? b.value.slice(0, 500) : '', c: c ? c.value.slice(0, 2000) : '' });
+    a: v.slice(0, 500), b: b ? b.value.slice(0, 500) : '', c: note });
   saveX();
-  if (typeof window.closeSheet === 'function') window.closeSheet();
+  if (typeof window.closeSheet === 'function') window.gardenModalClose();
   toastMsg('Garden record saved');
   rerender();
 };
@@ -329,7 +348,7 @@ function records(kind, title, emoji) {
         (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
         '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + actualIndex + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No records yet.</div>') + '</div>' +
-    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
+    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxRenameBedRecords = function (oldName, newName) {
   if (!oldName || !newName || oldName === newName) return;
@@ -342,7 +361,7 @@ window.gxEditHarvest = function (index) {
   harvestForm(X.harvest[index]);
 };
 window.gxForm = function (k) {
-  if (typeof window.closeSheet === 'function') window.closeSheet();
+  if (typeof window.closeSheet === 'function') window.gardenModalClose();
   setTimeout(function () { logForm(k); }, 0);
 };
 window.gxDelete = function (k, i) {
@@ -364,18 +383,18 @@ function seedInventory() {
         '<div class="small">' + esc(x.year || '') + ' · ' + esc(x.notes || '') + '</div>' +
         '<button class="gxbtn" onclick="gxSeedDel(' + i + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No seeds tracked.</div>') + '</div>' +
-    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
+    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxSeeds = seedInventory;
 window.gxSeedAdd = function () {
-  if (typeof window.closeSheet === 'function') window.closeSheet();
+  if (typeof window.closeSheet === 'function') window.gardenModalClose();
   setTimeout(function () {
     modal('<h3>Add seed</h3><div class="field"><label>Crop / variety</label><input id="sn"></div>' +
       '<div class="field"><label>Quantity</label><input id="sq"></div>' +
       '<div class="field"><label>Seed year</label><input id="sy" type="number" value="' + new Date().getFullYear() + '"></div>' +
       '<div class="field"><label>Notes</label><textarea id="sx"></textarea></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSeedSave()">Save</button>' +
-      '<button class="gxbtn" onclick="closeSheet()">Cancel</button></div>');
+      '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
   }, 0);
 };
 window.gxSeedSave = function () {
@@ -386,7 +405,7 @@ window.gxSeedSave = function () {
   X.seeds.push({ name: name.slice(0, 200), qty: q ? q.value.slice(0, 100) : '',
     year: y ? y.value.slice(0, 10) : '', notes: x ? x.value.slice(0, 1000) : '' });
   saveX();
-  if (typeof window.closeSheet === 'function') window.closeSheet();
+  if (typeof window.closeSheet === 'function') window.gardenModalClose();
   toastMsg('Seed added');
   rerender();
 };
@@ -400,7 +419,7 @@ window.gxSeedDel = function (i) {
 function rainReport() {
   var s = S() || {};
   function tot(n) {
-    var cut = new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    var cut = daysAgoStr(n);
     return arr(s.rain).filter(function (x) { return x && x.date >= cut; })
       .reduce(function (a, x) { return a + num(x.amount, 0); }, 0);
   }
@@ -411,7 +430,7 @@ function rainReport() {
     '<div class="gxstat"><span class="label">Forecast 7-day</span><b class="blue">' + forecastRainIn().toFixed(2) + '”</b></div></div>' +
     '<p class="small">Use this as a water-balance record. Forecast ET₀ is also available when weather data supplies it; ET₀ is a reference estimate, not a command to irrigate.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="rainHistory()">Open rain history</button>' +
-    '<button class="gxbtn" onclick="closeSheet()">Close</button></div>');
+    '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxRain = rainReport;
 function season() {
@@ -432,7 +451,7 @@ function season() {
     rows.map(function (x, i) {
       return '<div class="row"><b>' + x[0] + '</b><span class="small" style="max-width:78%;text-align:right">' + x[1] +
         ((i + 1 === month) ? ' · <b class="gold">THIS MONTH</b>' : '') + '</span></div>';
-    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
+    }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxSeason = season;
 function alerts() {
@@ -453,7 +472,7 @@ function alerts() {
   modal('<h3>🚨 Garden Alerts</h3>' + (list.length
     ? list.map(function (x) { return '<div class="card">' + esc(x) + '</div>'; }).join('')
     : '<div class="empty">No major alerts from the data currently available.</div>') +
-    '<div class="actions"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
+    '<div class="actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxAlerts = alerts;
 
@@ -481,7 +500,7 @@ function dashboard() {
     '<div class="section">Data</div><div class="actions">' +
     '<button class="gxbtn primary" onclick="gxExport()">⬇️ Export backup</button>' +
     '<button class="gxbtn" onclick="gxImport()">⬆️ Import backup</button></div>' +
-    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="closeSheet()">Close</button></div>');
+    '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 
 /* Export/import (records() intentionally global: dashboard buttons call it). */
@@ -492,7 +511,18 @@ window.dashboard = window.dashboard || dashboard;
 
 window.gxExport = function () {
   try {
-    var payload = { version: 4, exported: new Date().toISOString(), garden: S(), enhancements: X };
+    var soil = null;
+    try {
+      var soilRaw = localStorage.getItem('garden-ai-soil-v1');
+      soil = soilRaw ? JSON.parse(soilRaw) : null;
+    } catch (e) { throw new Error('Soil records could not be read'); }
+    var payload = {
+      version: 5,
+      exported: new Date().toISOString(),
+      garden: S(),
+      enhancements: X,
+      soil: isObj(soil) ? soil : { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} }
+    };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -500,38 +530,109 @@ window.gxExport = function () {
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toastMsg('Backup exported');
-  } catch (e) { toastMsg('Backup export failed'); }
+    toastMsg('Full garden backup exported');
+  } catch (e) { toastMsg('Backup export failed. Check storage access and try again.'); }
 };
+
+function normalizeBackupEnhancements(source) {
+  if (!isObj(source)) return null;
+  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'];
+  var recognized = keys.some(function (k) { return Object.prototype.hasOwnProperty.call(source, k); }) ||
+    isObj(source.plantsMeta) || isObj(source.stages);
+  if (!recognized) return null;
+  for (var i = 0; i < keys.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(source, keys[i]) && !Array.isArray(source[keys[i]])) return null;
+  }
+  if (source.plantsMeta != null && !isObj(source.plantsMeta)) return null;
+  if (source.stages != null && !isObj(source.stages)) return null;
+  if (source.soil != null && !Array.isArray(source.soil)) return null;
+  var out = baseState();
+  keys.forEach(function (k) { out[k] = arr(source[k]); });
+  if (!out.amendments.length && arr(source.soil).length) out.amendments = arr(source.soil);
+  out.plantsMeta = isObj(source.plantsMeta) ? source.plantsMeta : (isObj(source.stages) ? source.stages : {});
+  return out;
+}
+function normalizeBackupSoil(source) {
+  if (!isObj(source)) return null;
+  var keys = ['beds', 'tests', 'inputs', 'compost', 'manure'];
+  var recognized = keys.some(function (k) { return Object.prototype.hasOwnProperty.call(source, k); }) ||
+    Object.prototype.hasOwnProperty.call(source, 'seasonChecks');
+  if (!recognized) return null;
+  for (var i = 0; i < keys.length; i++) {
+    if (Object.prototype.hasOwnProperty.call(source, keys[i]) && !Array.isArray(source[keys[i]])) return null;
+  }
+  if (source.seasonChecks != null && !isObj(source.seasonChecks)) return null;
+  var out = { beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} };
+  keys.forEach(function (k) { out[k] = arr(source[k]); });
+  out.seasonChecks = isObj(source.seasonChecks) ? source.seasonChecks : {};
+  return out;
+}
 window.gxImport = function () {
   var i = document.createElement('input');
   i.type = 'file';
-  i.accept = 'application/json';
+  i.accept = 'application/json,.json';
   i.onchange = function () {
-    try {
-      var f = i.files && i.files[0];
-      if (!f) return;
-      f.text().then(function (t) {
+    var f = i.files && i.files[0];
+    if (!f) return;
+    f.text().then(function (t) {
+      var j;
+      try { j = JSON.parse(t); } catch (e) { toastMsg('Invalid backup: the file is not valid JSON.'); return; }
+      if (!isObj(j)) { toastMsg('Invalid backup file.'); return; }
+
+      var hasEnhancementField = Object.prototype.hasOwnProperty.call(j, 'enhancements') ||
+        Object.prototype.hasOwnProperty.call(j, 'toolkit');
+      var sourceEnh = isObj(j.enhancements) ? j.enhancements : (isObj(j.toolkit) ? j.toolkit : null);
+      var nextEnh = sourceEnh ? normalizeBackupEnhancements(sourceEnh) : null;
+      var hasSoilField = Object.prototype.hasOwnProperty.call(j, 'soil');
+      var nextSoil = hasSoilField ? normalizeBackupSoil(j.soil) : null;
+      var hasGarden = isObj(j.garden) && (Array.isArray(j.garden.plants) || isObj(j.garden.settings));
+      var hasEnh = !!nextEnh;
+      var hasSoil = !!nextSoil;
+      if (hasEnhancementField && !hasEnh) { toastMsg('Invalid toolkit data: the enhancement section is malformed.'); return; }
+      if (hasSoilField && !hasSoil) { toastMsg('Invalid soil data: the soil section is malformed.'); return; }
+      if (!hasGarden && !hasEnh && !hasSoil) {
+        toastMsg('This file does not contain a recognized Garden AI backup.');
+        return;
+      }
+      if (hasGarden && (j.garden.plants != null && !Array.isArray(j.garden.plants))) {
+        toastMsg('Invalid garden data: plant records are not in the expected format.');
+        return;
+      }
+      if (!window.confirm('Restore the data contained in this backup? Matching Garden AI records will be replaced. Export your current data first if you want a safety copy.')) return;
+
+      var changes = [];
+      try {
+        if (hasGarden) {
+          if (typeof window.deepMerge !== 'function' || !window.S) throw new Error('Garden app is not ready');
+          var nextGarden = window.deepMerge(window.S, j.garden);
+          changes.push({ key: 'garden-ai-v6', value: JSON.stringify(nextGarden) });
+        }
+        if (hasEnh) changes.push({ key: STORE_KEY, value: JSON.stringify(nextEnh) });
+        if (hasSoil) changes.push({ key: 'garden-ai-soil-v1', value: JSON.stringify(nextSoil) });
+
+        var previous = changes.map(function (x) {
+          return { key: x.key, value: localStorage.getItem(x.key) };
+        });
         try {
-          var j = JSON.parse(t);
-          if (isObj(j)) {
-            if (isObj(j.enhancements) || isObj(j.toolkit)) {
-              X = fromLegacy(j.enhancements || j.toolkit);
-              var cur = loadX();
-              Object.keys(X).forEach(function (k) { cur[k] = X[k]; });
-              X = cur;
-              saveX();
-            }
-            if (isObj(j.garden) && typeof window.deepMerge === 'function' && window.S) {
-              window.S = window.deepMerge(window.S, j.garden);
-              saveHost();
-            }
-            toastMsg('Backup imported');
-            rerender();
-          } else { toastMsg('Invalid backup file'); }
-        } catch (e) { toastMsg('Invalid backup file'); }
-      });
-    } catch (e) { toastMsg('Invalid backup file'); }
+          changes.forEach(function (x) { localStorage.setItem(x.key, x.value); });
+        } catch (writeError) {
+          previous.forEach(function (x) {
+            try {
+              if (x.value == null) localStorage.removeItem(x.key);
+              else localStorage.setItem(x.key, x.value);
+            } catch (rollbackError) { /* report the original write failure */ }
+          });
+          throw writeError;
+        }
+        if (hasGarden) window.S = JSON.parse(changes.filter(function (x) { return x.key === 'garden-ai-v6'; })[0].value);
+        if (hasEnh) X = nextEnh;
+        if (hasEnh) LEGACY_KEYS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+        toastMsg('Backup restored. Reloading garden…');
+        setTimeout(function () { window.location.reload(); }, 350);
+      } catch (e) {
+        toastMsg('Restore failed. Existing records were kept where storage allowed.');
+      }
+    }).catch(function () { toastMsg('Could not read the selected backup file.'); });
   };
   i.click();
 };

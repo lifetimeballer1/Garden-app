@@ -5,7 +5,7 @@
 function S(){return (window.S&&typeof window.S==='object')?window.S:null}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(x){try{if(typeof window.toast==='function')window.toast(x)}catch(e){}}
-function modal(h){try{if(typeof window.openSheet==='function')window.openSheet(h);else if(typeof window.open==='function')window.open(h)}catch(e){}}
+function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else if(typeof window.openSheet==='function')window.openSheet(h)}catch(e){}}
 var CATS=['All','Fruiting','Leafy','Roots','Herbs','Legumes','Brassicas','Alliums','Small fruits','Other'];
 var MAP=[
  ['Herbs',/basil|cilantro|coriander|dill|parsley|mint|oregano|thyme|rosemary|fennel/i],
@@ -63,7 +63,7 @@ function bind(){
 }
 function open(){
  var es=entries();
- if(!es.length)return modal('<h3>Add a plant</h3><p class="small">Plant data is still loading. Try again in a moment.</p><div class="actions"><button class="btn" onclick="closeSheet()">Close</button></div>');
+ if(!es.length)return modal('<h3>Add a plant</h3><p class="small">Plant data is still loading. Try again in a moment.</p><div class="actions"><button class="btn" onclick="gardenModalClose()">Close</button></div>');
  var h='<h3>Add a plant</h3><p class="small">Pick from '+es.length+' crops and varieties. Everything is filled in for you.</p>';
  h+='<div class="field"><label for="pp-q">Search plants</label><input id="pp-q" type="search" placeholder="Tomato, basil, roots…" value="'+esc(state.q)+'"></div>';
  h+='<div class="pillrow pp-cats">'+CATS.map(function(c){return '<button type="button" class="pill'+(c===state.cat?' active':'')+'" aria-pressed="'+(c===state.cat)+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('')+'</div>';
