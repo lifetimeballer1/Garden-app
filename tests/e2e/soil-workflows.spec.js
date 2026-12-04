@@ -78,7 +78,7 @@ test('raw manure input is added to the manure safety tracker', async ({ page }) 
 
 test('soil workspace provides useful observation-first guidance without a soil test', async ({ page }) => {
   await expect(page.locator('#soil')).toContainText('Lab reports are optional');
-  await expect(page.locator('#soil')).toContainText('practical guidance can use your observations');
+  await expect(page.locator('#soil')).toContainText('Use observations, crop history and saved inputs');
   const data = await page.evaluate(() => window.GardenContext.read());
   expect(data.soil.tests).toEqual([]);
   expect(data.sources.soil.status).toBe('valid-empty');
