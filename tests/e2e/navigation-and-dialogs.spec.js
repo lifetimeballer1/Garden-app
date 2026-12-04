@@ -99,7 +99,7 @@ test('Weather leads with frost nights and keeps the forecast row horizontally co
       const d = new Date(); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10);
     });
     window.S.weather = { current: { temp: 51, code: 2, soil0: null, soil1: null, soil2: null }, daily: { time: days, lo: [31, 35, 37, 39, 40, 38, 37], hi: [45, 47, 50, 52, 54, 53, 51], prob: [10, 20, 15, 10, 5, 10, 15], rain: [0, 0, 0, 0, 0, 0, 0], code: [2, 2, 1, 0, 0, 2, 1], et0: [0.1, 0.1, 0.12, 0.15, 0.16, 0.14, 0.1] } };
-    window.S.lastWeather = Date.now(); window.save(); window.goTab('weather');
+    window.S.lastWeather = Date.now(); window.save(); window.render(); window.goTab('weather');
   });
   await expect(page.locator('#weather-frost-banner')).toBeVisible();
   const first = await page.locator('#weather').evaluate(el => el.firstElementChild.id);
