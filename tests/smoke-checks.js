@@ -215,6 +215,13 @@ const calendarSample = engine.analyze({
 }, { now: '2026-12-03T12:00:00.000Z', calendar: [{ x: { n: 'Radish' }, st: 'soon' }] });
 assert(calendarSample.insights.some(x => x.id === 'sowing-window-open' && x.evidence.some(e => e.field === 'status')), 'an open or soon sowing window must become an evidence-linked insight');
 
+const staleForecastSample = engine.analyze({
+  sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
+  garden: { plants: [], weather: { payload: { daily: { hi: [95], rain: [1.2] } }, stale: true } },
+  soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(!staleForecastSample.insights.some(x => x.id === 'rain-forecast-hold' || x.id === 'heat-water-demand'), 'stale forecasts must not drive Garden Advisor recommendations');
+
 const soilWorkspace = read('garden-soil.js');
 const todaySource = read('index.html');
 const winterModule = read('garden-v5.js');
