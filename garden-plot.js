@@ -798,7 +798,7 @@ function fixCard() {
   return '<div class="card" id="gv7-fix"><div class="label">Crops saved as planned</div>' +
     '<p class="small">These crops were saved with stage Planned before Planned meant \u201cnot planted\u201d. Planned crops are not watered or counted, so tick the ones that are already in the ground.</p>' +
     '<div class="gv7-picks">' + rows + '</div>' +
-    '<div class="actions"><button class="gxbtn primary" id="gv7-apply" onclick="gv7ApplyPicks()" disabled>Mark checked as growing</button>' +
+    '<div class="actions"><button class="gxbtn" id="gv7-apply" onclick="gv7ApplyPicks()" disabled>Mark checked as growing</button>' +
     '<button class="gxbtn" onclick="gv7KeepPlanned()">Leave them all as planned</button></div>' +
     '<p class="small">Unticked crops stay as plans. Any crop\u2019s stage can still be changed later from Garden \u2192 the crop \u2192 Edit.</p></div>';
 }
