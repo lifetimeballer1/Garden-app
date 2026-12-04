@@ -190,6 +190,85 @@
         [evidence('garden.settings', null, 'zone', season.zone || null, 'Saved USDA zone'), evidence('garden.settings', null, 'city', season.city || null, 'Saved garden location'), evidence('calendar', null, 'date', season.date instanceof Date ? season.date.toISOString().slice(0, 10) : season.date || null, 'Current local date')], 'moderate');
     }
 
+    // Plant, weather and calendar signals. A "Planned" crop is a plan, not an
+    // active plant, so it never produces a moisture or watering signal.
+    var activePlants = plants.filter(function (plant) {
+      return text(plant && plant.stage).toLowerCase() !== 'planned';
+    });
+    var dryPlants = activePlants.filter(function (plant) {
+      var moisture = Number(plant && plant.moisture);
+      return Number.isFinite(moisture) && moisture >= 0 && moisture <= 100 && moisture < 40;
+    });
+    if (dryPlants.length) {
+      add('crop-moisture-low', 88, 'warning',
+        dryPlants.length + ' active crop' + (dryPlants.length > 1 ? 's' : '') + ' recorded below 40% moisture',
+        'Check the root zone before watering. Saved moisture is an observation, not a live sensor reading.',
+        'Active crops in the saved garden record are below 40% moisture. Planned crops are excluded.',
+        dryPlants.slice(0, 5).map(function (plant) {
+          return evidence('garden.plants', plant, 'moisture', plant.moisture, 'Saved moisture for ' + (text(plant.name) || 'crop'));
+        }), 'moderate');
+    }
+
+    var weatherPayload = obj(context.garden && context.garden.weather && context.garden.weather.payload);
+    var daily = obj(weatherPayload.daily);
+    var forecastRain = arr(daily.rain).slice(0, 7).reduce(function (sum, value) {
+      var amount = Number(value);
+      return sum + (Number.isFinite(amount) ? amount : 0);
+    }, 0);
+    if (forecastRain >= 0.5 && !dryPlants.length) {
+      add('rain-forecast-hold', 62, 'info', 'Rain is forecast — hold off on irrigation',
+        'Let the soil decide. Check the root zone before adding water ahead of forecast rain.',
+        'The saved forecast totals at least 0.5 inches over seven days and no active crop is below 40% moisture.',
+        [evidence('garden.weather', null, 'rain7', forecastRain, 'Seven-day forecast rain (inches)')], 'moderate');
+    }
+    var high = Number(daily.hi && daily.hi[0]);
+    if (Number.isFinite(high) && high >= 90) {
+      add('heat-water-demand', 58, 'info', 'Heat is raising water demand',
+        'Check root-zone moisture more often during heat, and water the soil rather than the leaves.',
+        'The saved forecast high for today is at least 90°F.',
+        [evidence('garden.weather', null, 'hi', high, 'Forecast high temperature (°F)')], 'moderate');
+    }
+
+    var calendar = arr(options.calendar);
+    var sowing = calendar.filter(function (row) {
+      var status = text(row && row.st).toLowerCase();
+      return status === 'open' || status === 'soon';
+    });
+    if (sowing.length) {
+      add('sowing-window-open', 60, 'info', 'A sowing window is open or opening soon',
+        'Sow or transplant only when local soil and weather conditions allow; these are planning dates from the saved zone.',
+        'The seed-kit calendar reports a fall window that is open or within four weeks.',
+        sowing.slice(0, 5).map(function (row) {
+          return evidence('seedkit.calendar', row, 'status', row.st, 'Window status for ' + (text(row.x && row.x.n) || 'variety'));
+        }), 'moderate');
+    }
+
+    var weekMs = 7 * 24 * 60 * 60 * 1000;
+    var harvestLogs = arr(context.enhancements && context.enhancements.harvest).filter(function (record) {
+      var ts = Number(record && record.ts);
+      return Number.isFinite(ts) && now.getTime() - ts <= weekMs;
+    });
+    if (harvestLogs.length) {
+      add('harvest-log-review', 40, 'info', 'Harvests were logged this week',
+        'Keep harvesting regularly; frequent picking keeps productive crops producing.',
+        'Harvest records in the enhancements store are dated within the last seven days.',
+        harvestLogs.slice(0, 5).map(function (record) {
+          return evidence('enhancements.harvest', record, 'ts', record.ts, 'Harvest record date');
+        }), 'moderate');
+    }
+    var pestLogs = arr(context.enhancements && context.enhancements.pests).filter(function (record) {
+      var ts = Number(record && record.ts);
+      return Number.isFinite(ts) && now.getTime() - ts <= weekMs;
+    });
+    if (pestLogs.length) {
+      add('pest-log-review', 45, 'warning', 'Pest observations were logged this week',
+        'Inspect the affected crops again and note what changes; observations, not assumptions, guide treatment.',
+        'Pest records in the enhancements store are dated within the last seven days.',
+        pestLogs.slice(0, 5).map(function (record) {
+          return evidence('enhancements.pests', record, 'ts', record.ts, 'Pest record date');
+        }), 'moderate');
+    }
+
     insights.sort(function (a, b) { return b.priority - a.priority || a.id.localeCompare(b.id); });
     return {
       schemaVersion: 1,

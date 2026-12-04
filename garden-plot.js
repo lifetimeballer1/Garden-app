@@ -226,7 +226,7 @@ var KIND_HINTS = [
   ['pea', 'pea'], ['bean', 'bean']
 ];
 function cropKind(v) {
-  var name = String((v && (v.c || v.n || v.name)) || '').toLowerCase(), best = '';
+  var name = String((v && (v.c || v.n)) || '').toLowerCase(), best = '';
   KIND_HINTS.forEach(function (hint) {
     if (name.indexOf(hint[0]) >= 0 && hint[0].length > best.length) best = hint[0];
   });
@@ -274,10 +274,17 @@ function svg(bed) {
     var state = flag[p.id] === 'keep' ? 'gvp-keep' : flag[p.id] === 'space' ? 'gvp-space' : '';
     /* Marks are compact, not full footprints: a 30" tomato would otherwise
      * draw a ring across two and a half cells and drown the bed. */
+    var planOnly = /^planned$/i.test(String(p.stage || '').trim());
     var rad = many ? 0.62 : Math.min(5, Math.max(2.2, spOf(p) / 2));
-    var fillOp = many ? 0.95 : 0.26;
+    var fillOp = planOnly ? (many ? 0.3 : 0.14) : (many ? 0.95 : 0.26);
+    /* A plan is hollow and faded so a bed of plans never looks planted.
+     * Dense dots are too small for a dash, so they become an open ring. */
+    var planStroke = planOnly
+      ? ' stroke="' + col + '" stroke-width="' + (many ? 0.32 : 0.4) + '"' + (many ? '' : ' stroke-dasharray="1 .8"')
+      : '';
     out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
-      '" fill="' + col + '" fill-opacity="' + fillOp + '"><title>' + esc(p.name) + ' · needs ' + spOf(p) + ' in</title></circle>';
+      '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
+      ' · needs ' + spOf(p) + ' in</title></circle>';
     if (!many) {
       /* Glyphs stay unclipped so an edge plant is not cut in half, and scale to
        * the in-row spacing so neighbours in the same cell never overlap. */
@@ -307,24 +314,23 @@ function svg(bed) {
   return out + '</svg>';
 }
 
-function summary(bed) {
-  var conf = conflicts(bed);
-  if (!conf.length) return '<span class="gvp-chip ok">No conflicts</span>';
-  var tight = conf.filter(function (c) { return c.kind === 'space'; }).length;
-  var keep = conf.length - tight;
-  var parts = [];
-  if (tight) parts.push(tight + ' spacing');
-  if (keep) parts.push(keep + ' keep-apart');
-  return '<span class="gvp-chip bad">' + conf.length + ' conflict' + (conf.length === 1 ? '' : 's') + '</span><span class="small">' + parts.join(' · ') + '</span>';
+/* The tiles above the bed: growing and planned are counted apart, because a
+ * bed of plans is not a planted bed. */
+function stats(bed) {
+  var d = dims(bed), items = placed(bed), total = d.cols * d.rows, used = cellsOf(bed).length;
+  var growing = items.filter(function (p) { return !/^planned$/i.test(String(p.stage || '').trim()); }).length;
+  var planned = items.length - growing;
+  var conf = conflicts(bed).length;
+  return '<div class="gvp-stat grow"><b>' + growing + '</b><span>growing</span></div>' +
+    '<div class="gvp-stat plan"><b>' + planned + '</b><span>planned</span></div>' +
+    '<div class="gvp-stat"><b>' + used + '<small>/' + total + '</small></b><span>cells</span></div>' +
+    '<div class="gvp-stat ' + (conf ? 'bad' : 'ok') + '"><b>' + conf + '</b><span>conflict' + (conf === 1 ? '' : 's') + '</span></div>';
 }
 
 function report(bed) {
-  var d = dims(bed), items = placed(bed), conf = conflicts(bed), total = d.cols * d.rows;
-  var used = cellsOf(bed).length, empty = total - used;
-  var h = '<p class="small"><b>' + items.length + '</b> plant' + (items.length === 1 ? '' : 's') + ' in <b>' + used +
-    '</b> of ' + total + ' cells · <b>' + empty + '</b> cell' + (empty === 1 ? '' : 's') + ' empty</p>';
-  if (!conf.length) return h + '<p class="small gvp-okline">No spacing or neighbour conflicts in this bed.</p>';
-  h += '<p class="small"><b>' + conf.length + '</b> conflict' + (conf.length === 1 ? '' : 's') + ' to look at:</p><ul class="gvp-conflicts">';
+  var conf = conflicts(bed);
+  if (!conf.length) return '<p class="small gvp-okline">No spacing or neighbour conflicts in this bed.</p>';
+  var h = '<p class="small"><b>' + conf.length + '</b> conflict' + (conf.length === 1 ? '' : 's') + ' to look at:</p><ul class="gvp-conflicts">';
   conf.forEach(function (c) { h += '<li class="' + c.kind + '">' + esc(c.text) + '</li>'; });
   return h + '</ul>';
 }
@@ -334,8 +340,8 @@ function refresh(bed) {
   if (c) c.innerHTML = svg(bed);
   var rep = document.getElementById('gvp-report');
   if (rep) rep.innerHTML = report(bed);
-  var sum = document.getElementById('gvp-summary');
-  if (sum) sum.innerHTML = summary(bed);
+  var st = document.getElementById('gvp-stats');
+  if (st) st.innerHTML = stats(bed);
   syncWant(bed);
 }
 
@@ -472,6 +478,15 @@ function wantRowHtml(w, i, plan) {
 function syncWant(bed) {
   var list = document.getElementById('gvp-want-list');
   if (!bed || !list) return;
+  var drawer = document.getElementById('gvp-plan-drawer');
+  /* With the planner closed the bed shows only what is really planted. */
+  if (drawer && drawer.hasAttribute('hidden')) {
+    ghost = [];
+    ghostTint = [];
+    var closedCanvas = document.getElementById('gvp-canvas');
+    if (closedCanvas) closedCanvas.innerHTML = svg(bed);
+    return;
+  }
   var area = wantArea(bed), plan = wantPlan(bed, area);
   ghost = plan.take.map(function (x) { return x.p; });
   ghostTint = [];
@@ -508,7 +523,7 @@ function syncWant(bed) {
 }
 function wantPanel(bed) {
   var d = dims(bed);
-  return '<div class="gvp-fill gvp-want"><b>Plant what I want</b>' +
+  return '<div class="gvp-drawer" id="gvp-plan-drawer" hidden><b>Plant what I want</b>' +
     '<p class="small">Pick a variety above and add it, give each crop a number of 12-inch cells, then choose the rows and columns to fill. The bed previews the planting before anything is saved.</p>' +
     '<button class="gxbtn" onclick="gv7AddWant()">Add the picked variety</button>' +
     '<div class="gvp-want-list" id="gvp-want-list"></div>' +
@@ -714,22 +729,23 @@ function openPlot(bed) {
   var d = dims(bed);
   var h = '<h3>Plot · ' + esc(bed.name) + '</h3>';
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
-    ' ft. A cell holds as many plants as the kit spacing allows, and small crops can share one. Tap a free cell to plant, or auto-fill the bed in rows at the kit\'s spacing. Tap a planted cell to add another crop there, fill the cell, move it or remove plants.</p>';
-  h += '<div class="field"><label for="gvp-variety">Variety to plant</label><select id="gvp-variety">' + options() + '</select></div>';
-  h += wantPanel(bed);
-  h += '<div class="gvp-summary" id="gvp-summary">' + summary(bed) + '</div>';
+    ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
+  h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
+    '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button></div>';
+  h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
   h += '<div id="gvp-sel"></div>';
-  h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> placed <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Marks are colour-coded by crop; cells with four or more plants show dots and a count. A 12" cell can hold several small crops, and different small crops can share one. Spacing and neighbour notes are planning hints, not guarantees.</p>';
+  h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> growing <span class="gvp-dot plan"></span> planned <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count. Spacing and neighbour notes are planning hints, not guarantees.</p>';
+  h += wantPanel(bed);
   h += '<div id="gvp-report">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
   currentBed = bed;
   want = [];
   ghost = [];
+  ghostTint = [];
   wantRows = d.rows;
   wantCols = d.cols;
-  syncWant(bed);
   var sel = document.getElementById('gvp-variety');
   if (sel) {
     if (pick >= 0 && pick < sel.options.length) sel.value = String(pick);
@@ -798,7 +814,7 @@ function fixCard() {
   return '<div class="card" id="gv7-fix"><div class="label">Crops saved as planned</div>' +
     '<p class="small">These crops were saved with stage Planned before Planned meant \u201cnot planted\u201d. Planned crops are not watered or counted, so tick the ones that are already in the ground.</p>' +
     '<div class="gv7-picks">' + rows + '</div>' +
-    '<div class="actions"><button class="gxbtn" id="gv7-apply" onclick="gv7ApplyPicks()" disabled>Mark checked as growing</button>' +
+    '<div class="actions"><button class="gxbtn primary" id="gv7-apply" onclick="gv7ApplyPicks()" disabled>Mark checked as growing</button>' +
     '<button class="gxbtn" onclick="gv7KeepPlanned()">Leave them all as planned</button></div>' +
     '<p class="small">Unticked crops stay as plans. Any crop\u2019s stage can still be changed later from Garden \u2192 the crop \u2192 Edit.</p></div>';
 }
@@ -807,7 +823,7 @@ function entryCard() {
   var bs = beds();
   return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
     '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety, or auto-fill the bed in rows at the kit\'s spacing. Small crops fit several to a cell and different small crops can share one, and spacing and neighbour conflicts show before you plant.</p>' +
-    '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">'+lineIcon('soil')+'Plan a bed</button>' +
+    '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">Plan a bed</button>' +
     (bs.length ? '<span class="small" style="align-self:center">' + bs.length + ' bed' + (bs.length === 1 ? '' : 's') + ' with a size</span>' : '') +
     '</div></div>';
 }
@@ -820,7 +836,7 @@ function inject() {
     var oldFix = document.getElementById('gv7-fix');
     if (oldFix) oldFix.remove();
     var hero = g.querySelector('.hero');
-    if (hero) hero.insertAdjacentHTML('beforebegin', entryCard());
+    if (hero) hero.insertAdjacentHTML('afterend', entryCard());
     var entry = document.getElementById('gv7-entry'), fix = fixCard();
     if (entry && fix) entry.insertAdjacentHTML('afterend', fix);
     pickCount();
@@ -831,38 +847,53 @@ function css() {
   var s = document.createElement('style');
   s.id = 'gv7-css';
   s.textContent =
-    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-mark-stroke)}' +
+    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px rgba(0,0,0,.45)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
-    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:1.7}' +
-    '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:var(--map-grid);stroke-width:.12}' +
-    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
+    '.gvp-frame{fill:none;stroke:#6d5541;stroke-width:1.7}' +
+    '.gvp-soil{fill:url(#gvp-soilg);stroke:rgba(169,139,114,.45);stroke-width:.3}' +
+    '.gvp-grid{stroke:rgba(143,174,122,.16);stroke-width:.12}' +
+    '.gvp-cell{fill:rgba(255,255,255,.045);stroke:rgba(143,174,122,.22);stroke-width:.12}' +
     '.gvp-tint{opacity:.14;stroke:none}' +
-    '.gvp-mark{stroke-width:.14;stroke:var(--map-mark-stroke)}' +
-    '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
-    '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +
-    '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:var(--text)}' +
-    '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
-    '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:var(--map-ruler)}' +
+    '.gvp-mark{stroke-width:.14;stroke:rgba(0,0,0,.45)}' +
+    '.gvp-space{stroke:#e0675c;stroke-width:.7}' +
+    '.gvp-keep{stroke:#e3b968;stroke-width:.7}' +
+    '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:#f1eee4}' +
+    '.gvp-countbg{fill:rgba(9,13,10,.62);stroke:none}' +
+    '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:rgba(241,238,228,.38)}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
-    '.gvp-selcard{padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);box-shadow:0 8px 22px var(--map-shadow)}' +
+    '.gvp-selcard{padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);box-shadow:0 8px 22px rgba(0,0,0,.5)}' +
     '.gvp-selcard .gxbtn{min-height:40px}' +
-    '.gvp-selcard.moving{border-color:var(--map-moving-line);background:var(--map-moving-bg)}' +
-    '.gvp-canvas.gvp-moving{outline:2px dashed var(--map-moving-outline);outline-offset:2px}' +
+    '.gvp-selcard.moving{border-color:rgba(227,185,104,.85);background:#2b2419}' +
+    '.gvp-canvas.gvp-moving{outline:2px dashed rgba(227,185,104,.8);outline-offset:2px}' +
     '.gv7-picks{margin:10px 0 0;border-top:1px solid var(--line)}' +
     '.gv7-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.45;cursor:pointer}' +
     '.gv7-row input{width:20px;height:20px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--green2)}' +
     '.gv7-row span{min-width:0}' +
     '.gvp-selcard .gvp-actions{margin:8px 0 0}' +
     '.gvp-addline{margin:5px 0 0;color:var(--gold)}' +
-    '.gvp-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}' +
-    '.gvp-fill{margin:12px 0 0;padding:11px 12px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
-    '.gvp-fill>b{font-size:13px}' +
-    '.gvp-fill p{margin:6px 0 10px}' +
-    '.gvp-fill .gxbtn[disabled]{opacity:.55}' +
+    '.gvp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0 0}' +
+    '.gvp-stat{padding:7px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-stat b{display:block;font-family:var(--font-display);font-size:19px;line-height:1.15}' +
+    '.gvp-stat.grow b{color:var(--green2)}' +
+    '.gvp-stat.plan b{color:var(--text-soft)}' +
+    '.gvp-stat b small{font-family:var(--font-ui);font-size:11px;color:var(--muted)}' +
+    '.gvp-stat span{display:block;font-size:9.5px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.gvp-stat.bad b{color:var(--red-soft)}' +
+    '.gvp-stat.ok b{color:var(--green2)}' +
+    /* Pinned below the sheet's own sticky header (65 px tall) so the variety
+     * stays visible while the bed scrolls, without covering the close button. */
+    '.gvp-plantbar{position:sticky;top:65px;z-index:4;display:flex;align-items:stretch;gap:8px;margin:12px -18px 0;padding:5px 18px;background:var(--panel);box-shadow:0 8px 14px -12px rgba(0,0,0,.9)}' +
+    '.gvp-plantbar select{flex:1 1 auto;min-width:0;min-height:42px;padding:9px 12px;background:var(--panel-sunk);color:var(--text);border:1px solid var(--line2);border-radius:12px}' +
+    '.gvp-plantbar .gxbtn{min-height:42px}' +
+    '.gvp-plantbar .gxbtn{flex:0 0 auto;white-space:nowrap}' +
+    '.gvp-drawer{margin:12px 0 0;padding:11px 12px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-drawer[hidden]{display:none}' +
+    '.gvp-drawer>b{font-size:13px}' +
+    '.gvp-drawer p{margin:6px 0 10px}' +
+    '.gvp-drawer .gxbtn[disabled]{opacity:.55}' +
     '.gvp-want-list{margin:10px 0 0}' +
     '.gvp-wantrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}' +
     '.gvp-wantrow small{line-height:1.4}' +
@@ -874,14 +905,12 @@ function css() {
     '.gvp-gridline input{width:62px;padding:8px 9px;border-radius:10px;border:1px solid var(--line2);background:var(--panel-sunk);color:inherit;font-size:15px}' +
     '.gvp-ghost{fill-opacity:.45;stroke:none}' +
     '.gvp-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}' +
-    '.gvp-chip{display:inline-block;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.2px}' +
-    '.gvp-chip.ok{background:var(--map-chip-ok-bg);color:var(--green2);border:1px solid var(--map-chip-ok-border)}' +
-    '.gvp-chip.bad{background:var(--map-chip-bad-bg);color:var(--red-soft);border:1px solid var(--map-chip-bad-border)}' +
     '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
-    '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
-    '.gvp-dot.space{background:var(--map-dot-space-bg);border-color:var(--map-dot-space-border)}' +
-    '.gvp-dot.keep{background:var(--map-dot-keep-bg);border-color:var(--gold)}' +
+    '.gvp-dot.ok{background:rgba(143,174,122,.35);border-color:rgba(143,174,122,.8)}' +
+    '.gvp-dot.plan{background:transparent;border-color:rgba(143,174,122,.85);border-style:dashed}' +
+    '.gvp-dot.space{background:rgba(214,92,92,.3);border-color:#d65c5c}' +
+    '.gvp-dot.keep{background:rgba(227,185,104,.3);border-color:#e3b968}' +
     '.gvp-conflicts{margin:8px 0 0;padding-left:18px}' +
     '.gvp-conflicts li{margin:4px 0;font-size:12px;line-height:1.5}' +
     '.gvp-conflicts li.space{color:var(--red-soft)}' +
@@ -890,6 +919,25 @@ function css() {
   document.head.appendChild(s);
 }
 
+/* The crop planner opens over the bed only when asked for, so the bed itself is
+ * the first thing in the sheet. Closing it drops the preview back to reality. */
+function togglePlan(open) {
+  var drawer = document.getElementById('gvp-plan-drawer'), btn = document.getElementById('gvp-plan-btn');
+  if (!drawer || !currentBed) return;
+  var show = open != null ? !!open : drawer.hasAttribute('hidden');
+  if (show) drawer.removeAttribute('hidden'); else drawer.setAttribute('hidden', '');
+  if (btn) btn.textContent = show ? 'Close plan' : '+ Plant';
+  if (show) {
+    syncWant(currentBed);
+    try { drawer.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    return;
+  }
+  ghost = [];
+  ghostTint = [];
+  var canvas = document.getElementById('gvp-canvas');
+  if (canvas) canvas.innerHTML = svg(currentBed);
+}
+window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
@@ -945,7 +993,9 @@ window.gv7FillWant = function () {
   });
   want = [];
   ghost = [];
+  ghostTint = [];
   saveH(); rer(); refresh(bed);
+  togglePlan(false);
   toast('Planted ' + n + ' plant' + (n === 1 ? '' : 's') + ' in ' + plan.usedCells + ' cells');
 };
 window.gv7AddHere = addHere;
