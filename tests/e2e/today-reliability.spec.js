@@ -23,7 +23,7 @@ test('Today sections and Garden Advisor are stable with fresh cached weather', a
   await page.evaluate(() => window.toggleTask('soil'));
   const completed = await page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id || x.className.split(' ')[0]));
   expect(completed).toEqual(first);
-  await expect(page.locator('#garden-advisor')).toBeVisible();
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
 });
 
 test('missing watering history asks for a soil check and never invents a Water task', async ({ page }) => {
@@ -100,4 +100,18 @@ test('Today crop strip excludes planned crops and scrolls without page overflow'
     const width = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
     expect(width.scroll).toBeLessThanOrEqual(width.client);
   }
+});
+
+
+test('frost banner only appears at 36°F or below and stale forecasts are labeled', async ({ page }) => {
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(weather => { window.S.weather = weather; window.S.lastWeather = Date.now(); window.save(); }, cachedWeather);
+  await page.reload();
+  await expect(page.locator('#frost-banner')).toBeVisible();
+  await page.evaluate(() => { window.S.weather.daily.lo = [37]; window.save(); window.render(); });
+  await expect(page.locator('#frost-banner')).toHaveCount(0);
+  await page.evaluate(weather => { window.S.weather = weather; window.S.lastWeather = Date.now() - 37 * 60 * 60 * 1000; window.save(); window.render(); }, cachedWeather);
+  await expect(page.locator('#frost-banner')).toContainText('Forecast out of date');
+  await expect(page.locator('#frost-banner button')).toHaveText('Refresh');
 });
