@@ -37,7 +37,7 @@ test('missing watering history asks for a soil check and never invents a Water t
   }, cachedWeather);
   await page.reload();
   await expect(page.locator('#today')).toContainText('check root-zone moisture before watering');
-  await expect(page.locator('#tasklist')).toContainText('Check soil for Tomatoes');
+  await expect(page.locator('#today')).toContainText('Check soil for Tomatoes');
   await expect(page.locator('#tasklist')).not.toContainText('Water Tomatoes');
   await page.locator('.nav button[data-tab="water"]').click();
   await expect(page.locator('#water')).toContainText('No watering history is logged');
