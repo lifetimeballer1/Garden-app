@@ -50,8 +50,8 @@ const externalScriptCount = html.split('<script src=').length - 1;
 const scriptCloseCount = html.split('</script>').length - 1;
 assert(externalScriptCount >= 9 && scriptCloseCount >= externalScriptCount + 1, 'all deferred external script tags must be explicitly closed');
 for (const file of ['garden-enhancements.js','garden-v4.js','garden-v5.js','garden-seedkit.js','garden-plot.js','garden-soil.js']) {
-  assert(!/window\\.render\\s*=\\s*function/.test(read(file)), file + ' must not wrap the host render function');
-  assert(!/setTimeout\\(inject/.test(read(file)), file + ' must not inject screen sections on a delayed timer');
+  assert(!/window\.render\s*=\s*function/.test(read(file)), file + ' must not wrap the host render function');
+  assert(!/setTimeout\(inject/.test(read(file)), file + ' must not inject screen sections on a delayed timer');
 }
 assert(read('sw.js').includes("const CACHE = 'garden-ai-v55'"), 'service worker cache must be versioned for the new modules');
 assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
