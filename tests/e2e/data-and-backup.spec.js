@@ -195,7 +195,7 @@ test('legacy garden-only backup restores without changing its saved records', as
     buffer: Buffer.from(JSON.stringify(legacy))
   });
   await page.waitForLoadState('load');
-  await expect.poll(() => page.evaluate(() => window.S && window.S.plants?.[0]?.id)).toBe('tomato');
+  await expect.poll(() => page.evaluate(() => window.S && window.S.plants?.[0]?.id)).toBe('legacy-tomato');
   const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-v6') || 'null'));
   expect(restored.settings.city).toBe('Rogersville');
   expect(restored.plants[0].name).toBe('Legacy tomato');
