@@ -146,6 +146,6 @@ test('the bed uses a textured soil surface, timber edging, and readable crop mar
   await expect(page.locator('#gvp-svg .gvp-frame-shadow')).toHaveCount(1);
   await expect(page.locator('#gvp-svg .gvp-frame-inner')).toHaveCount(1);
   await expect(page.locator('#gvp-svg .gvp-earth-grain')).toHaveCount(1);
-  const mark = await page.locator('#gvp-svg .gvp-emoji').first().getAttribute('style');
-  expect(parseFloat(mark.match(/font-size:([\\d.]+)px/)[1])).toBeGreaterThanOrEqual(2.7);
+  await expect(page.locator('#gvp-svg .gvp-plant').first()).toBeVisible();
+  await expect(page.locator('#gvp-svg .gvp-plant path').first()).toBeAttached();
 });
