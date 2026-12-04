@@ -82,7 +82,7 @@ test('soil workspace provides useful observation-first guidance without a soil t
   const data = await page.evaluate(() => window.GardenContext.read());
   expect(data.soil.tests).toEqual([]);
   expect(data.sources.soil.status).toBe('valid-empty');
-  expect(await page.locator('#soil').getByText(/No test recorded/).count()).toBe(1);
+  expect(await page.locator('#soil').getByText(/No lab report is saved/).count()).toBe(1);
 });
 
 
