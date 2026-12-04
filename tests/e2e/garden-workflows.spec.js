@@ -23,7 +23,7 @@ test('plant profile logs watering and preserves the record after reload', async 
   await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(40);
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(75);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(40);
 });
 
 test('rain log saves from the Water section', async ({ page }) => {
