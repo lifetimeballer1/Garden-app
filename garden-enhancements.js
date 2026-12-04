@@ -646,8 +646,8 @@ function inject() {
       var box = document.createElement('div');
       box.id = 'gx-command';
       box.className = 'card';
-      box.innerHTML = '<div class="label">Advanced garden tools</div>' +
-        '<p class="small">Your garden is more than a watering timer. Track the whole season and keep a record of what actually happened.</p>' +
+      box.innerHTML = '<div class="label">Garden tools</div>' +
+        '<p class="small">Review garden health, alerts, growth history and rainfall records.</p>' +
         '<div class="actions"><button class="gxbtn" onclick="gxCenter()">Command Center</button>' +
         '<button class="gxbtn" onclick="gxAlerts()">Alerts</button>' +
         '<button class="gxbtn" onclick="plantTimeline()">Growth history</button>' +
