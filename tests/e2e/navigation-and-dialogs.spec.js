@@ -91,3 +91,21 @@ test('More tools are grouped without duplicate library, seed kit, compost or soi
   await expect(page.locator('#more-learn button', { hasText: 'Plant library' })).toHaveCount(1);
   await expect(page.locator('#more-reset')).toBeVisible();
 });
+
+
+test('Weather leads with frost nights and keeps the forecast row horizontally contained', async ({ page }) => {
+  await page.evaluate(() => {
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10);
+    });
+    window.S.weather = { current: { temp: 51, code: 2, soil0: null, soil1: null, soil2: null }, daily: { time: days, lo: [31, 35, 37, 39, 40, 38, 37], hi: [45, 47, 50, 52, 54, 53, 51], prob: [10, 20, 15, 10, 5, 10, 15], rain: [0, 0, 0, 0, 0, 0, 0], code: [2, 2, 1, 0, 0, 2, 1], et0: [0.1, 0.1, 0.12, 0.15, 0.16, 0.14, 0.1] } };
+    window.S.lastWeather = Date.now(); window.save(); window.goTab('weather');
+  });
+  await expect(page.locator('#weather-frost-banner')).toBeVisible();
+  const first = await page.locator('#weather').evaluate(el => el.firstElementChild.id);
+  expect(first).toBe('weather-frost-banner');
+  await expect(page.locator('#weather .forecast')).toBeVisible();
+  const dimensions = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, rowClient: document.querySelector('#weather .forecast').clientWidth, rowScroll: document.querySelector('#weather .forecast').scrollWidth }));
+  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
+  expect(dimensions.rowScroll).toBeGreaterThan(dimensions.rowClient);
+});
