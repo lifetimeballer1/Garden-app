@@ -197,7 +197,7 @@ function stageOf(p) {
 function plantTimeline() {
   var ps = plants();
   if (!ps.length) { modal('<h3>'+lineIcon('leaf')+'Growth &amp; Care Timeline</h3><div class="empty">No crops tracked yet. Add a crop in Garden to start its growth timeline.</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>'); return; }
-  modal('<h3>🌱 Growth & Care Timeline</h3><p class="small">Track where each crop is and what should happen next. This is your season-long memory, not just today\'s checklist.</p><div class="gxlist">' +
+  modal('<h3>'+lineIcon('leaf')+'Growth &amp; Care Timeline</h3><p class="small">Track where each crop is and what should happen next. This is your season-long memory, not just today\'s checklist.</p><div class="gxlist">' +
     ps.map(function (p) {
       var m = X.plantsMeta[p.id] || {};
       return '<div><div class="row"><b>' + esc(p.emoji) + ' ' + esc(p.name) + '</b><span class="' +
@@ -246,7 +246,7 @@ function harvestForm(record) {
   var date = h.date || todayStr();
   var note = h.notes != null ? h.notes : (h.c || '');
   var bed = h.bed || 'Whole garden';
-  modal('<h3>🧺 ' + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
+  modal('<h3>'+lineIcon('leaf') + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
     '<div class="field"><label>Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
     '<div class="field"><label>Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
     '<div class="grid"><div class="field"><label>Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
@@ -376,7 +376,7 @@ window.gxDelete = function (k, i) {
 
 /* ---------- seed inventory ---------- */
 function seedInventory() {
-  modal('<h3>🌰 Seed Inventory</h3><p class="small">Track what you have before buying more.</p>' +
+  modal('<h3>'+lineIcon('seed')+'Seed Inventory</h3><p class="small">Track what you have before buying more.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSeedAdd()">＋ Add seed</button></div>' +
     '<div class="gxlist">' + (X.seeds.length ? X.seeds.map(function (x, i) {
       return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || '') + '</span></div>' +
@@ -423,7 +423,7 @@ function rainReport() {
     return arr(s.rain).filter(function (x) { return x && x.date >= cut; })
       .reduce(function (a, x) { return a + num(x.amount, 0); }, 0);
   }
-  modal('<h3>🌧️ Rain & Water Report</h3><div class="gxgrid">' +
+  modal('<h3>'+lineIcon('rain')+'Rain &amp; Water Report</h3><div class="gxgrid">' +
     '<div class="gxstat"><span class="label">7-day logged</span><b class="blue">' + tot(7).toFixed(2) + '”</b></div>' +
     '<div class="gxstat"><span class="label">30-day logged</span><b class="blue">' + tot(30).toFixed(2) + '”</b></div>' +
     '<div class="gxstat"><span class="label">Waterings logged</span><b>' + arr(s.water).length + '</b></div>' +
@@ -447,7 +447,7 @@ function season() {
     ['Oct', 'Cool-season harvest and soil building'],
     ['Nov', 'Compost, cover crops, protect perennials'],
     ['Dec', 'Review journal and plan next season']];
-  modal('<h3>📅 Seasonal Planner</h3><p class="small">General planning guide. Actual planting should follow local weather and soil conditions.</p><div class="gxlist">' +
+  modal('<h3>'+lineIcon('calendar')+'Seasonal Planner</h3><p class="small">General planning guide. Actual planting should follow local weather and soil conditions.</p><div class="gxlist">' +
     rows.map(function (x, i) {
       return '<div class="row"><b>' + x[0] + '</b><span class="small" style="max-width:78%;text-align:right">' + x[1] +
         ((i + 1 === month) ? ' · <b class="gold">THIS MONTH</b>' : '') + '</span></div>';
