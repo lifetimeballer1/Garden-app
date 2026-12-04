@@ -254,3 +254,15 @@ Manual checks (crop planner): open a 4 × 8 ft bed, add Scarlet Nantes Carrot an
 - Limits: colour is per crop kind, so two tomato varieties share one colour; the rulers are numbers on both axes.
 
 Manual checks (readable bed): open a 4 × 8 ft bed and confirm 1–8 down the left and 1–4 across the top; plant three carrots in one cell and confirm emoji, then add to six and confirm dots plus a "6" badge; plant a tomato beside the carrots and confirm only those marks carry a red ring while the rest have none; preview a carrot/radish mix and confirm orange and pink cell tints plus a colour chip per crop row; tap a cell and confirm the card names the cell the rulers show.
+
+### Visual garden v6 — the bed first, plans drawn as plans
+
+- The plot sheet opens on the bed: a sticky row with the variety picker and `+ Plant`, four tiles (growing, planned, cells used of total, conflicts), then the bed and its legend. The sticky row stays in view while the bed scrolls, so a tap always plants the variety on screen. The size and tap instructions are down to two lines.
+- Growing and planned plants are counted separately in the tiles, matching the solid and hollow marks; a cell marked planted moves its plants from planned to growing without reloading.
+- "Plant what I want" lives in a drawer opened by `+ Plant` (the button reads "Close plan" while it is open). With the drawer open the bed previews the plan as ghosts over block tints; closing it drops the preview, so the bed only shows what is really there. Auto-fill writes the plants, clears the crop list and closes the drawer.
+- Planned records draw as hollow, faded marks: a 14 % fill with a dashed edge in the crop colour. A cell of four or more draws as a 30 % fill with an open ring, because a dash is not readable at dot size. Growing records stay solid; count badges, conflict rings and rulers are unchanged.
+- A placement made from the sheet is still `stage: 'Planned'`, so a fresh plan reads as a plan until its cell is marked planted. Mark planted flips that cell's marks to solid in place without moving them.
+- The legend names the two states first: growing, planned, too close, keep apart.
+- Cache bumped to `garden-ai-v54`.
+
+Manual checks (bed first): open a bed and confirm the variety picker and `+ Plant` sit above the tiles and the bed, that scrolling the bed pins that row under the sheet header with the picker still usable, and that the four tiles read growing, planned, cells and conflicts; add a crop through the drawer and confirm ghosts and tints appear on the bed, then close and confirm they clear; auto-fill and confirm the drawer closes, the planned tile rises and the bed shows hollow marks; confirm one cell's marks turn solid and the growing tile rises while the planned tile falls after Mark planted; update a plant's stage elsewhere and confirm only its mark and the tiles change.
