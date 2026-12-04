@@ -648,10 +648,10 @@ function inject() {
       box.className = 'card';
       box.innerHTML = '<div class="label">Garden tools</div>' +
         '<p class="small">Review garden health, alerts, growth history and rainfall records.</p>' +
-        '<div class="actions"><button class="gxbtn" onclick="gxCenter()">Command Center</button>' +
-        '<button class="gxbtn" onclick="gxAlerts()">Alerts</button>' +
-        '<button class="gxbtn" onclick="plantTimeline()">Growth history</button>' +
-        '<button class="gxbtn" onclick="gxRain()">Rain report</button></div>';
+        '<div class="actions"><button class="gxbtn" onclick="gxCenter()">'+lineIcon('soil')+'Command Center</button>' +
+        '<button class="gxbtn" onclick="gxAlerts()">'+lineIcon('snow')+'Alerts</button>' +
+        '<button class="gxbtn" onclick="plantTimeline()">'+lineIcon('history')+'Growth history</button>' +
+        '<button class="gxbtn" onclick="gxRain()">'+lineIcon('rain')+'Rain report</button></div>';
       more.prepend(box);
     }
     if (more && !document.getElementById('gx-health-card')) {
