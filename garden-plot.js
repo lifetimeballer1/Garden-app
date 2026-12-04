@@ -233,6 +233,24 @@ function cropKind(v) {
   if (best) return KIND_HINTS.filter(function (h) { return h[0] === best; })[0][1];
   return '';
 }
+function plantArt(kind, x, y, color, planned) {
+  var opacity = planned ? '.48' : '1';
+  var leaves = '<path d="M0 2.8C-1.2 1.1-3.8 1-4.7 2.2C-3.8 4-1.6 4.2 0 2.8Z" fill="#6f9b50"/>' +
+    '<path d="M0 1.8C1 0 3.3-.8 4.4.2C3.9 2.1 1.8 3 0 1.8Z" fill="#88b75d"/>' +
+    '<path d="M0 1C-1.1-.7-2.8-2.4-2.3-3.5C-.2-3.5.8-1.3 0 1Z" fill="#78a950"/>' +
+    '<path d="M.2 1C1-1 2.6-2.7 3.8-2.3C4.1-.3 2.2 1.3.2 1Z" fill="#9bc76a"/>';
+  var produce = '';
+  if (kind === 'tomato') produce = '<circle cx="-2.8" cy="3.1" r="1.35" fill="#d94d3f"/><circle cx="2.7" cy="3" r="1.35" fill="#e66a4b"/><path d="M-3.4 1.8l.6-.6.6.6 M2.1 1.8l.6-.6.6.6" stroke="#71984b" stroke-width=".5" fill="none"/>';
+  else if (kind === 'pepper') produce = '<path d="M-2.6 2.1C-3.3 4.6-1.8 5.6 0 5.1C2 5.4 3.1 3.8 2.3 1.8C1.1 1.1-.9 1.1-2.6 2.1Z" fill="#df5946"/>';
+  else if (kind === 'lettuce' || kind === 'brassica' || kind === 'bokchoy') produce = '<path d="M0 3C-5 4-5-1-2.3-2.5C-2.5-5 1-5.2 1.6-3.2C5-3.8 5.6.8 2.7 2.2Z" fill="#79ae57" stroke="#b5cf78" stroke-width=".35"/><path d="M0 3Q-1-1-2.3-2.5M0 3Q1-1 1.6-3.2M0 3Q3 0 4-1" stroke="#d0df91" stroke-width=".45" fill="none"/>';
+  else if (kind === 'carrot' || kind === 'radish' || kind === 'beet') produce = '<path d="M0 1L-1.4 5.2L1.1 5.2Z" fill="' + color + '"/>';
+  else if (kind === 'cucumber' || kind === 'squash' || kind === 'melon' || kind === 'wintersquash') produce = '<ellipse cx="2.4" cy="3.1" rx="1.65" ry="2.5" fill="' + color + '"/>';
+  else if (kind === 'pea' || kind === 'bean') produce = '<path d="M-2.5 2.2Q0 5 3 2.2Q1-1-2.5 2.2Z" fill="#78a94e" stroke="#c4d985" stroke-width=".35"/>';
+  else produce = '<circle cx="1.7" cy="3" r="1.25" fill="' + color + '"/>';
+  return '<g class="gvp-plant" transform="translate(' + x + ' ' + y + ') scale(1.12)" opacity="' + opacity + '">' +
+    '<ellipse cx="0" cy="5.5" rx="4.5" ry="1.05" fill="#1a160f" opacity=".34"/>' +
+    '<path d="M0 4Q-.2 1.5 0-1.5" stroke="#587c3e" stroke-width=".75" fill="none"/>' + leaves + produce + '</g>';
+}
 function cropColor(v) {
   if (v && v.plotCell) v = varietyOf(v);
   if (!v) return '#' + '8fae7a';
@@ -252,9 +270,15 @@ function svg(bed) {
     '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
-    '<clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
-  out += '<rect class="gvp-frame" x="-1.7" y="-1.7" width="' + (W + 3.4) + '" height="' + (H + 3.4) + '" rx="2.6"/>';
+    '<pattern id="gvp-earth" width="24" height="18" patternUnits="userSpaceOnUse">' +
+    '<path d="M1 5.2c4-1.1 7 .8 11-.2s7-1 11 .1 M-3 14.2c5-1 8 .7 13-.1s8-1 15 .2" fill="none" stroke="var(--map-earth-grain)" stroke-width=".38" stroke-linecap="round"/>' +
+    '<path d="M5 9.2l1.3-.4 M18 2.5l1.5.3 M15 16l1.2-.2" stroke="var(--map-earth-speck)" stroke-width=".32" stroke-linecap="round"/>' +
+    '</pattern><clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
+  out += '<rect class="gvp-frame-shadow" x="-2.5" y="-2.5" width="' + (W + 5) + '" height="' + (H + 5) + '" rx="3.2"/>';
+  out += '<rect class="gvp-frame" x="-2.2" y="-2.2" width="' + (W + 4.4) + '" height="' + (H + 4.4) + '" rx="3"/>';
+  out += '<rect class="gvp-frame-inner" x="-0.7" y="-0.7" width="' + (W + 1.4) + '" height="' + (H + 1.4) + '" rx="1.8"/>';
   out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
+  out += '<rect class="gvp-earth-grain" x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-earth)"/>';
   for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
   for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
   out += '<g clip-path="url(#gvp-clip)">';
@@ -282,15 +306,13 @@ function svg(bed) {
     var planStroke = planOnly
       ? ' stroke="' + col + '" stroke-width="' + (many ? 0.32 : 0.4) + '"' + (many ? '' : ' stroke-dasharray="1 .8"')
       : '';
-    out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
-      '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
-      ' · needs ' + spOf(p) + ' in</title></circle>';
-    if (!many) {
-      /* Glyphs stay unclipped so an edge plant is not cut in half, and scale to
-       * the in-row spacing so neighbours in the same cell never overlap. */
-      var fs = Math.min(2.6, spOf(p) * 0.85, rad * 0.95);
-      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px" x="' + pos.x + '" y="' + pos.y + '">' +
-        esc(p.emoji || '🌱') + '</text>';
+    if (many) {
+      out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
+        '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
+        ' · needs ' + spOf(p) + ' in</title></circle>';
+    } else {
+      labels += plantArt(cropKind(p), pos.x, pos.y, col, planOnly) +
+        '<title>' + esc(p.name) + (planOnly ? ' · planned' : '') + ' · needs ' + spOf(p) + ' in</title>';
     }
   });
   /* Above three plants a cell drops the emoji for coloured dots and a count. */
@@ -849,10 +871,13 @@ function css() {
   s.textContent =
     '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
-    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:1.7}' +
+    '.gvp-frame-shadow{fill:var(--map-wood-shadow);stroke:var(--map-wood-shadow);stroke-width:1.1}' +
+    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:4.8;stroke-linejoin:round;filter:drop-shadow(0 .7px .45px var(--map-wood-shadow))}' +
+    '.gvp-frame-inner{fill:none;stroke:var(--map-wood-highlight);stroke-width:.75;opacity:.78}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:var(--map-grid);stroke-width:.12}' +
-    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
+    '.gvp-earth-grain{opacity:.20;pointer-events:none}' +
+    '.gvp-grid{stroke:var(--map-grid);stroke-width:.1;opacity:.58}' +
+    '.gvp-cell{fill:var(--map-cell);fill-opacity:.38;stroke:var(--map-cell-border);stroke-width:.18}' +
     '.gvp-tint{opacity:.14;stroke:none}' +
     '.gvp-mark{stroke-width:.14;stroke:var(--map-mark-stroke)}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
@@ -860,7 +885,7 @@ function css() {
     '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
     '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
     '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:var(--map-ruler)}' +
-    '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
+    '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none;filter:drop-shadow(0 .7px .7px var(--map-plant-shadow))}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
