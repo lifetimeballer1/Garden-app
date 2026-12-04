@@ -70,7 +70,7 @@ test('raw manure input is added to the manure safety tracker', async ({ page }) 
   expect(records.manure).toHaveLength(1);
   expect(records.manure[0].contact).toBe('Soil-contact crop');
   expect(records.manure[0].notes).toContain('120-day interval');
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: /Manure safety tracker/ }).click();
   await expect(page.getByRole('dialog')).toContainText('Aged but untreated cow manure');
   await expect(page.getByRole('dialog')).toContainText('days remain');
