@@ -251,7 +251,7 @@ function svg(bed) {
   var out = '<svg id="gvp-svg" viewBox="' + (-PAD) + ' ' + (-PAD) + ' ' + (W + PAD + 1.5) + ' ' + (H + PAD + 1.5) +
     '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="#2d2419"/><stop offset="1" stop-color="#191410"/></linearGradient>' +
+    '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
     '<clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
   out += '<rect class="gvp-frame" x="-1.7" y="-1.7" width="' + (W + 3.4) + '" height="' + (H + 3.4) + '" rx="2.6"/>';
   out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
@@ -847,27 +847,27 @@ function css() {
   var s = document.createElement('style');
   s.id = 'gv7-css';
   s.textContent =
-    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px rgba(0,0,0,.45)}' +
+    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
-    '.gvp-frame{fill:none;stroke:#6d5541;stroke-width:1.7}' +
-    '.gvp-soil{fill:url(#gvp-soilg);stroke:rgba(169,139,114,.45);stroke-width:.3}' +
-    '.gvp-grid{stroke:rgba(143,174,122,.16);stroke-width:.12}' +
-    '.gvp-cell{fill:rgba(255,255,255,.045);stroke:rgba(143,174,122,.22);stroke-width:.12}' +
+    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:1.7}' +
+    '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
+    '.gvp-grid{stroke:var(--map-grid);stroke-width:.12}' +
+    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
     '.gvp-tint{opacity:.14;stroke:none}' +
-    '.gvp-mark{stroke-width:.14;stroke:rgba(0,0,0,.45)}' +
-    '.gvp-space{stroke:#e0675c;stroke-width:.7}' +
-    '.gvp-keep{stroke:#e3b968;stroke-width:.7}' +
-    '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:#f1eee4}' +
-    '.gvp-countbg{fill:rgba(9,13,10,.62);stroke:none}' +
-    '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:rgba(241,238,228,.38)}' +
+    '.gvp-mark{stroke-width:.14;stroke:var(--map-mark-stroke)}' +
+    '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
+    '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +
+    '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
+    '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
+    '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:var(--map-ruler)}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
-    '.gvp-selcard{padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);box-shadow:0 8px 22px rgba(0,0,0,.5)}' +
+    '.gvp-selcard{padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);box-shadow:0 8px 22px var(--map-shadow)}' +
     '.gvp-selcard .gxbtn{min-height:40px}' +
-    '.gvp-selcard.moving{border-color:rgba(227,185,104,.85);background:#2b2419}' +
-    '.gvp-canvas.gvp-moving{outline:2px dashed rgba(227,185,104,.8);outline-offset:2px}' +
+    '.gvp-selcard.moving{border-color:var(--map-moving-line);background:var(--map-moving-bg)}' +
+    '.gvp-canvas.gvp-moving{outline:2px dashed var(--map-moving-outline);outline-offset:2px}' +
     '.gv7-picks{margin:10px 0 0;border-top:1px solid var(--line)}' +
     '.gv7-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.45;cursor:pointer}' +
     '.gv7-row input{width:20px;height:20px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--green2)}' +
@@ -885,7 +885,7 @@ function css() {
     '.gvp-stat.ok b{color:var(--green2)}' +
     /* Pinned below the sheet's own sticky header (65 px tall) so the variety
      * stays visible while the bed scrolls, without covering the close button. */
-    '.gvp-plantbar{position:sticky;top:65px;z-index:4;display:flex;align-items:stretch;gap:8px;margin:12px -18px 0;padding:5px 18px;background:var(--panel);box-shadow:0 8px 14px -12px rgba(0,0,0,.9)}' +
+    '.gvp-plantbar{position:sticky;top:65px;z-index:4;display:flex;align-items:stretch;gap:8px;margin:12px -18px 0;padding:5px 18px;background:var(--panel);box-shadow:0 8px 14px -12px var(--map-shadow)}' +
     '.gvp-plantbar select{flex:1 1 auto;min-width:0;min-height:42px;padding:9px 12px;background:var(--panel-sunk);color:var(--text);border:1px solid var(--line2);border-radius:12px}' +
     '.gvp-plantbar .gxbtn{min-height:42px}' +
     '.gvp-plantbar .gxbtn{flex:0 0 auto;white-space:nowrap}' +
@@ -907,10 +907,10 @@ function css() {
     '.gvp-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}' +
     '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
-    '.gvp-dot.ok{background:rgba(143,174,122,.35);border-color:rgba(143,174,122,.8)}' +
-    '.gvp-dot.plan{background:transparent;border-color:rgba(143,174,122,.85);border-style:dashed}' +
-    '.gvp-dot.space{background:rgba(214,92,92,.3);border-color:#d65c5c}' +
-    '.gvp-dot.keep{background:rgba(227,185,104,.3);border-color:#e3b968}' +
+    '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
+    '.gvp-dot.plan{background:transparent;border-color:var(--map-dot-ok-border);border-style:dashed}' +
+    '.gvp-dot.space{background:var(--map-dot-space-bg);border-color:var(--map-dot-space-border)}' +
+    '.gvp-dot.keep{background:var(--map-dot-keep-bg);border-color:var(--map-dot-keep-border)}' +
     '.gvp-conflicts{margin:8px 0 0;padding-left:18px}' +
     '.gvp-conflicts li{margin:4px 0;font-size:12px;line-height:1.5}' +
     '.gvp-conflicts li.space{color:var(--red-soft)}' +
