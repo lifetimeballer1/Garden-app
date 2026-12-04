@@ -10,10 +10,10 @@ test('service worker caches the app shell and serves Today after going offline',
 
   const cached = await page.evaluate(async () => {
     const names = await caches.keys();
-    const cache = await caches.open('garden-ai-v55');
+    const cache = await caches.open('garden-ai-v56');
     const requests = await cache.keys();
     return {
-      cachePresent: names.includes('garden-ai-v55'),
+      cachePresent: names.includes('garden-ai-v56'),
       paths: requests.map(request => new URL(request.url).pathname)
     };
   });
