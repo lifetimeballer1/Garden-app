@@ -179,9 +179,11 @@ test('confirmed reset clears primary, soil and enhancement stores', async ({ pag
 
 test('legacy garden-only backup restores without changing its saved records', async ({ page }) => {
   const legacy = {
-    settings: { city: 'Rogersville', zone: '7b/8a' },
-    plants: [{ id: 'legacy-tomato', name: 'Legacy tomato' }],
-    rain: [], water: [], journal: [], done: {}
+    garden: {
+      settings: { city: 'Rogersville', zone: '7b/8a' },
+      plants: [{ id: 'legacy-tomato', name: 'Legacy tomato' }],
+      rain: [], water: [], journal: [], done: {}
+    }
   };
   const chooserPromise = page.waitForEvent('filechooser');
   await page.evaluate(() => window.gxImport());
