@@ -15,7 +15,7 @@ test('Today sections and Garden Advisor are stable with fresh cached weather', a
     window.save();
   }, cachedWeather);
   await page.reload();
-  await expect(page.locator('#garden-advisor')).toBeVisible();
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
   const first = await page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id || x.className.split(' ')[0]));
   await page.evaluate(() => window.render());
   const reopened = await page.locator('#today').evaluate(el => Array.from(el.children).map(x => x.id || x.className.split(' ')[0]));
@@ -36,8 +36,9 @@ test('missing watering history asks for a soil check and never invents a Water t
     window.save();
   }, cachedWeather);
   await page.reload();
-  await expect(page.locator('#today')).toContainText('check root-zone moisture before watering');
-  await expect(page.locator('#today')).toContainText('Check soil for Tomatoes');
+  await expect(page.locator('#today')).toContainText('No watering has been logged for this crop');
+  await page.locator('#tasklist > summary').click();
+  await expect(page.locator('#tasklist')).toContainText('Check soil for Tomatoes');
   await expect(page.locator('#tasklist')).not.toContainText('Water Tomatoes');
   await page.locator('.nav button[data-tab="water"]').click();
   await expect(page.locator('#water')).toContainText('No watering history is logged');
@@ -67,5 +68,36 @@ test('theme choice persists and updates the browser theme color', async ({ page 
       const dimensions = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
       expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
     }
+  }
+});
+
+
+test('Today puts frost, one action and its primary button above the fold', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(weather => { window.S.weather = weather; window.S.lastWeather = Date.now(); window.save(); }, cachedWeather);
+  await page.reload();
+  await expect(page.locator('#frost-banner')).toBeVisible();
+  await expect(page.locator('#do-first')).toBeVisible();
+  await expect(page.locator('#do-first .btn.primary')).toBeVisible();
+  await expect(page.locator('#also-week')).toBeVisible();
+  await expect(page.locator('#crop-strip')).toBeVisible();
+  await expect(page.locator('#next-sowing')).toBeVisible();
+  await expect(page.locator('#garden-advisor-details')).toBeVisible();
+});
+
+test('Today crop strip excludes planned crops and scrolls without page overflow', async ({ page }) => {
+  await page.goto('/');
+  for (const count of [0, 1, 5, 30]) {
+    await page.evaluate(n => {
+      window.S.plants = Array.from({ length: n }, (_, i) => ({ id: 'crop-' + i, name: 'Crop ' + i, emoji: '🌱', depth: 12, interval: 3, stage: 'Growing', moisture: 55 }));
+      if (n) window.S.plants.push({ id: 'planned-only', name: 'Planned crop', emoji: '🌱', stage: 'Planned', moisture: 50 });
+      window.save(); window.render();
+    }, count);
+    await expect(page.locator('#crop-strip .crop-tile')).toHaveCount(count);
+    await expect(page.locator('#crop-strip')).not.toContainText('Planned crop');
+    const width = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+    expect(width.scroll).toBeLessThanOrEqual(width.client);
   }
 });
