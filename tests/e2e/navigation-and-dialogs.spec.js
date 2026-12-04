@@ -74,3 +74,20 @@ test('mobile viewport keeps navigation usable and dialog within the screen', asy
   expect(box.width).toBeLessThanOrEqual(390);
   expect(box.height).toBeLessThanOrEqual(845);
 });
+
+
+test('More tools are grouped without duplicate library, seed kit, compost or soil entries', async ({ page }) => {
+  await page.locator('.nav button[data-tab="more"]').click();
+  await expect(page.locator('#more-plan')).toBeVisible();
+  await expect(page.locator('#more-records')).toBeVisible();
+  await expect(page.locator('#more-learn')).toBeVisible();
+  await expect(page.locator('#more-settings')).toBeVisible();
+  await expect(page.locator('#more-plan #gv6')).toBeVisible();
+  await expect(page.locator('#more-plan #gv5-c')).toBeVisible();
+  await expect(page.locator('#more-records #gx-command')).toBeVisible();
+  await expect(page.locator('#more-records #gx-health-card')).toBeVisible();
+  await expect(page.locator('#more-learn #gv4')).toBeVisible();
+  await expect(page.locator('#more-plan button', { hasText: 'Soil workspace' })).toHaveCount(1);
+  await expect(page.locator('#more-learn button', { hasText: 'Plant library' })).toHaveCount(1);
+  await expect(page.locator('#more-reset')).toBeVisible();
+});
