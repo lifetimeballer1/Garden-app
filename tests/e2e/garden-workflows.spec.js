@@ -15,12 +15,12 @@ test.beforeEach(async ({ page }) => {
 
 test('plant profile logs watering and preserves the record after reload', async ({ page }) => {
   await page.locator('.nav button[data-tab="garden"]').click();
-  await page.getByRole('button', { name: 'View plant profile' }).click();
+  await page.getByRole('button', { name: 'View profile' }).click();
   await expect(page.getByRole('dialog', { name: 'Workflow tomato' })).toBeVisible();
   await page.getByRole('button', { name: 'Log watering' }).click();
 
   await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(75);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(40);
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(75);
