@@ -44,7 +44,7 @@ assert(html.includes('./garden-context.js') && html.includes('./garden-intellige
 const externalScriptCount = html.split('<script src=').length - 1;
 const scriptCloseCount = html.split('</script>').length - 1;
 assert(externalScriptCount >= 9 && scriptCloseCount >= externalScriptCount + 1, 'all deferred external script tags must be explicitly closed');
-assert(read('sw.js').includes("const CACHE = 'garden-ai-v56'"), 'service worker cache must be versioned for the new modules');
+assert(read('sw.js').includes("const CACHE = 'garden-ai-v56'"), 'service worker cache must be versioned for the updated intelligence engine');
 assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
@@ -167,6 +167,44 @@ const emptySample = engine.analyze({
 assert(!emptySample.insights.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not create advisor prompts or warnings');
 assert(!emptySample.dataGaps.some(x => x.id.indexOf('soil-test') === 0), 'missing soil tests must not be reported as a data gap');
 assert(emptySample.insights.every(x => x.evidence.every(e => e.value === null || e.value !== undefined)), 'evidence values must be explicit');
+
+const plantSample = engine.analyze({
+  sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
+  garden: {
+    plants: [
+      { id: 'active-1', name: 'Tomato', stage: 'Growing', moisture: 25 },
+      { id: 'plan-1', name: 'Planned kale', stage: 'Planned', moisture: 20 }
+    ],
+    weather: { payload: { daily: { hi: [95], rain: [0.8] } }, stale: false },
+    rain: [], compostPileTracker: []
+  },
+  soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] },
+  enhancements: {
+    harvest: [{ id: 'h1', ts: Date.parse('2026-12-01T12:00:00Z') }],
+    pests: [{ id: 'p1', ts: Date.parse('2026-12-02T12:00:00Z') }]
+  }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(plantSample.insights.some(x => x.id === 'crop-moisture-low' && x.evidence.some(e => e.recordId === 'active-1')), 'low crop moisture must become an evidence-linked insight');
+assert(!plantSample.insights.some(x => x.id === 'crop-moisture-low' && x.evidence.some(e => e.recordId === 'plan-1')), 'planned crops must not produce watering signals');
+assert(plantSample.insights.some(x => x.id === 'heat-water-demand'), 'a 95°F forecast high must raise a water-demand insight');
+assert(!plantSample.insights.some(x => x.id === 'rain-forecast-hold'), 'rain hold must not appear while a crop is dry');
+assert(plantSample.insights.some(x => x.id === 'harvest-log-review'), 'recent harvest logs must be surfaced');
+assert(plantSample.insights.some(x => x.id === 'pest-log-review'), 'recent pest observations must be surfaced');
+
+const rainSample = engine.analyze({
+  sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
+  garden: { plants: [{ id: 'ok', name: 'Pepper', stage: 'Growing', moisture: 60 }], weather: { payload: { daily: { rain: [0.3, 0.3] } }, stale: false } },
+  soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] }
+}, { now: '2026-12-03T12:00:00.000Z' });
+assert(rainSample.insights.some(x => x.id === 'rain-forecast-hold' && x.evidence.some(e => e.field === 'rain7')), 'forecast rain must produce an evidence-linked hold-off insight');
+
+const calendarSample = engine.analyze({
+  sources: { garden: { status: 'valid' }, soil: { status: 'valid' }, enhancements: { status: 'valid' } },
+  garden: { plants: [], weather: { payload: null, stale: null } },
+  soil: { beds: [], tests: [], compostRecords: [], manureRecords: [] }
+}, { now: '2026-12-03T12:00:00.000Z', calendar: [{ x: { n: 'Radish' }, st: 'soon' }] });
+assert(calendarSample.insights.some(x => x.id === 'sowing-window-open' && x.evidence.some(e => e.field === 'status')), 'an open or soon sowing window must become an evidence-linked insight');
+
 const soilWorkspace = read('garden-soil.js');
 const todaySource = read('index.html');
 const winterModule = read('garden-v5.js');
@@ -178,7 +216,7 @@ assert(!winterModule.includes('soil test'), 'winter weekly and monthly prioritie
 assert(!inputGuidance.includes('soil-test rate') && !inputGuidance.includes('soil test identifies'), 'amendment guidance must not make lab testing the sole path to action');
 assert(soilWorkspace.includes('window.GardenSeasonProfile=Object.freeze({read:seasonProfile})'),'soil season profile must be exposed as the shared season source');
 assert(todaySource.includes('function gardenAdvisorCard()')&&todaySource.includes('${gardenAdvisorCard()}'),'Today screen must render the shared Garden Advisor');
-assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season})'),'Today Advisor must use saved-location seasonal profile and evidence engine');
+assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season,calendar:cal})'),'Today Advisor must pass the seasonal profile and seed-kit calendar to the evidence engine');
 
 
 console.log('Garden AI static checks passed.');

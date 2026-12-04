@@ -375,7 +375,8 @@ function gardenAdvisorCard(){
  try{
   if(!window.GardenContext||!window.GardenIntelligence||!window.GardenSeasonProfile)return '';
   const context=window.GardenContext.read(),season=window.GardenSeasonProfile.read();
-  const report=window.GardenIntelligence.analyze(context,{season});
+  const cal=(window.GV6&&typeof window.GV6.fallRows==='function')?window.GV6.fall(new Date()).filter(x=>x&&(x.st==='open'||x.st==='soon')).slice(0,6):[];
+  const report=window.GardenIntelligence.analyze(context,{season,calendar:cal});
   const items=report.insights.filter(x=>x.id!=='seasonal-focus').slice(0,2);
   const seasonal=(season.tasks||[]).slice(0,2);
   return '<div class="section">Garden Advisor</div><div class="card" id="garden-advisor"><div class="row"><div><div class="eyebrow">'+esc(season.city)+' · '+esc(season.zone)+'</div><h3 style="margin:5px 0">'+esc(season.phase)+' priorities</h3></div><span class="small">'+esc(season.date.toLocaleDateString(undefined,{month:'short',year:'numeric'}))+'</span></div>'+
