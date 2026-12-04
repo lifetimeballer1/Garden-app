@@ -10,10 +10,9 @@ test('Today sections and Garden Advisor are stable with fresh cached weather', a
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.goto('/');
   await page.evaluate(weather => {
-    const state = JSON.parse(localStorage.getItem('garden-ai-v6'));
-    state.weather = weather;
-    state.lastWeather = Date.now();
-    localStorage.setItem('garden-ai-v6', JSON.stringify(state));
+    window.S.weather = weather;
+    window.S.lastWeather = Date.now();
+    window.save();
   }, cachedWeather);
   await page.reload();
   await expect(page.locator('#garden-advisor')).toBeVisible();
@@ -31,11 +30,10 @@ test('missing watering history asks for a soil check and never invents a Water t
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.goto('/');
   await page.evaluate(weather => {
-    const state = JSON.parse(localStorage.getItem('garden-ai-v6'));
-    state.water = [];
-    state.weather = weather;
-    state.lastWeather = Date.now();
-    localStorage.setItem('garden-ai-v6', JSON.stringify(state));
+    window.S.water = [];
+    window.S.weather = weather;
+    window.S.lastWeather = Date.now();
+    window.save();
   }, cachedWeather);
   await page.reload();
   await expect(page.locator('#today')).toContainText('check root-zone moisture before watering');
