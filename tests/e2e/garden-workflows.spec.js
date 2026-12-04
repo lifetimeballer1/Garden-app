@@ -94,3 +94,15 @@ test('Water queue explains missing history and supports one-tap log with Undo', 
   await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(0);
   await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(before);
 });
+
+
+test('Garden leads with the visual planner and keeps crop cards compact', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await expect(page.locator('#garden > #gv7-entry')).toBeVisible();
+  await expect(page.locator('#garden .crop-card.compact')).toHaveCount(1);
+  await expect(page.locator('#garden .crop-card.compact')).toContainText('Check soil');
+  await expect(page.locator('#garden .crop-card.compact')).toContainText('40%');
+  await expect(page.locator('#garden .crop-card.compact button')).toHaveCount(1);
+  await expect(page.locator('#garden .gsgrid')).toHaveCount(0);
+  await expect(page.locator('#garden .garden-timeline')).toHaveCount(0);
+});
