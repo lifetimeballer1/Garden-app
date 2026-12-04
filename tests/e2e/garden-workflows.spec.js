@@ -54,3 +54,27 @@ test('field journal creates and persists an observation', async ({ page }) => {
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.S.journal[0]?.text)).toContain('Wood-chip mulch');
 });
+
+
+test('harvest records save, summarize by unit and persist after reload', async ({ page }) => {
+  await page.evaluate(() => window.gxCenter());
+  await page.getByRole('button', { name: /Harvest/ }).click();
+  await page.getByRole('button', { name: /Add record/ }).click();
+  await page.locator('#gh-crop').fill('Roma tomatoes');
+  await page.locator('#gh-bed').selectOption('Whole garden');
+  await page.locator('#gh-amount').fill('3.5');
+  await page.locator('#gh-unit').selectOption('lb');
+  await page.locator('#gh-notes').fill('First ripe harvest');
+  await page.getByRole('button', { name: 'Save harvest' }).click();
+
+  await expect(page.getByRole('dialog')).toContainText('Roma tomatoes');
+  await expect(page.getByRole('dialog')).toContainText('3.5 lb');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-enhancements-v1')));
+  expect(saved.harvest).toHaveLength(1);
+  expect(saved.harvest[0]).toMatchObject({ crop: 'Roma tomatoes', amount: 3.5, unit: 'lb', bed: 'Whole garden' });
+
+  await page.reload();
+  await page.evaluate(() => window.records('harvest', 'Harvest', '🧺'));
+  await expect(page.getByRole('dialog')).toContainText('Roma tomatoes');
+  await expect(page.getByRole('dialog')).toContainText('3.5 lb');
+});
