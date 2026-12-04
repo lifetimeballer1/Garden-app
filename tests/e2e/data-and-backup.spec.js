@@ -218,7 +218,7 @@ test('legacy toolkit alias and older enhancement fields are normalized on import
     buffer: Buffer.from(JSON.stringify(legacy))
   });
   await page.waitForLoadState('load');
-  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-enhancements-v3') || 'null'));
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-enhancements-v1') || 'null'));
   expect(restored).not.toBeNull();
   expect(restored.fertilizer[0].id).toBe('legacy-feed');
   expect(restored.amendments[0].id).toBe('legacy-amendment');
