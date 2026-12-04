@@ -53,7 +53,7 @@ for (const file of ['garden-enhancements.js','garden-v4.js','garden-v5.js','gard
   assert(!/window\.render\s*=\s*function/.test(read(file)), file + ' must not wrap the host render function');
   assert(!/setTimeout\(inject/.test(read(file)), file + ' must not inject screen sections on a delayed timer');
 }
-assert(read('sw.js').includes("const CACHE = 'garden-ai-v55'"), 'service worker cache must be versioned for the new modules');
+assert(read('sw.js').includes("const CACHE = 'garden-ai-v56'"), 'service worker cache must be versioned for the new modules');
 assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');

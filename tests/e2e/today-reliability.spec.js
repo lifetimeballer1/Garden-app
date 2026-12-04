@@ -44,3 +44,16 @@ test('missing watering history asks for a soil check and never invents a Water t
   await expect(page.locator('#water')).toContainText('Check soil at root depth');
   await expect(page.locator('#water .score').first()).toContainText('—');
 });
+
+
+test('theme choice persists and updates the browser theme color', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.nav button[data-tab="more"]').click();
+  await page.locator('#themeInput').selectOption('night');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0E1411');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+  await page.locator('.nav button[data-tab="more"]').click();
+  await expect(page.locator('#themeInput')).toHaveValue('night');
+});
