@@ -29,8 +29,33 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Start main-branch baseline server
+        run: |
+          git fetch origin main --depth=1
+          git worktree add /tmp/garden-main origin/main
+          cp tests/serve.js /tmp/garden-main/tests/serve.js
+          PORT=4174 node /tmp/garden-main/tests/serve.js > /tmp/garden-main-server.log 2>&1 &
+          echo $! > /tmp/garden-main-server.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4174/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/garden-main-server.log
+          exit 1
       - name: Run browser interaction tests
         run: npm run test:e2e
+      - name: Upload visual comparison screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: garden-visual-comparison
+          path: test-results/visual/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Stop main-branch baseline server
+        if: always()
+        run: |
+          if [ -f /tmp/garden-main-server.pid ]; then kill "$(cat /tmp/garden-main-server.pid)" || true; fi
       - name: Upload browser failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
