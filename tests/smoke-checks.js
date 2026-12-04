@@ -27,6 +27,8 @@ new vm.Script(read('garden-context.js'), { filename: 'garden-context.js' });
 new vm.Script(read('garden-intelligence.js'), { filename: 'garden-intelligence.js' });
 const manifest = JSON.parse(read('manifest.json'));
 assert(manifest.name === 'Garden AI', 'manifest identity changed unexpectedly');
+assert(manifest.theme_color === '#F4EFE2' && manifest.background_color === '#F4EFE2', 'manifest must use the daylight seed-packet colors');
+assert(html.includes('id="themeInput"') && html.includes('function applyTheme()') && html.includes('function themeSave(value)'), 'Auto, Daylight and Night theme controls must be present and persistent');
 
 const screens = ['today', 'garden', 'soil', 'water', 'weather', 'journal', 'more'];
 for (const id of screens) {
