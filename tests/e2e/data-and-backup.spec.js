@@ -160,8 +160,18 @@ test('confirmed reset clears primary, soil and enhancement stores', async ({ pag
   await page.getByRole('button', { name: 'Reset local data' }).click();
 
   await expect.poll(() => page.evaluate(() => ({
-    garden: localStorage.getItem('garden-ai-v6'),
-    enhancements: localStorage.getItem('garden-ai-enhancements-v1'),
+    garden: JSON.parse(localStorage.getItem('garden-ai-v6') || 'null'),
+    enhancements: JSON.parse(localStorage.getItem('garden-ai-enhancements-v1') || 'null'),
     soil: localStorage.getItem('garden-ai-soil-v1')
-  }))).toEqual({ garden: null, enhancements: null, soil: null });
+  }))).toMatchObject({
+    garden: { plants: expect.any(Array) },
+    enhancements: { harvest: [] },
+    soil: null
+  });
+  const reset = await page.evaluate(() => ({
+    garden: JSON.parse(localStorage.getItem('garden-ai-v6') || 'null'),
+    enhancements: JSON.parse(localStorage.getItem('garden-ai-enhancements-v1') || 'null')
+  }));
+  expect(reset.garden.plants.some(plant => plant.id === 'tomato-roundtrip')).toBe(false);
+  expect(reset.enhancements.harvest).toEqual([]);
 });
