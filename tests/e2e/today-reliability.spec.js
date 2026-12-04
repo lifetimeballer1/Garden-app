@@ -82,6 +82,8 @@ test('Today puts frost, one action and its primary button above the fold', async
   await expect(page.locator('#frost-banner')).toBeVisible();
   await expect(page.locator('#do-first')).toBeVisible();
   await expect(page.locator('#do-first .btn.primary')).toBeVisible();
+  const primaryBottom = await page.locator('#do-first .btn.primary').evaluate(el => el.getBoundingClientRect().bottom);
+  expect(primaryBottom).toBeLessThanOrEqual(760);
   await expect(page.locator('#also-week')).toBeVisible();
   await expect(page.locator('#crop-strip')).toBeVisible();
   await expect(page.locator('#next-sowing')).toBeVisible();
