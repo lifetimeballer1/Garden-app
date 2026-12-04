@@ -226,7 +226,7 @@ var KIND_HINTS = [
   ['pea', 'pea'], ['bean', 'bean']
 ];
 function cropKind(v) {
-  var name = String((v && (v.c || v.n)) || '').toLowerCase(), best = '';
+  var name = String((v && (v.c || v.n || v.name)) || '').toLowerCase(), best = '';
   KIND_HINTS.forEach(function (hint) {
     if (name.indexOf(hint[0]) >= 0 && hint[0].length > best.length) best = hint[0];
   });
@@ -1011,6 +1011,7 @@ window.gv7RenameBed = function (id, oldName, newName) {
   if (changed) saveH();
 };
 
+window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS};
 css();
 window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();
