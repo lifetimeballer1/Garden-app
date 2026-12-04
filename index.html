@@ -43,7 +43,7 @@
 --gold-border:rgba(122,82,0,.25);--gold-bg:rgba(227,178,60,.12);--gold-border-strong:rgba(122,82,0,.34);--gold-wash:rgba(227,178,60,.08);--green-wash:rgba(47,94,54,.08);
 --frost-bg:#17405E;--frost-text:#fff;--marigold:#E3B23C;
 --map-frame:#6D5541;--map-soil-border:rgba(117,87,59,.45);--map-grid:rgba(47,94,54,.16);--map-cell:rgba(30,42,27,.045);--map-cell-border:rgba(47,94,54,.22);--map-mark-stroke:rgba(30,42,27,.45);
---map-space:#A1261E;--map-count-ink:#1E2A1B;--map-count-bg:rgba(30,42,27,.62);--map-ruler:rgba(30,42,27,.42);--map-shadow:rgba(30,42,27,.22);
+--map-space:#A1261E;--map-count-ink:#1E2A1B;--map-count-bg:rgba(255,252,244,.92);--map-ruler:rgba(30,42,27,.42);--map-shadow:rgba(30,42,27,.22);
 --map-moving-bg:#F8EED8;--map-moving-line:rgba(122,82,0,.85);--map-moving-outline:rgba(122,82,0,.80);
 --map-chip-ok-bg:rgba(47,94,54,.15);--map-chip-ok-border:rgba(47,94,54,.45);--map-chip-bad-bg:rgba(161,38,30,.14);--map-chip-bad-border:rgba(161,38,30,.50);
 --map-dot-ok-bg:rgba(47,94,54,.25);--map-dot-ok-border:rgba(47,94,54,.80);--map-dot-space-bg:rgba(161,38,30,.30);--map-dot-space-border:#A1261E;--map-dot-keep-bg:rgba(227,178,60,.30);--map-dot-keep-border:#7A5200
@@ -52,7 +52,7 @@
 --bg:#0E1411;--panel:#161F19;--panel2:#1D2820;--panel-raise:#1E2B21;--panel-sunk:#0B120E;
 --line:#2F3F31;--line2:#3A4A3C;--line-hover:#4E634F;--line-check:#4F6750;--line-soft:rgba(143,174,122,.20);
 --text:#F1EEE4;--text-soft:#C2CBBE;--muted:#A6B0A2;--toast-ink:#16201A;
---green:#8FAE7A;--green2:#B9D3A4;--green-deep:#4C7A42;--gold:#E3B968;--blue:#7FBED2;--orange:#E3B968;--red:#E08A7E;--soil:#A98B72;
+--green:#8FAE7A;--green2:#B9D3A4;--green-deep:#B9D3A4;--gold:#E3B968;--blue:#7FBED2;--orange:#E3B968;--red:#E08A7E;--soil:#A98B72;
 --red-soft:#F2B0A8;--orange-soft:#EFB877;
 --green-line:#4E6B4A;--orange-line:#77583C;--blue-line:#3F6570;--red-line:#6E423C;
 --btn-face:#1B2A1E;--btn-face-hover:#243629;--btn-primary-1:#B9D3A4;--btn-primary-2:#B9D3A4;--btn-primary-line:#B9D3A4;--btn-primary-1-hover:#C6DDB2;--btn-primary-2-hover:#C6DDB2;
@@ -116,7 +116,7 @@ button{cursor:pointer}
 .btn{min-height:44px;padding:10px 14px;border:1px solid var(--line2);background:var(--panel2);border-radius:12px;font-weight:600;font-size:14px;transition:transform .12s ease,border-color .12s,background .12s}
 .btn:hover{border-color:var(--line-hover);background:var(--btn-face-hover)}
 .btn:active{transform:scale(.97)}
-.btn.primary{background:linear-gradient(180deg,var(--btn-primary-1),var(--btn-primary-2));border-color:var(--btn-primary-line);box-shadow:inset 0 1px 0 var(--button-highlight),0 6px 16px var(--button-shadow)}
+.btn.primary{color:var(--primary-contrast);background:linear-gradient(180deg,var(--btn-primary-1),var(--btn-primary-2));border-color:var(--btn-primary-line);box-shadow:inset 0 1px 0 var(--button-highlight),0 6px 16px var(--button-shadow)}
 .btn.primary:hover{background:linear-gradient(180deg,var(--btn-primary-1-hover),var(--btn-primary-2-hover))}
 .btn.danger{color:var(--red-soft);border-color:var(--red-line)}
 .task{display:flex;gap:12px;padding:13px 2px;border-top:1px solid var(--line);cursor:pointer;border-radius:8px}
