@@ -46,7 +46,7 @@ test('all screens fit mobile widths in both themes and produce comparison screen
         }));
         expect(dimensions.scroll, theme + ' ' + width + 'px ' + screen + ' horizontal overflow').toBeLessThanOrEqual(dimensions.client);
         if (width === 390) {
-          await page.screenshot({ path: path.join(output, 'after-' + theme + '-' + screen + '.png'), fullPage: true });
+          await page.screenshot({ path: path.join(output, 'after-' + theme + '-' + screen + '.png'), fullPage: false });
         }
       }
     }
