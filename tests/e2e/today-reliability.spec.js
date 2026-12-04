@@ -56,4 +56,16 @@ test('theme choice persists and updates the browser theme color', async ({ page 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
   await page.locator('.nav button[data-tab="more"]').click();
   await expect(page.locator('#themeInput')).toHaveValue('night');
+  await page.evaluate(() => { window.S.settings.theme = 'auto'; window.save(); });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
+  for (const width of [375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ['daylight', 'night']) {
+      await page.evaluate(value => { window.S.settings.theme = value; window.save(); window.applyTheme && window.applyTheme(); }, theme);
+      const dimensions = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+      expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
+    }
+  }
 });
