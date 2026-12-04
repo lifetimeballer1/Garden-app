@@ -654,16 +654,17 @@ function inject() {
         '<button class="gxbtn" onclick="gxRain()">🌧️ Rain report</button></div>';
       more.prepend(box);
     }
-    var t = document.getElementById('today');
-    if (t && !document.getElementById('gx-today')) {
-      var b = document.createElement('div');
-      b.id = 'gx-today';
-      b.className = 'card';
-      b.innerHTML = '<div class="row"><div><div class="label">Garden health</div>' +
-        '<div class="gxscore" id="gx-health">' + health() + '/100</div>' +
-        '<div class="small">Based on recorded plant moisture, care activity and garden records.</div></div>' +
-        '<button class="gxbtn primary" onclick="gxCenter()">Open center</button></div>';
-      t.insertBefore(b, t.children[1] || null);
+    if (more && !document.getElementById('gx-health-card')) {
+      var healthBox = document.createElement('div');
+      healthBox.id = 'gx-health-card';
+      healthBox.className = 'card';
+      healthBox.innerHTML = '<div class="row"><div><div class="label">Garden health</div>' +
+        '<div class="gxscore">' + health() + '/100</div>' +
+        '<div class="small">Based on recorded moisture, care activity and garden records.</div></div>' +
+        '<button class="gxbtn" onclick="gxCenter()">Open center</button></div>';
+      var command = document.getElementById('gx-command');
+      if (command && command.parentNode === more) more.insertBefore(healthBox, command.nextSibling);
+      else more.appendChild(healthBox);
     }
   } catch (e) { /* never break host render */ }
 }
