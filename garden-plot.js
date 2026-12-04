@@ -252,9 +252,15 @@ function svg(bed) {
     '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
-    '<clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
-  out += '<rect class="gvp-frame" x="-1.7" y="-1.7" width="' + (W + 3.4) + '" height="' + (H + 3.4) + '" rx="2.6"/>';
+    '<pattern id="gvp-earth" width="8" height="8" patternUnits="userSpaceOnUse">' +
+    '<path d="M0 2.2h2.4 M4.8 6.4h2.1 M2 7.5h.7 M6 .8h.6" stroke="var(--map-earth-grain)" stroke-width=".22" stroke-linecap="round"/>' +
+    '<circle cx="3.8" cy="3.6" r=".22" fill="var(--map-earth-speck)"/>' +
+    '</pattern><clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
+  out += '<rect class="gvp-frame-shadow" x="-2.5" y="-2.5" width="' + (W + 5) + '" height="' + (H + 5) + '" rx="3.2"/>';
+  out += '<rect class="gvp-frame" x="-2.2" y="-2.2" width="' + (W + 4.4) + '" height="' + (H + 4.4) + '" rx="3"/>';
+  out += '<rect class="gvp-frame-inner" x="-0.7" y="-0.7" width="' + (W + 1.4) + '" height="' + (H + 1.4) + '" rx="1.8"/>';
   out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
+  out += '<rect class="gvp-earth-grain" x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-earth)"/>';
   for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
   for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
   out += '<g clip-path="url(#gvp-clip)">';
@@ -288,7 +294,7 @@ function svg(bed) {
     if (!many) {
       /* Glyphs stay unclipped so an edge plant is not cut in half, and scale to
        * the in-row spacing so neighbours in the same cell never overlap. */
-      var fs = Math.min(2.6, spOf(p) * 0.85, rad * 0.95);
+      var fs = Math.min(4.1, Math.max(2.7, spOf(p) * 0.9), Math.max(2.7, rad * 1.15));
       labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px" x="' + pos.x + '" y="' + pos.y + '">' +
         esc(p.emoji || '🌱') + '</text>';
     }
@@ -849,10 +855,13 @@ function css() {
   s.textContent =
     '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
-    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:1.7}' +
+    '.gvp-frame-shadow{fill:var(--map-wood-shadow);stroke:var(--map-wood-shadow);stroke-width:1.1}' +
+    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:3.6;stroke-linejoin:round}' +
+    '.gvp-frame-inner{fill:none;stroke:var(--map-wood-highlight);stroke-width:.55;opacity:.9}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:var(--map-grid);stroke-width:.12}' +
-    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
+    '.gvp-earth-grain{opacity:.48;pointer-events:none}' +
+    '.gvp-grid{stroke:var(--map-grid);stroke-width:.1;opacity:.58}' +
+    '.gvp-cell{fill:var(--map-cell);fill-opacity:.38;stroke:var(--map-cell-border);stroke-width:.18}' +
     '.gvp-tint{opacity:.14;stroke:none}' +
     '.gvp-mark{stroke-width:.14;stroke:var(--map-mark-stroke)}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
@@ -860,7 +869,7 @@ function css() {
     '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
     '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
     '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:var(--map-ruler)}' +
-    '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
+    '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none;filter:drop-shadow(0 .55px .55px var(--map-plant-shadow))}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
