@@ -78,3 +78,19 @@ test('harvest records save, summarize by unit and persist after reload', async (
   await expect(page.getByRole('dialog')).toContainText('Roma tomatoes');
   await expect(page.getByRole('dialog')).toContainText('3.5 lb');
 });
+
+
+test('Water queue explains missing history and supports one-tap log with Undo', async ({ page }) => {
+  await page.locator('.nav button[data-tab="water"]').click();
+  await expect(page.locator('#water')).toContainText('No watering history is recorded');
+  await expect(page.locator('#water')).toContainText('Check soil');
+  await expect(page.locator('#water')).toContainText('Log rain');
+  const before = await page.evaluate(() => window.S.plants[0].moisture);
+  await page.getByRole('button', { name: 'Log watering' }).first().click();
+  await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(before);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(before);
+});
