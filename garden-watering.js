@@ -6,10 +6,13 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   // Frozen Phase 1 engine semantics, adapted to the live plant shape:
   // threshold base is the generic 45 (live plants carry no preset threshold);
-  // soil factor defaults to loam = 1 (garden-soil beds not read in v1);
-  // shade is read from p.sun ('Shade'); container/mulch read p.container /
-  // p.mulch only when present, else neutral (live plants don't model them yet).
+  // soil factor is read from stateLike.soilType ('sand'|'clay'|'loam');
+  // unknown/absent defaults to loam = 1 (Task 3 wiring passes soilType);
+  // shade comes only from p.sun === 'Shade'; container/mulch read
+  // p.container / p.mulch only when present, else neutral (live plants
+  // don't model them yet).
   var TAP = { dry: 25, good: 55, wet: 80 };
+  var SOIL_FACTOR = { sand: 1.3, loam: 1, clay: 0.75 };
   var STAGE_ADJ = { seedling: 5, transplant: 0, vegetative: -5, growing: -5, flowering: 5, fruitset: 8, harvest: 0, finished: -25 };
   var STAGE_NEED = { seedling: 1.1, transplant: 1, vegetative: 1, growing: 1, flowering: 1.2, fruitset: 1.25, harvest: 1.1, finished: 0.3 };
   var FRESH_HRS = 36; // spec §6: a soil tap <36h old is trusted over the model
@@ -46,12 +49,8 @@
     return isFinite(n) ? n : Date.now();
   }
 
-  function isShade(plant) {
-    return !!plant.shade || String(plant.sun == null ? '' : plant.sun).trim().toLowerCase() === 'shade';
-  }
-
   // stateLike: { soilChecks:[{plantId,ts,level}], water:[{id,ts}], weather,
-  //              forecastFresh:boolean }
+  //              forecastFresh:boolean, soilType?:'sand'|'clay'|'loam' }
   // When forecastFresh === false, the ET0 and rain forecast inputs are 0
   // (logged rain is still not used in decay, per frozen Phase 1 semantics).
   function predict(state, plant, now) {
@@ -75,8 +74,9 @@
     var step = normStage(plant.stage);
     var stageNeed = stageNeedOf(plant.stage);
 
-    var soilFactor = 1; // loam default; garden-soil beds not read in v1 of the port
-    var exposure = (plant.container ? 1.6 : 1) * (plant.mulch ? 0.8 : 1) * (isShade(plant) ? 0.75 : 1);
+    var soilKey = String(state.soilType == null ? '' : state.soilType).trim().toLowerCase();
+    var soilFactor = has(SOIL_FACTOR, soilKey) ? SOIL_FACTOR[soilKey] : 1; // loam default when absent/unknown
+    var exposure = (plant.container ? 1.6 : 1) * (plant.mulch ? 0.8 : 1) * (plant.sun === 'Shade' ? 0.75 : 1);
 
     // rain24: expected rain (rain*prob/100) summed over day0-1;
     // rain24Prob is the higher daily probability in that window.

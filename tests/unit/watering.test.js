@@ -140,6 +140,37 @@ test("shade via p.sun:'Shade' slows dry-down from a watering anchor", () => {
   assert.ok(mk('Shade') > mk('Full sun'));
 });
 
+test("shade comes only from p.sun === 'Shade' (legacy p.shade is ignored)", () => {
+  const W = load();
+  const mk = (extra) => {
+    const s = clone(base);
+    s.soilChecks = [];
+    s.water = [{ id: 't1', ts: NOW - 86400e3 }];
+    return W.predict(s, { ...plant, stage: 'Growing', sun: 'Full sun', ...extra }, NOW).moisturePct;
+  };
+  // loss .25*60*1*1*1 = 15 unshaded, gain .36 — p.shade:true must not shade
+  assert.ok(near(mk({ shade: true }), 80 - 15 + 0.36), `p.shade ignored ${mk({ shade: true })}`);
+  assert.ok(near(mk({}), 80 - 15 + 0.36), `unshaded ${mk({})}`);
+});
+
+test('soilType via predict: sand dries faster, clay slower than loam (same inputs)', () => {
+  const W = load();
+  const mk = (soilType) => {
+    const s = clone(base);
+    s.soilChecks = [];
+    s.water = [{ id: 't1', ts: NOW - 86400e3 }];
+    if (soilType !== undefined) s.soilType = soilType;
+    return W.predict(s, { ...plant, stage: 'Growing' }, NOW).moisturePct;
+  };
+  // 1 day from watering anchor 80: loss .25*60*1*soilFactor, gain expected rain .02in*18 = .36
+  assert.ok(near(mk('sand'), 80 - 19.5 + 0.36), `sand ${mk('sand')}`); // 1.3 factor
+  assert.ok(near(mk('loam'), 80 - 15 + 0.36), `loam ${mk('loam')}`); // 1 factor
+  assert.ok(near(mk('clay'), 80 - 11.25 + 0.36), `clay ${mk('clay')}`); // 0.75 factor
+  assert.ok(near(mk(undefined), 80 - 15 + 0.36), `absent defaults loam ${mk(undefined)}`);
+  assert.ok(near(mk('silt'), 80 - 15 + 0.36), `unknown defaults loam ${mk('silt')}`);
+  assert.ok(mk('sand') < mk('loam') && mk('loam') < mk('clay'));
+});
+
 test('no tap/watering -> p.moisture anchor, low band WATER (threshold 45)', () => {
   const s = clone(base); s.soilChecks = []; s.water = [];
   const p = { ...plant, stage: 'Transplant', moisture: 20 }; // adj 0 -> threshold 45
