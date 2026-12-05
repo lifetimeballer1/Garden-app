@@ -47,6 +47,23 @@ test('missing watering history asks for a soil check and never invents a Water t
   await expect(page.locator('#water .water-item').first()).toContainText('Check soil');
 });
 
+test('malformed soil tap with no watering history keeps the no-history soil check and invents no Water task', async ({ page }) => {
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate(weather => {
+    window.S.water = [];
+    window.S.soilChecks = [{ plantId: 'tomato', ts: null, level: 'bogus' }];
+    window.S.weather = weather;
+    window.S.lastWeather = Date.now();
+    window.save();
+  }, cachedWeather);
+  await page.reload();
+  await expect(page.locator('#today')).toContainText('No watering has been logged for this crop');
+  await page.locator('#tasklist > summary').click();
+  await expect(page.locator('#tasklist')).toContainText('Check soil for Tomatoes');
+  await expect(page.locator('#tasklist')).not.toContainText('Water Tomatoes');
+});
+
 
 test('theme choice persists and updates the browser theme color', async ({ page }) => {
   await page.goto('/');
