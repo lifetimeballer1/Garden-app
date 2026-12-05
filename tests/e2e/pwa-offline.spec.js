@@ -1,4 +1,6 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const path = require('node:path');
 
 test('service worker caches the app shell and serves Today after going offline', async ({ page, context }) => {
   await page.goto('/');
@@ -8,15 +10,20 @@ test('service worker caches the app shell and serves Today after going offline',
   });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 
-  const cached = await page.evaluate(async () => {
+  const swSource = fs.readFileSync(path.join(__dirname, '..', '..', 'sw.js'), 'utf8');
+  const cacheMatch = swSource.match(/const CACHE\s*=\s*'([^']+)'/);
+  if (!cacheMatch) throw new Error('sw.js must declare a CACHE constant');
+  const cacheName = cacheMatch[1];
+
+  const cached = await page.evaluate(async (expectedCache) => {
     const names = await caches.keys();
-    const cache = await caches.open('garden-ai-v56');
+    const cache = await caches.open(expectedCache);
     const requests = await cache.keys();
     return {
-      cachePresent: names.includes('garden-ai-v56'),
+      cachePresent: names.includes(expectedCache),
       paths: requests.map(request => new URL(request.url).pathname)
     };
-  });
+  }, cacheName);
 
   expect(cached.cachePresent).toBe(true);
   expect(cached.paths.some(path => path.endsWith('/index.html') || path === '/')).toBe(true);
