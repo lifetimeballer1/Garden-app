@@ -131,3 +131,109 @@ test('spacing overlay draws a dashed ring of the needed spacing at the plant cen
   });
   expect(ringBeforeDisc).toBe(true);
 });
+
+/* Shade geometry: shadows fall toward the north edge (top = north here), so the
+ * casters sit south of their victims. The tomato at cell (2,3) casts its 10:00
+ * shadow west-north-west onto the lettuce a diagonal away at (0,2) and across
+ * the pepper directly west at (1,3). */
+async function setShadeDate(page, isoDate) {
+  await page.locator('#gvp-shade-date').fill(isoDate);
+  await page.locator('#gvp-shade-date').evaluate(el => el.dispatchEvent(new Event('change', { bubbles: true })));
+}
+async function shadeExtentHeight(page) {
+  return page.locator('#gvp-svg .gvp-shade').evaluateAll(els => {
+    let top = Infinity, bottom = -Infinity;
+    els.forEach(el => {
+      const b = el.getBBox();
+      top = Math.min(top, b.y);
+      bottom = Math.max(bottom, b.y + b.height);
+    });
+    return bottom - top;
+  });
+}
+
+test('shade overlay covers plants north of a tall tomato and warns for the pepper in its shadow', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [2, 3], 0, 30),
+    plant('let', 'Gourmet Mix Lettuce', '🥬', 'let-gourmet', [0, 2], 0, 8),
+    plant('pep', 'Cal Wonder Bell Pepper', '🫑', 'pep-calwonder', [1, 3], 0, 18)
+  ]);
+  await openBed(page);
+
+  /* Off mode: no shade, and the date input stays hidden until Shade is chosen. */
+  await expect(page.locator('#gvp-svg .gvp-shade')).toHaveCount(0);
+  await expect(page.locator('#gvp-shade-date')).toBeHidden();
+
+  await page.locator('#gvp-overlay-shade').click();
+  await expect(page.locator('#gvp-shade-date')).toBeVisible();
+  await expect(page.locator('#gvp-overlay-legend')).toHaveText('Dark area = shade from taller plants (10:00 darkest, 15:00 lighter).');
+
+  await setShadeDate(page, '2026-06-21');
+  const shades = page.locator('#gvp-svg .gvp-shade');
+  await expect(shades.first()).toBeVisible();
+  expect(await shades.count()).toBeGreaterThan(0);
+
+  /* The lettuce display centre (cell (0,2) -> 6,30) lies inside a shade polygon or its translated disc. */
+  const lettuceCovered = await page.locator('#gvp-svg').evaluate(svg => {
+    const pt = { x: 6, y: 30 };
+    const polys = Array.from(svg.querySelectorAll('polygon.gvp-shade'));
+    const inPoly = (pts, p) => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+        if ((yi > p.y) !== (yj > p.y) && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    };
+    if (polys.some(poly => inPoly(poly.getAttribute('points').trim().split(/\s+/).map(s => {
+      const [x, y] = s.split(',').map(Number);
+      return { x, y };
+    }), pt))) return true;
+    return Array.from(svg.querySelectorAll('circle.gvp-shade')).some(c => {
+      const dx = pt.x - +c.getAttribute('cx'), dy = pt.y - +c.getAttribute('cy');
+      return Math.sqrt(dx * dx + dy * dy) <= +c.getAttribute('r');
+    });
+  });
+  expect(lettuceCovered, 'the lettuce centre should be covered by the tomato shade').toBe(true);
+
+  /* Shade is drawn under the plant discs. */
+  const shadeBeforeDisc = await shades.first().evaluate(el => {
+    const disc = el.closest('svg').querySelector('.gvp-mark');
+    return !!(disc && (el.compareDocumentPosition(disc) & Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  expect(shadeBeforeDisc).toBe(true);
+
+  /* The sun-loving pepper west-north-west of the tomato is mostly shaded in summer. */
+  await expect(page.locator('#gvp-report')).toContainText('Shade:');
+  await expect(page.locator('#gvp-report')).toContainText('Cal Wonder Bell Pepper');
+
+  const summerHeight = await shadeExtentHeight(page);
+  await setShadeDate(page, '2026-12-21');
+  const winterHeight = await shadeExtentHeight(page);
+  expect(winterHeight, 'winter shade should reach further than summer shade').toBeGreaterThan(summerHeight);
+});
+
+test('sun vectors point north at midday and winter shadows are longer than summer ones', async ({ page }) => {
+  await seed(page, []);
+  const props = await page.evaluate(() => {
+    const G = window.GV7;
+    const basis = G.northOf({ north: 'top' });
+    const toPlot = v => ({
+      x: v.x * basis.east.x + v.y * basis.vec.x,
+      y: v.x * basis.east.y + v.y * basis.vec.y
+    });
+    const summer = G.sunVectors('2026-06-21', 34.83).map(s => ({ plot: toPlot(s.vec), lenFactor: s.lenFactor }));
+    const winter = G.sunVectors('2026-12-21', 34.83).map(s => ({ plot: toPlot(s.vec), lenFactor: s.lenFactor }));
+    const noon = toPlot(G.sunAt('2026-06-21', 34.83, 0).vec);
+    return { summer, winter, noon };
+  });
+  /* Noon shadow points due north (toward the top edge); 10:00 is west of north, 15:00 east of north. */
+  expect(Math.abs(props.noon.x)).toBeLessThan(0.05);
+  expect(props.noon.y).toBeCloseTo(-1, 1);
+  expect(props.summer[0].plot.y).toBeLessThan(0);
+  expect(props.summer[0].plot.x).toBeLessThan(0);
+  expect(props.summer[1].plot.y).toBeLessThan(0);
+  expect(props.summer[1].plot.x).toBeGreaterThan(0);
+  expect(props.winter[0].lenFactor).toBeGreaterThan(props.summer[0].lenFactor);
+  expect(props.winter[1].lenFactor).toBeGreaterThan(props.summer[1].lenFactor);
+});
