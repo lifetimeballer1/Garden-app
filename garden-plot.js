@@ -274,14 +274,27 @@ function svg(bed) {
   });
   var cellCount = {}, labels = '';
   items.forEach(function (p) { var key = p.plotCell.join(','); cellCount[key] = (cellCount[key] || 0) + 1; });
+  var cellLists = {};
+  items.forEach(function (p) { var k2 = p.plotCell.join(','); (cellLists[k2] = cellLists[k2] || []).push(p); });
+  /* Display position: plants sit inside their cell (centred by count),
+   * not on their stored slot point, which is often the cell corner. */
+  function disp(p) {
+    var list = cellLists[p.plotCell.join(',')] || [p], i = list.indexOf(p), n = list.length;
+    if (i < 0) i = 0;
+    var c = p.plotCell[0] * CELL, r = p.plotCell[1] * CELL;
+    if (n === 1) return { x: c + 6, y: r + 6, n: n };
+    if (n === 2) return { x: c + (i ? 8.6 : 3.4), y: r + 6, n: n };
+    if (n === 3) return { x: c + [6, 3.2, 8.8][i], y: r + [3.4, 8.6, 8.6][i], n: n };
+    var sp = posOf(p); return { x: sp.x, y: sp.y, n: n };
+  }
   items.forEach(function (p) {
     var key = p.plotCell.join(','), many = (cellCount[key] || 1) > 3;
-    var pos = posOf(p), col = cropColor(p);
+    var dp = disp(p), pos = dp, col = cropColor(p);
     var state = flag[p.id] === 'keep' ? 'gvp-keep' : flag[p.id] === 'space' ? 'gvp-space' : '';
     /* Marks are compact, not full footprints: a 30" tomato would otherwise
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
-    var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2));
+    var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2), dp.n === 2 ? 3.1 : dp.n === 3 ? 2.7 : 5.6);
     var fillOp = planOnly ? (many ? .5 : .3) : (many ? .95 : .5);
     /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
      * so a bed of plans never looks planted. */
@@ -293,7 +306,7 @@ function svg(bed) {
       ' · needs ' + spOf(p) + ' in</title></circle>';
     if (!many) {
       /* Glyphs stay unclipped so an edge plant is not cut in half. */
-      var fs = Math.min(6.8, rad * 1.25);
+      var fs = Math.min(6.8, rad * (dp.n > 1 ? 1.45 : 1.25));
       labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px"' + (planOnly ? ' opacity=".65"' : '') +
         ' x="' + pos.x + '" y="' + pos.y + '">' + esc(p.emoji || '🌱') + '</text>';
       if (flag[p.id]) labels += '<text class="gvp-conflict" x="' + (pos.x + rad*0.72).toFixed(2) + '" y="' + (pos.y - rad*0.72).toFixed(2) + '" text-anchor="middle" dominant-baseline="central">⚠</text>';
@@ -309,7 +322,9 @@ function svg(bed) {
       cellCount[key] + '</text>';
   });
   (ghost || []).forEach(function (p) {
-    var pos = posOf(p);
+    var gs = (ghost || []).filter(function (q) { return q.plotCell && p.plotCell && q.plotCell[0] === p.plotCell[0] && q.plotCell[1] === p.plotCell[1]; });
+    var gi = Math.max(0, gs.indexOf(p)), gn = gs.length, gc = p.plotCell[0] * CELL, gr = p.plotCell[1] * CELL;
+    var pos = gn === 1 ? { x: gc + 6, y: gr + 6 } : gn === 2 ? { x: gc + (gi ? 8.6 : 3.4), y: gr + 6 } : gn === 3 ? { x: gc + [6, 3.2, 8.8][gi], y: gr + [3.4, 8.6, 8.6][gi] } : posOf(p);
     out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + Math.max(0.62, Math.min(spOf(p) / 2, 4.6)).toFixed(2) +
       '" fill="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
   });
