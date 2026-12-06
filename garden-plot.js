@@ -126,6 +126,62 @@ function rowGap(v) {
   return v && +v.sp > 0 ? +v.sp : CELL;
 }
 
+/* Local-calendar day handling for season derivations: build from parts. */
+function parseDay(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+function dayOnly(d) { return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : null; }
+/* Stage of one plant on a date, per spec F2 precedence: variety plan wins,
+ * the record's own planted/harvest dates are the fallback. */
+function stageOn(p, date) {
+  var d = dayOnly(date instanceof Date ? date : parseDay(date));
+  if (!p || !d) return 'unknown';
+  var k = kit(), v = varietyOf(p);
+  if (k && v && typeof k.plan === 'function') {
+    var pl = k.plan(v);
+    if (pl.sowIn && d < dayOnly(pl.sowIn)) return 'not-yet';
+    if (pl.sowIn && d < dayOnly(pl.out)) return 'indoors';
+    if (d < dayOnly(pl.h0)) return 'growing';
+    if (d <= dayOnly(pl.hEnd)) return 'harvest';
+    return 'done';
+  }
+  var planted = parseDay(p.plantedDate), harvest = parseDay(p.harvestDate);
+  if (!planted && !harvest) return 'unknown';
+  if (planted && d < planted) return 'not-yet';
+  if (harvest && d > harvest) return 'done';
+  return 'growing';
+}
+/* Planned (and growing-with-a-sowIn) varieties grouped by indoor-start week;
+ * direct-sow-only varieties grouped by outdoor date. Read-only derivation. */
+function indoorGroups(plants) {
+  var k = kit(), indoors = {}, direct = {}, out = { indoors: [], direct: [] };
+  if (!k || typeof k.plan !== 'function') return out;
+  (plants || []).forEach(function (p) {
+    if (!p || !p.name) return;
+    var v = varietyOf(p);
+    if (!v) return;
+    var planned = /^planned$/i.test(String(p.stage || '').trim());
+    var pl = k.plan(v);
+    if (!planned && !pl.sowIn) return;
+    var item = { name: p.name, bed: p.plotBed || 'Not in a bed', count: 1 };
+    var bucket = null;
+    if (pl.sowIn) {
+      var gi = iso(dayOnly(pl.sowIn));
+      bucket = (indoors[gi] = indoors[gi] || { dateISO: gi, items: [] });
+    } else {
+      var gd = iso(dayOnly(pl.out));
+      bucket = (direct[gd] = direct[gd] || { dateISO: gd, items: [] });
+    }
+    var existing = null;
+    bucket.items.forEach(function (x) { if (x.name === item.name && x.bed === item.bed) existing = x; });
+    if (existing) existing.count++; else bucket.items.push(item);
+  });
+  out.indoors = Object.keys(indoors).sort().map(function (x) { return indoors[x]; });
+  out.direct = Object.keys(direct).sort().map(function (x) { return direct[x]; });
+  return out;
+}
+
 /* How many of this variety fit inside one 12-inch cell: whole in-row gaps
  * across, whole between-row gaps down, never fewer than one. */
 function capFor(v) {
@@ -1891,6 +1947,8 @@ window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
+window.gv7StageOn = stageOn;
+window.gv7IndoorGroups = indoorGroups;
 window.gv7AddWant = function () {
   var bed = currentBed, k = kit();
   if (!bed || !k) return;

@@ -35,3 +35,27 @@ test('existing single-bed plot opens with both seeded placements', async ({ page
   await page.locator('.nav button[data-tab="garden"]').click();
   await expect.poll(() => page.evaluate(() => window.S.plants.filter(p => p.plotBedId === 'bed-1').length)).toBe(2);
 });
+
+test('stageOn follows seed-kit dates for a planned tomato', async ({ page }) => {
+  const stages = await page.evaluate(() => {
+    const v = window.GV6.flat.find(x => x.k === 'tom-brandywine');
+    const pl = window.GV6.plan(v);
+    const p = window.S.plants[0];
+    const at = (d) => window.gv7StageOn(p, d);
+    const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const beforeIn = new Date(pl.sowIn.getTime() - 864e5);
+    const inWin = new Date(pl.sowIn.getTime() + 864e5);
+    const harvest = new Date(pl.h0.getTime() + 864e5);
+    const after = new Date(pl.hEnd.getTime() + 864e5);
+    return { before: at(beforeIn), indoors: at(inWin), growing: at(pl.out), harvest: at(harvest), done: at(after), sowNull: pl.sowIn === null };
+  });
+  expect(stages).toMatchObject({ before: 'not-yet', indoors: 'indoors', growing: 'growing', harvest: 'harvest', done: 'done' });
+});
+
+test('indoorGroups separates indoor starts from direct sow', async ({ page }) => {
+  const groups = await page.evaluate(() => window.gv7IndoorGroups(window.S.plants));
+  const allNames = groups.indoors.flatMap(g => g.items.map(i => i.name));
+  expect(allNames).toContain('Brandywine Pink Tomato');
+  expect(allNames).toContain('Cal Wonder Bell Pepper');
+  expect(groups.direct.flatMap(g => g.items.map(i => i.name))).not.toContain('Brandywine Pink Tomato');
+});
