@@ -1285,9 +1285,13 @@ function tap(e, bed) {
  * ghost (in the canvas container, fixed-positioned) follows the pointer and
  * the .gvp-dropcell rect highlights the hovered cell. pointerup executes the
  * existing move logic (assignGroup + one pushUndo, as dropHere does);
- * pointercancel cleans up with no change. Handlers delegate from #gvp-canvas
- * (like the click handler) so they survive svg() re-renders replacing the
- * svg element; the events themselves originate on #gvp-svg marks. */
+ * pointercancel cleans up with no change and never suppresses the next tap.
+ * Handlers delegate from #gvp-canvas (like the click handler) so they survive
+ * svg() re-renders replacing the svg element; the events themselves originate
+ * on #gvp-svg marks. Pointer capture is taken on the canvas at pointerdown
+ * so an up/cancel outside the canvas still reaches these handlers, and the
+ * drop cell is recomputed from the pointerup coordinates (not the last
+ * pointermove) so a coalesced final move+up cannot drop in a stale cell. */
 function dragCellOf(e, bed) {
   var u = plotPoint(e, bed);
   if (!u) return null;
@@ -1318,10 +1322,7 @@ function liftDrag() {
   if (!p) { cleanupDrag(); return; }
   var svgEl = document.getElementById('gvp-svg');
   var canvas = document.getElementById('gvp-canvas');
-  if (svgEl) {
-    svgEl.style.touchAction = 'none';
-    try { svgEl.setPointerCapture(gvpDrag.pointerId); } catch (e) {}
-  }
+  if (svgEl) svgEl.style.touchAction = 'none';
   if (canvas) {
     var ghost = document.createElement('div');
     ghost.className = 'gvp-dragghost';
@@ -1336,7 +1337,10 @@ function liftDrag() {
 }
 function cleanupDrag() {
   if (!gvpDrag) return;
-  if (gvpDrag.timer) clearTimeout(gvpDrag.timer);
+  if (gvpDrag.timer) { clearTimeout(gvpDrag.timer); gvpDrag.timer = null; }
+  if (gvpDrag.captureEl) {
+    try { gvpDrag.captureEl.releasePointerCapture(gvpDrag.pointerId); } catch (err) {}
+  }
   if (gvpDrag.ghost && gvpDrag.ghost.parentNode) gvpDrag.ghost.parentNode.removeChild(gvpDrag.ghost);
   var svgEl = document.getElementById('gvp-svg');
   if (svgEl) {
@@ -1353,8 +1357,13 @@ function suppressNextTap() {
 function endDrag(e, cancelled) {
   if (!gvpDrag) return;
   if (e && e.pointerId !== gvpDrag.pointerId) return;
-  var lifted = gvpDrag.lifted, pid = gvpDrag.pid, cell = gvpDrag.cell, bed = currentBed;
-  if (lifted) suppressNextTap();
+  var lifted = gvpDrag.lifted, pid = gvpDrag.pid, bed = currentBed;
+  /* Drop cell from the up event itself, not the last move's cached cell. */
+  var cell = (!cancelled && lifted && e && bed) ? dragCellOf(e, bed) : null;
+  /* Only a completed up suppresses the synthetic click; a cancel must leave
+   * the next tap working (and clear any stale suppression). */
+  if (cancelled) gvpSuppressTap = false;
+  else if (lifted) suppressNextTap();
   cleanupDrag();
   if (cancelled || !lifted || !cell || !bed) return;
   var p = plantById(pid);
@@ -1382,7 +1391,14 @@ function dragPointerDown(e) {
   cleanupDrag();
   gvpSuppressTap = false;
   gvpDrag = { pid: pid, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY,
-    lastX: e.clientX, lastY: e.clientY, lifted: false, cell: null, ghost: null, timer: null };
+    lastX: e.clientX, lastY: e.clientY, lifted: false, cell: null, ghost: null, timer: null, captureEl: null };
+  /* Capture on the canvas so up/cancel reach us even off-canvas (pre-lift
+   * included); released in cleanupDrag. */
+  var canvasEl = document.getElementById('gvp-canvas');
+  gvpDrag.captureEl = canvasEl;
+  if (canvasEl) {
+    try { canvasEl.setPointerCapture(e.pointerId); } catch (err) {}
+  }
   gvpDrag.timer = setTimeout(liftDrag, 250);
 }
 function dragPointerMove(e) {
@@ -1390,10 +1406,7 @@ function dragPointerMove(e) {
   gvpDrag.lastX = e.clientX; gvpDrag.lastY = e.clientY;
   if (!gvpDrag.lifted) {
     var dx = e.clientX - gvpDrag.x0, dy = e.clientY - gvpDrag.y0;
-    if (dx * dx + dy * dy > 100) {
-      if (gvpDrag.timer) clearTimeout(gvpDrag.timer);
-      gvpDrag = null;
-    }
+    if (dx * dx + dy * dy > 100) cleanupDrag();
     return;
   }
   dragGhostAt(e);

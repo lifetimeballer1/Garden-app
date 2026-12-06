@@ -76,6 +76,22 @@ async function dragFromTo(page, from, to) {
   await page.mouse.up();
 }
 
+/* Records the CDP mouse pointerId so synthetic pointer events below can be
+ * addressed to the in-flight drag (the handlers ignore other pointerIds). */
+async function recordPointerId(page) {
+  await page.evaluate(() => {
+    window.__dragPid = null;
+    document.getElementById('gvp-canvas').addEventListener('pointerdown', e => { window.__dragPid = e.pointerId; }, { once: true });
+  });
+}
+async function dispatchPointer(page, type, x, y) {
+  const pid = await page.evaluate(() => window.__dragPid);
+  await page.evaluate(({ type, pid, x, y }) => {
+    const mark = document.querySelector('.gvp-mark[data-pid="tom"]');
+    mark.dispatchEvent(new PointerEvent(type, { pointerId: pid, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  }, { type, pid, x, y });
+}
+
 /* The four tile numbers, with the cells tile flattened to "used/total". */
 async function tileValues(page) {
   return page.evaluate(() => Array.from(document.querySelectorAll('#gvp-stats .gvp-stat'))
@@ -381,6 +397,57 @@ test('dropping a dragged tomato into a cell with no free slot leaves it unmoved 
   expect(plants.find(p => p.id === 'tom').plotCell).toEqual([0, 0]);
   await expect(page.locator('#toast')).toContainText('No room for Brandywine Pink Tomato in that cell');
   await expect(page.locator('.gvp-dragghost')).toHaveCount(0);
+});
+
+test('a lifted drag drops in the pointerup cell, not the last pointermove cell', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30)
+  ]);
+  await openBed(page);
+  await recordPointerId(page);
+
+  const from = await cellPoint(page, 0, 0);
+  const mid = await cellPoint(page, 1, 0);
+  const to = await cellPoint(page, 2, 1);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  /* Last real move hovers cell (1,0); the up arrives at (2,1) with no
+   * intervening move (coalesced), so the drop must follow the up coords. */
+  await page.mouse.move(mid.x, mid.y);
+  await dispatchPointer(page, 'pointerup', to.x, to.y);
+  await page.mouse.move(to.x, to.y);
+  await page.mouse.up();
+
+  const plants = await page.evaluate(() => window.S.plants);
+  expect(plants).toHaveLength(1);
+  expect(plants[0].plotCell).toEqual([2, 1]);
+});
+
+test('pointercancel mid-drag leaves the plant unmoved and the following tap still selects it', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30)
+  ]);
+  await openBed(page);
+  await recordPointerId(page);
+
+  const from = await cellPoint(page, 0, 0);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(1);
+
+  await dispatchPointer(page, 'pointercancel', from.x, from.y);
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(0);
+
+  /* Releasing the still-down CDP pointer fires the click for this down/up
+   * pair immediately — inside any 400ms suppression window. A cancel must
+   * not suppress it: the tap selects the tomato's cell. */
+  await page.mouse.up();
+  await expect(page.locator('#gvp-sel')).toContainText('Brandywine Pink Tomato');
+  const plants = await page.evaluate(() => window.S.plants);
+  expect(plants).toHaveLength(1);
+  expect(plants[0].plotCell).toEqual([0, 0]);
 });
 
 test('undo removes a tap-placed plant and restores the empty-bed stats', async ({ page }) => {
