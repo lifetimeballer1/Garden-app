@@ -14,6 +14,7 @@ if (window.__gv7) return;
 window.__gv7 = true;
 
 var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
+var gvpOverlay = 'off';
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -35,6 +36,21 @@ function beds() {
 /* One cell is 12 in. Width runs across the screen, length runs down it. */
 function dims(b) {
   return { cols: Math.max(1, Math.round((+b.w * 12) / CELL)), rows: Math.max(1, Math.round((+b.l * 12) / CELL)) };
+}
+/* Which bed edge faces north (default top). vec is the north direction and
+ * east the east direction in plot coordinates (x right, y down). */
+function northOf(bed) {
+  var edge = bed && ['top', 'bottom', 'left', 'right'].indexOf(bed.north) >= 0 ? bed.north : 'top';
+  var vec = edge === 'bottom' ? { x: 0, y: 1 } : edge === 'left' ? { x: -1, y: 0 } :
+    edge === 'right' ? { x: 1, y: 0 } : { x: 0, y: -1 };
+  return { edge: edge, vec: vec, east: { x: -vec.y, y: vec.x } };
+}
+/* Distance from the north edge, in cells, for the placer. */
+function northDist(r, c, area, edge) {
+  if (edge === 'bottom') return r;
+  if (edge === 'left') return area.C - 1 - c;
+  if (edge === 'right') return c;
+  return area.R - 1 - r;
 }
 /* Beds are matched by their stable id. Older placements only carry the bed
  * name, so they still resolve until claim() stamps them with the id. */
@@ -344,6 +360,10 @@ function svg(bed) {
     var planStroke = planOnly
       ? ' stroke="' + col + '" stroke-width=".5" stroke-dasharray="1.6 1.1"'
       : ' stroke="' + col + '" stroke-width=".45"';
+    if (gvpOverlay === 'spacing' && !many) {
+      out += '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
+        '" fill="none" stroke="rgba(240,234,216,.75)" stroke-width=".35" stroke-dasharray="1.8 1.2"/>';
+    }
     out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
@@ -407,6 +427,47 @@ function refresh(bed) {
   var st = document.getElementById('gvp-stats');
   if (st) st.innerHTML = stats(bed);
   syncWant(bed);
+}
+
+/* Overlay legend line per mode; shade/harvest strings are replaced when their
+ * branches land (Tasks 2-3). */
+function overlayLegend(mode) {
+  var m = mode == null ? gvpOverlay : mode;
+  if (m === 'spacing') return 'Dashed circle = spacing the plant needs.';
+  if (m === 'shade') return 'Dark area = shade from taller plants.';
+  if (m === 'harvest') return 'Gold ring = ready · green dash = within a week · faint = growing';
+  return '';
+}
+function syncOverlayChrome() {
+  ['off', 'spacing', 'shade', 'harvest'].forEach(function (x) {
+    var b = document.getElementById('gvp-overlay-' + x);
+    if (b) b.setAttribute('aria-pressed', String(gvpOverlay === x));
+  });
+  var legend = document.getElementById('gvp-overlay-legend');
+  if (legend) {
+    var t = overlayLegend();
+    legend.textContent = t;
+    if (t) legend.removeAttribute('hidden'); else legend.setAttribute('hidden', '');
+  }
+}
+function setOverlayMode(m) {
+  if (['off', 'spacing', 'shade', 'harvest'].indexOf(m) < 0) return;
+  gvpOverlay = m;
+  syncOverlayChrome();
+  if (currentBed) {
+    var c = document.getElementById('gvp-canvas');
+    if (c) c.innerHTML = svg(currentBed);
+  }
+}
+window.gv7OverlayMode = setOverlayMode;
+window.gv7OverlayLegend = function (m) { return overlayLegend(m); };
+window.gv7NorthOf = northOf;
+function overlayControls() {
+  return '<div class="gvp-overlayrow" role="group" aria-label="Overlay">' +
+    [['off', 'Off'], ['spacing', 'Spacing'], ['shade', 'Shade'], ['harvest', 'Harvest']].map(function (o) {
+      return '<button type="button" class="gxbtn gvp-overlaybtn" id="gvp-overlay-' + o[0] +
+        '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(\'' + o[0] + '\')">' + o[1] + '</button>';
+    }).join('') + '</div>';
 }
 
 function options() {
@@ -533,6 +594,8 @@ function quickVariety() {
  * ties keep the first scanned. */
 function arrangePlan(bed, area) {
   var R = area.R, C = area.C;
+  var northEdge = northOf(bed).edge;
+  var maxNorthDist = (northEdge === 'left' || northEdge === 'right') ? C - 1 : R - 1;
   var placedList = placed(bed).slice();
   /* Placed kinds/positions precomputed once and appended as plants are
    * placed, so scoring never re-derives them per candidate per neighbour. */
@@ -612,8 +675,9 @@ function arrangePlan(bed, area) {
             TRIO_KINDS.forEach(function (tk) { if (tk !== kind && !trioSeen[tk]) trioOk = false; });
             if (trioOk) score += 40;
           }
-          if (h >= 36) score += (R - 1 - r) * Math.min(10, h / 6);
-          if (h <= 12) score += r * 2;
+          var nd = northDist(r, c, area, northEdge);
+          if (h >= 36) score += nd * Math.min(10, h / 6);
+          if (h <= 12) score += (maxNorthDist - nd) * 2;
           if (inst.meta.border && (r === 0 || r === R - 1 || c === 0 || c === C - 1)) score += 5;
           if (score > bestScore) { bestScore = score; best = { p: cand, v: v }; }
         }
@@ -937,8 +1001,10 @@ function openPlot(bed) {
     ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
     '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button></div>';
+  h += overlayControls();
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
+  h += '<p class="small gvp-overlay-legend" id="gvp-overlay-legend"' + (overlayLegend() ? '' : ' hidden') + '>' + esc(overlayLegend()) + '</p>';
   h += '<div id="gvp-sel"></div>';
   h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> growing <span class="gvp-dot plan"></span> planned <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count. Spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += wantPanel(bed);
@@ -1110,6 +1176,11 @@ function css() {
     '.gvp-gridline input{width:62px;padding:8px 9px;border-radius:10px;border:1px solid var(--line2);background:var(--panel-sunk);color:inherit;font-size:15px}' +
     '.gvp-ghost{fill-opacity:.45;stroke:none}' +
     '.gvp-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}' +
+    '.gvp-overlayrow{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap}' +
+    '.gvp-overlaybtn{min-height:40px;flex:1 1 auto}' +
+    '.gvp-overlaybtn[aria-pressed="true"]{background:var(--panel-sunk);border-color:var(--green2);color:var(--green2)}' +
+    '.gvp-overlay-legend[hidden]{display:none}' +
+    '.gvp-ring-spacing{fill:none;stroke:rgba(240,234,216,.75);stroke-width:.35;stroke-dasharray:1.8 1.2}' +
     '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
@@ -1256,7 +1327,7 @@ window.gv7RenameBed = function (id, oldName, newName) {
   if (changed) saveH();
 };
 
-window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS};
+window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf};
 css();
 window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();
