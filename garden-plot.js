@@ -866,7 +866,7 @@ function css() {
     '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
     '.gvp-ruler{font-size:3.8px;font-weight:700;font-family:var(--font-ui);fill:#e8c96a}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
-    '.gvp-conflict{font-size:4.5px}' +
+    '.gvp-conflict{font-size:4.5px;fill:#ffb020;stroke:#201609;stroke-width:.4px;paint-order:stroke}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
