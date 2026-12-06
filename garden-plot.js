@@ -584,8 +584,8 @@ function overlayControls() {
       return '<button type="button" class="gxbtn gvp-overlaybtn" id="gvp-overlay-' + o[0] +
         '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(\'' + o[0] + '\')">' + o[1] + '</button>';
     }).join('') +
-    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-out" onclick="gv7ZoomStep(1/1.5)" aria-label="Zoom out">−</button>' +
-    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-in" onclick="gv7ZoomStep(1.5)" aria-label="Zoom in">+</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-out" onclick="gv7ZoomStep(0.8)" aria-label="Zoom out">−</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-in" onclick="gv7ZoomStep(1.25)" aria-label="Zoom in">+</button>' +
     '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-reset" onclick="gv7ZoomReset()">Reset</button>' +
     '<span id="gvp-shade-date-wrap" class="gvp-shadedate"' + (gvpOverlay === 'shade' ? '' : ' hidden') + '>' +
     '<label class="small" for="gvp-shade-date">Shade date</label>' +
@@ -1298,10 +1298,11 @@ function tap(e, bed) {
  *    The pointer still down when a pinch ends is "dead" — it neither pans
  *    nor taps until it lifts.
  *  - One pointer: once a long-press has lifted on a mark, the drag owns
- *    that pointer. Before lift, movement past the 8px tap threshold cancels
- *    the pending drag (via the existing >10px rule) and, only when zoomed,
- *    pans instead. A tap (<8px, <400ms) is untouched: the click still
- *    reaches tap() exactly as before, at fit and under zoom alike.
+ *    that pointer. Before lift, movement past 10px — the same threshold
+ *    that cancels a pending drag — pans instead, only when zoomed, so
+ *    8–10px drift neither pans nor disturbs a pending lift (the view never
+ *    shifts under a mark about to lift). A tap (<8px, <400ms) is untouched:
+ *    the click still reaches tap() exactly as before, at fit and zoomed.
  *  - A pan or pinch that actually moved suppresses the synthetic click
  *    that follows it (existing gvpSuppressTap); a pointercancel never
  *    suppresses, matching the drag cancel rule.
@@ -1441,7 +1442,7 @@ function zoomPointerMove(e) {
   if (gvpDrag && gvpDrag.lifted && gvpDrag.pointerId === e.pointerId) { gvpPan = null; return; }
   if (!gvpZoom && !gvpPan.moved) return; /* one-pointer pan only when zoomed */
   var totalDx = e.clientX - gvpPan.x0, totalDy = e.clientY - gvpPan.y0;
-  if (!gvpPan.moved && totalDx * totalDx + totalDy * totalDy < 64) return; /* tap threshold: 8px */
+  if (!gvpPan.moved && totalDx * totalDx + totalDy * totalDy <= 100) return; /* pan starts past 10px, aligned with the drag pre-lift cancel */
   gvpPan.moved = true;
   svgTouchNone(true);
   var origin = plotAt(gvpPan.x0, gvpPan.y0), cur = plotAt(e.clientX, e.clientY);

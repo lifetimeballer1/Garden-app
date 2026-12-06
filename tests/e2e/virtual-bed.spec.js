@@ -512,6 +512,7 @@ test('zoom buttons shrink the viewBox and Reset and Zoom out restore the fit vie
   await page.locator('#gvp-zoom-in').click();
   await page.locator('#gvp-zoom-in').click();
   expect(await viewBoxWidth(page), 'two Zoom in clicks should shrink the viewBox below the fit width').toBeLessThan(fitW);
+  expect(await viewBoxWidth(page), 'each Zoom in step is ×1.25, so two steps give fitW/1.25²').toBeCloseTo(fitW / 1.5625, 4);
 
   await page.locator('#gvp-zoom-reset').click();
   expect(await viewBoxWidth(page), 'Reset should restore the exact fit width').toBeCloseTo(fitW, 6);
