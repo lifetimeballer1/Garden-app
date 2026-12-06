@@ -66,6 +66,16 @@ async function cellPoint(page, c, r) {
   return point;
 }
 
+/* CDP mouse long-press drag: down on the source point, hold past the 250ms
+ * lift threshold, move to the target point, release. */
+async function dragFromTo(page, from, to) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  await page.mouse.move(to.x, to.y);
+  await page.mouse.up();
+}
+
 /* The four tile numbers, with the cells tile flattened to "used/total". */
 async function tileValues(page) {
   return page.evaluate(() => Array.from(document.querySelectorAll('#gvp-stats .gvp-stat'))
@@ -333,6 +343,44 @@ test('harvest overlay rings ready, soon and growing plants, leaving planned and 
     harvestWins: 'soon', invalidFallsBack: 'ready', planned: 'planned', noDates: 'unknown',
     invalidPlanted: 'unknown', noVariety: 'unknown', scalarDtm: 'ready', missingDtm: 'unknown'
   });
+});
+
+test('long-press drag moves a tomato from cell (0,0) to cell (2,1)', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30)
+  ]);
+  await openBed(page);
+
+  const from = await cellPoint(page, 0, 0);
+  const to = await cellPoint(page, 2, 1);
+  await dragFromTo(page, from, to);
+
+  const moved = await page.evaluate(() => window.S.plants[0]);
+  expect(moved.plotCell).toEqual([2, 1]);
+  await expect(page.locator('#gvp-svg .gvp-mark[data-pid="tom"]')).toHaveAttribute('data-cell', '2,1');
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(0);
+});
+
+test('dropping a dragged tomato into a cell with no free slot leaves it unmoved and toasts', async ({ page }) => {
+  /* Tomato spacing is 30", so capFor gives a tomato exactly one grid slot per
+   * 12" cell (slot 0). A tomato already standing at slot 0 of the target cell
+   * sits 0" from the only candidate point, so pairIssue rejects that slot
+   * (0 < 30) and no free slot remains — a deterministic one-plant blocker,
+   * no packed cell needed. */
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30),
+    plant('blocker', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [2, 1], 0, 30)
+  ]);
+  await openBed(page);
+
+  const from = await cellPoint(page, 0, 0);
+  const to = await cellPoint(page, 2, 1);
+  await dragFromTo(page, from, to);
+
+  const plants = await page.evaluate(() => window.S.plants);
+  expect(plants.find(p => p.id === 'tom').plotCell).toEqual([0, 0]);
+  await expect(page.locator('#toast')).toContainText('No room for Brandywine Pink Tomato in that cell');
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(0);
 });
 
 test('undo removes a tap-placed plant and restores the empty-bed stats', async ({ page }) => {

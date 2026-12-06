@@ -15,6 +15,7 @@ window.__gv7 = true;
 
 var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
 var gvpOverlay = 'off', gvpShadeDate = '', gvpUndoStack = [];
+var gvpDrag = null, gvpSuppressTap = false;
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -42,6 +43,7 @@ function undo() {
   if (!s || !gvpUndoStack.length) return;
   s.plants = gvpUndoStack.pop();
   saveH(); rer();
+  cleanupDrag();
   if (moving) cancelMove(); else clearSel();
   if (currentBed) refresh(currentBed);
   syncUndoBtn();
@@ -388,6 +390,8 @@ function svg(bed) {
     out += '<rect class="gvp-cell" x="' + (cell.c * CELL + 0.6) + '" y="' + (cell.r * CELL + 0.6) +
       '" width="' + (CELL - 1.2) + '" height="' + (CELL - 1.2) + '" rx="1.4"/>';
   });
+  /* Drag-drop target highlight (hidden until a long-press lift moves it). */
+  out += '<rect class="gvp-dropcell" x="0" y="0" width="' + CELL + '" height="' + CELL + '" style="display:none"/>';
   var cellCount = {}, labels = '';
   items.forEach(function (p) { var key = p.plotCell.join(','); cellCount[key] = (cellCount[key] || 0) + 1; });
   var cellLists = {};
@@ -444,7 +448,8 @@ function svg(bed) {
           '" fill="none" ' + hstroke + '/>';
       }
     }
-    out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
+    out += '<circle class="gvp-mark ' + state + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
+      '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
     if (!many) {
@@ -1237,25 +1242,31 @@ function removeP(id, bed) {
   toast('Removed from ' + bed.name);
 }
 
-function tap(e, bed) {
+/* Client point -> plot inches. The rulers add margin to the viewBox, so map
+ * through the SVG matrix instead of assuming the whole rendered box is soil. */
+function plotPoint(e, bed) {
   var el = document.getElementById('gvp-svg');
-  if (!el) return;
-  var d = dims(bed), x, y;
-  /* The rulers add margin to the viewBox, so map through the SVG matrix instead
-   * of assuming the whole rendered box is soil. */
+  if (!el) return null;
+  var d = dims(bed);
   try {
     var m = el.getScreenCTM();
-    if (!m) return;
+    if (!m) return null;
     var pt = el.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
-    var u = pt.matrixTransform(m.inverse());
-    x = u.x; y = u.y;
+    return pt.matrixTransform(m.inverse());
   } catch (err) {
     var rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    x = ((e.clientX - rect.left) / rect.width) * d.cols * CELL;
-    y = ((e.clientY - rect.top) / rect.height) * d.rows * CELL;
+    if (!rect.width || !rect.height) return null;
+    return { x: ((e.clientX - rect.left) / rect.width) * d.cols * CELL,
+      y: ((e.clientY - rect.top) / rect.height) * d.rows * CELL };
   }
+}
+
+function tap(e, bed) {
+  var d = dims(bed);
+  var u = plotPoint(e, bed);
+  if (!u) return;
+  var x = u.x, y = u.y;
   var c = Math.floor(x / CELL);
   var r = Math.floor(y / CELL);
   if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return;
@@ -1267,9 +1278,134 @@ function tap(e, bed) {
   if (v) place(bed, v, c, r);
 }
 
+/* ---- Long-press drag to move (spec §3) --------------------------------------
+ * pointerdown on a mark starts a 250ms lift timer; moving >10px before it
+ * fires cancels (scroll/pan proceeds, and the eventual click still arrives
+ * for tap-to-select). On lift the svg gets touch-action:none, a 44px HTML
+ * ghost (in the canvas container, fixed-positioned) follows the pointer and
+ * the .gvp-dropcell rect highlights the hovered cell. pointerup executes the
+ * existing move logic (assignGroup + one pushUndo, as dropHere does);
+ * pointercancel cleans up with no change. Handlers delegate from #gvp-canvas
+ * (like the click handler) so they survive svg() re-renders replacing the
+ * svg element; the events themselves originate on #gvp-svg marks. */
+function dragCellOf(e, bed) {
+  var u = plotPoint(e, bed);
+  if (!u) return null;
+  var d = dims(bed), c = Math.floor(u.x / CELL), r = Math.floor(u.y / CELL);
+  if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return null;
+  return { c: c, r: r };
+}
+function dragGhostAt(e) {
+  if (!gvpDrag || !gvpDrag.ghost) return;
+  gvpDrag.ghost.style.left = e.clientX + 'px';
+  gvpDrag.ghost.style.top = e.clientY + 'px';
+}
+function dragHighlight(e) {
+  var bed = currentBed;
+  var svgEl = document.getElementById('gvp-svg');
+  var rect = svgEl ? svgEl.querySelector('.gvp-dropcell') : null;
+  var cell = bed ? dragCellOf(e, bed) : null;
+  if (gvpDrag) gvpDrag.cell = cell;
+  if (!rect) return;
+  if (!cell) { rect.style.display = 'none'; return; }
+  rect.setAttribute('x', String(cell.c * CELL));
+  rect.setAttribute('y', String(cell.r * CELL));
+  rect.style.display = '';
+}
+function liftDrag() {
+  if (!gvpDrag || gvpDrag.lifted) return;
+  var p = plantById(gvpDrag.pid);
+  if (!p) { cleanupDrag(); return; }
+  var svgEl = document.getElementById('gvp-svg');
+  var canvas = document.getElementById('gvp-canvas');
+  if (svgEl) {
+    svgEl.style.touchAction = 'none';
+    try { svgEl.setPointerCapture(gvpDrag.pointerId); } catch (e) {}
+  }
+  if (canvas) {
+    var ghost = document.createElement('div');
+    ghost.className = 'gvp-dragghost';
+    ghost.textContent = p.emoji || '🌱';
+    ghost.style.background = cropColor(p);
+    canvas.appendChild(ghost);
+    gvpDrag.ghost = ghost;
+  }
+  gvpDrag.lifted = true;
+  dragGhostAt({ clientX: gvpDrag.lastX, clientY: gvpDrag.lastY });
+  dragHighlight({ clientX: gvpDrag.lastX, clientY: gvpDrag.lastY });
+}
+function cleanupDrag() {
+  if (!gvpDrag) return;
+  if (gvpDrag.timer) clearTimeout(gvpDrag.timer);
+  if (gvpDrag.ghost && gvpDrag.ghost.parentNode) gvpDrag.ghost.parentNode.removeChild(gvpDrag.ghost);
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) {
+    svgEl.style.touchAction = '';
+    var rect = svgEl.querySelector('.gvp-dropcell');
+    if (rect) rect.style.display = 'none';
+  }
+  gvpDrag = null;
+}
+function suppressNextTap() {
+  gvpSuppressTap = true;
+  setTimeout(function () { gvpSuppressTap = false; }, 400);
+}
+function endDrag(e, cancelled) {
+  if (!gvpDrag) return;
+  if (e && e.pointerId !== gvpDrag.pointerId) return;
+  var lifted = gvpDrag.lifted, pid = gvpDrag.pid, cell = gvpDrag.cell, bed = currentBed;
+  if (lifted) suppressNextTap();
+  cleanupDrag();
+  if (cancelled || !lifted || !cell || !bed) return;
+  var p = plantById(pid);
+  if (!p) return;
+  if (p.plotCell[0] === cell.c && p.plotCell[1] === cell.r) return;
+  /* Existing move logic: assignGroup finds the first slot passing pairIssue
+   * against every other plant (its gridSlots+pairIssue gate, excluding the
+   * dragged plant itself — freeSlotsIn would self-block adjacent cells). */
+  var plan = assignGroup(bed, [p], cell.c, cell.r);
+  if (!plan) { toast('No room for ' + p.name + ' in that cell'); return; }
+  pushUndo();
+  plan.forEach(function (x) { x.p.plotCell = [cell.c, cell.r]; x.p.plotSlot = x.slot; x.p.plotSlotV = 2; });
+  saveH(); rer(); refresh(bed);
+  toast('Moved 1 plant to cell ' + (cell.c + 1) + ',' + (cell.r + 1));
+}
+function dragPointerDown(e) {
+  if (!currentBed || moving) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  var svgEl = document.getElementById('gvp-svg');
+  if (!svgEl) return;
+  var mark = e.target && e.target.closest ? e.target.closest('.gvp-mark') : null;
+  if (!mark || !svgEl.contains(mark)) return;
+  var pid = mark.getAttribute('data-pid');
+  if (!pid) return;
+  cleanupDrag();
+  gvpSuppressTap = false;
+  gvpDrag = { pid: pid, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY,
+    lastX: e.clientX, lastY: e.clientY, lifted: false, cell: null, ghost: null, timer: null };
+  gvpDrag.timer = setTimeout(liftDrag, 250);
+}
+function dragPointerMove(e) {
+  if (!gvpDrag || e.pointerId !== gvpDrag.pointerId) return;
+  gvpDrag.lastX = e.clientX; gvpDrag.lastY = e.clientY;
+  if (!gvpDrag.lifted) {
+    var dx = e.clientX - gvpDrag.x0, dy = e.clientY - gvpDrag.y0;
+    if (dx * dx + dy * dy > 100) {
+      if (gvpDrag.timer) clearTimeout(gvpDrag.timer);
+      gvpDrag = null;
+    }
+    return;
+  }
+  dragGhostAt(e);
+  dragHighlight(e);
+}
+function dragPointerUp(e) { endDrag(e, false); }
+function dragPointerCancel(e) { endDrag(e, true); }
+
 function openPlot(bed) {
   claim(bed);
   migrateSlots(bed);
+  cleanupDrag();
   moving = null;
   selC = null; selR = null;
   var d = dims(bed);
@@ -1304,7 +1440,16 @@ function openPlot(bed) {
     };
   }
   var canvas = document.getElementById('gvp-canvas');
-  if (canvas) canvas.addEventListener('click', function (e) { tap(e, bed); });
+  if (canvas) {
+    canvas.addEventListener('click', function (e) {
+      if (gvpSuppressTap) { gvpSuppressTap = false; return; }
+      tap(e, bed);
+    });
+    canvas.addEventListener('pointerdown', dragPointerDown);
+    canvas.addEventListener('pointermove', dragPointerMove);
+    canvas.addEventListener('pointerup', dragPointerUp);
+    canvas.addEventListener('pointercancel', dragPointerCancel);
+  }
   syncUndoBtn();
 }
 
@@ -1466,6 +1611,8 @@ function css() {
     '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +
     '.gvp-hsoon{fill:none;stroke:#8fd694;stroke-width:.5;stroke-dasharray:1.8 1.2}' +
     '.gvp-hgrow{fill:none;stroke:rgba(240,234,216,.35);stroke-width:.35}' +
+    '.gvp-dropcell{fill:rgba(255,176,32,.20);stroke:#ffb020;stroke-width:.6;stroke-dasharray:2 1.4;pointer-events:none}' +
+    '.gvp-dragghost{position:fixed;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;pointer-events:none;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.45);transform:translate(-50%,-50%)}' +
     '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
