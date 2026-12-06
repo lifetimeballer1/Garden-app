@@ -196,6 +196,8 @@ Manual checks (weekly task card): a mid-February day in 7b/8a shows Start indoor
 
 Manual checks (visual garden): Garden → Plan a bed → pick a sized bed, place a tomato and a pepper in adjacent cells and confirm the conflict chip turns red with a spacing explanation; place corn beside a tomato and confirm the keep-apart note; place two carrots in adjacent cells and confirm no conflict is raised; close, confirm those crops appear on Garden, reload and confirm the plot still shows them; tap a planted cell and confirm it is removed after confirming.
 
+Manual checks (whole garden / season): Garden → View whole garden → confirm both beds appear to scale with correct planned/growing counts; tap a bed and confirm its plot opens. In the plot sheet, drag the Season slider to a February date and confirm this year's tomato/pepper marks show as "start indoors" with the summary line naming the count; drag to July and confirm harvest rings appear; reload and confirm placements are unchanged. Confirm the Start indoors panel groups tomato and pepper in separate weeks ahead of the Apr 5 last frost, and that viewing it created no new plants or tasks. Switch beds with the Bed selector and confirm the sheet re-renders for the new bed.
+
 ### Planned placements stay out of watering and crop counts
 
 - A record is a plan when its stage reads `Planned`, whatever created it. Rule: no record labelled Planned is ever given a watering score or counted as a crop.
