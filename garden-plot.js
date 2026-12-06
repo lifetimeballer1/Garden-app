@@ -245,16 +245,22 @@ function cropColor(v) {
 
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
-  var PAD = 4.5; /* inches of margin for the row and column rulers */
+  var PAD = 7.5; /* inches of margin for the row and column rulers */
   var flag = {};
   conf.forEach(function (c) { [c.a.id, c.b.id].forEach(function (id) { if (flag[id] !== 'space') flag[id] = c.kind; }); });
-  var out = '<svg id="gvp-svg" viewBox="' + (-PAD) + ' ' + (-PAD) + ' ' + (W + PAD + 1.5) + ' ' + (H + PAD + 1.5) +
+  var out = '<svg id="gvp-svg" viewBox="' + (-PAD) + ' ' + (-PAD) + ' ' + (W + PAD + 2.5) + ' ' + (H + PAD + 2.5) +
     '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
-    '<clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
-  out += '<rect class="gvp-frame" x="-1.7" y="-1.7" width="' + (W + 3.4) + '" height="' + (H + 3.4) + '" rx="2.6"/>';
+    '<pattern id="gvp-furrow" width="12" height="3" patternUnits="userSpaceOnUse">' +
+    '<rect width="12" height="3" fill="#33261a"/><rect y="1.4" width="12" height="1.6" fill="#2c1f12"/><rect y="2.75" width="12" height="0.25" fill="#201609"/></pattern>' +
+    '<linearGradient id="gvp-wood" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#7d5a36"/><stop offset=".5" stop-color="#5d4126"/><stop offset="1" stop-color="#6e4f2e"/></linearGradient>' +
+    '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath></defs>';
+  out += '<rect class="gvp-frame" x="-3.2" y="-3.2" width="' + (W + 6.4) + '" height="' + (H + 6.4) + '" rx="3" fill="none" stroke="url(#gvp-wood)" stroke-width="2.8"/>';
+  out += '<rect x="-1.6" y="-1.6" width="' + (W + 3.2) + '" height="' + (H + 3.2) + '" rx="1.6" fill="none" stroke="#3a2a16" stroke-width=".5"/>';
   out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
+  out += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-furrow)"/>';
   for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
   for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
   out += '<g clip-path="url(#gvp-clip)">';
@@ -275,31 +281,31 @@ function svg(bed) {
     /* Marks are compact, not full footprints: a 30" tomato would otherwise
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
-    var rad = many ? 0.62 : Math.min(5, Math.max(2.2, spOf(p) / 2));
-    var fillOp = planOnly ? (many ? 0.3 : 0.14) : (many ? 0.95 : 0.26);
-    /* A plan is hollow and faded so a bed of plans never looks planted.
-     * Dense dots are too small for a dash, so they become an open ring. */
+    var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2));
+    var fillOp = planOnly ? (many ? .5 : .3) : (many ? .95 : .5);
+    /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
+     * so a bed of plans never looks planted. */
     var planStroke = planOnly
-      ? ' stroke="' + col + '" stroke-width="' + (many ? 0.32 : 0.4) + '"' + (many ? '' : ' stroke-dasharray="1 .8"')
-      : '';
+      ? ' stroke="' + col + '" stroke-width=".5" stroke-dasharray="1.6 1.1"'
+      : ' stroke="' + col + '" stroke-width=".45"';
     out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
     if (!many) {
-      /* Glyphs stay unclipped so an edge plant is not cut in half, and scale to
-       * the in-row spacing so neighbours in the same cell never overlap. */
-      var fs = Math.min(2.6, spOf(p) * 0.85, rad * 0.95);
-      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px" x="' + pos.x + '" y="' + pos.y + '">' +
-        esc(p.emoji || '🌱') + '</text>';
+      /* Glyphs stay unclipped so an edge plant is not cut in half. */
+      var fs = Math.min(6.8, rad * 1.25);
+      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px"' + (planOnly ? ' opacity=".65"' : '') +
+        ' x="' + pos.x + '" y="' + pos.y + '">' + esc(p.emoji || '🌱') + '</text>';
+      if (flag[p.id]) labels += '<text class="gvp-conflict" x="' + (pos.x + rad*0.72).toFixed(2) + '" y="' + (pos.y - rad*0.72).toFixed(2) + '" text-anchor="middle" dominant-baseline="central">⚠</text>';
     }
   });
   /* Above three plants a cell drops the emoji for coloured dots and a count. */
   Object.keys(cellCount).forEach(function (key) {
     if (cellCount[key] <= 3) return;
     var xy = key.split(','), c = +xy[0], r = +xy[1];
-    var bx = c * CELL + CELL - 3.4, by = r * CELL + 0.8;
-    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="2.6" height="2.6" rx=".8"/>';
-    out += '<text class="gvp-count" x="' + (bx + 1.3) + '" y="' + (by + 1.32) + '" text-anchor="middle" dominant-baseline="central">' +
+    var bx = c * CELL + CELL - 4.2, by = r * CELL + 0.8;
+    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="3.4" height="3.4" rx=".8"/>';
+    out += '<text class="gvp-count" x="' + (bx + 1.7) + '" y="' + (by + 1.7) + '" text-anchor="middle" dominant-baseline="central">' +
       cellCount[key] + '</text>';
   });
   (ghost || []).forEach(function (p) {
@@ -849,18 +855,18 @@ function css() {
   s.textContent =
     '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
-    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:1.7}' +
+    '.gvp-frame{fill:none}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:var(--map-grid);stroke-width:.12}' +
-    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
-    '.gvp-tint{opacity:.14;stroke:none}' +
-    '.gvp-mark{stroke-width:.14;stroke:var(--map-mark-stroke)}' +
+    '.gvp-grid{stroke:rgba(240,234,216,.12);stroke-width:.12}' +
+    '.gvp-cell{fill:transparent;stroke:var(--map-cell-border);stroke-width:.12}' +
+    '.gvp-tint{opacity:.55;stroke:none}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
     '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +
-    '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
+    '.gvp-count{font-size:2.6px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
     '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
-    '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:var(--map-ruler)}' +
+    '.gvp-ruler{font-size:3.8px;font-weight:700;font-family:var(--font-ui);fill:#e8c96a}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
+    '.gvp-conflict{font-size:4.5px;fill:#ffb020;stroke:#201609;stroke-width:.4px;paint-order:stroke}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
