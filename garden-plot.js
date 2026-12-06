@@ -1746,6 +1746,7 @@ function openPlot(bed) {
   h += '<div id="gvp-sel"></div>';
   h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> growing <span class="gvp-dot plan"></span> planned <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count. Spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += wantPanel(bed);
+  h += indoorPanelHtml(bed);
   h += '<div id="gvp-report">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
@@ -1838,8 +1839,34 @@ function overviewHtml() {
       '<span>' + st.cellsUsed + '/' + st.cellsTotal + ' cells' + (st.conflicts ? ' · ' + st.conflicts + ' conflict' + (st.conflicts === 1 ? '' : 's') : '') + '</span>' +
       '</button>';
   });
-  h += '</div><div class="gvp-actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
+  h += '</div>';
+  h += indoorPanelHtml(null);
+  h += '<div class="gvp-actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   return h;
+}
+function indoorPanelHtml(bedOrNull) {
+  var s = S();
+  var plants = bedOrNull ? placed(bedOrNull) : ((s && s.plants) || []);
+  var g = indoorGroups(plants);
+  var today = iso(new Date());
+  var h = '<div class="' + (bedOrNull ? 'gvp-indoor-compact' : 'gvp-indoor') + '"><b>Start indoors</b>' +
+    '<p class="small">Zone-based estimates from your saved last frost — the packet and the weather still decide. Viewing this list schedules nothing.</p>';
+  if (!g.indoors.length && !g.direct.length) {
+    h += '<p class="small">No planned crops with sowing dates yet.</p></div>';
+    return h;
+  }
+  g.indoors.forEach(function (grp) {
+    h += '<div class="gvp-indoor-row"><span>' + esc(dateLabel(grp.dateISO)) + (grp.dateISO < today ? ' · due' : '') + '</span><span>' +
+      grp.items.map(function (i) { return esc(i.name) + (i.count > 1 ? ' ×' + i.count : '') + ' (' + esc(i.bed) + ')'; }).join(', ') + '</span></div>';
+  });
+  if (g.direct.length) {
+    h += '<b class="gvp-indoor-sub">Direct sow</b>';
+    g.direct.forEach(function (grp) {
+      h += '<div class="gvp-indoor-row"><span>' + esc(dateLabel(grp.dateISO)) + '</span><span>' +
+        grp.items.map(function (i) { return esc(i.name) + (i.count > 1 ? ' ×' + i.count : '') + ' (' + esc(i.bed) + ')'; }).join(', ') + '</span></div>';
+    });
+  }
+  return h + '</div>';
 }
 function overview() {
   modal(overviewHtml());
@@ -2017,7 +2044,11 @@ function css() {
     '.gvp-mark-stage-not-yet{opacity:.25}' +
     '.gvp-mark-stage-done{opacity:.35}' +
     '.gvp-mark-stage-indoors{stroke-dasharray:1.2 .8}' +
-    '.gvp-harvestring{fill:none;stroke:#e3b968;stroke-width:.55;pointer-events:none}';
+    '.gvp-harvestring{fill:none;stroke:#e3b968;stroke-width:.55;pointer-events:none}' +
+    '.gvp-indoor,.gvp-indoor-compact{margin:12px 0;padding:11px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-indoor-row{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}' +
+    '.gvp-indoor-row span:first-child{flex:0 0 auto;color:var(--gold);font-weight:600}' +
+    '.gvp-indoor-sub{display:block;margin-top:10px}';
   document.head.appendChild(s);
 }
 

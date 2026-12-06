@@ -58,6 +58,7 @@ test('indoorGroups separates indoor starts from direct sow', async ({ page }) =>
   expect(allNames).toContain('Brandywine Pink Tomato');
   expect(allNames).toContain('Cal Wonder Bell Pepper');
   expect(groups.direct.flatMap(g => g.items.map(i => i.name))).not.toContain('Brandywine Pink Tomato');
+  expect(groups.indoors[0].items[0].count).toBe(1);
 });
 
 test('whole-garden overview shows the bed and opens its plot', async ({ page }) => {
@@ -99,4 +100,21 @@ test('season scrubber moves a planned tomato through its stages', async ({ page 
   await expect(page.getByRole('dialog')).toContainText('to start indoors');
   await scrub(marks.harvest);
   await expect(page.locator('.gvp-mark-stage-harvest')).toHaveCount(2);
+});
+
+test('indoor panel groups planned tomato and pepper by start week', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'View whole garden' }).click();
+  const panel = page.locator('.gvp-indoor');
+  await expect(panel).toContainText('Start indoors');
+  await expect(panel).toContainText('Brandywine Pink Tomato');
+  await expect(panel).toContainText('Cal Wonder Bell Pepper');
+  await expect(panel).toContainText('North Bed');
+});
+
+test('plot sheet shows the compact indoor panel for its bed', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'Plan a bed' }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect(page.locator('.gvp-indoor-compact')).toContainText('Brandywine Pink Tomato');
 });
