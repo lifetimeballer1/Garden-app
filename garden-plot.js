@@ -169,6 +169,34 @@ function migrateSlots(bed) {
   if (changed) saveH();
 }
 
+/* Kind-normalized companion matching: the kit's avoid lists are written in
+ * labels ("Cabbage family", "Beans") while a variety's c is a specific crop
+ * ("Kale", "Bush Bean"), so compare kinds instead of raw labels. Plants with
+ * no kit variety (custom names) still get a kind from their own name. */
+function kindOfPlant(p) {
+  var v = varietyOf(p);
+  var kind = v ? cropKind(v) : '';
+  return kind || cropKind({ n: p.name });
+}
+function labelKind(label) {
+  return cropKind({ c: label });
+}
+function avoidKinds(entry) {
+  if (!entry || !Array.isArray(entry.avoid)) return [];
+  var out = [];
+  entry.avoid.forEach(function (label) {
+    var kind = labelKind(label);
+    if (kind && out.indexOf(kind) < 0) out.push(kind);
+  });
+  return out;
+}
+function compByKind(kind) {
+  var k = kit();
+  if (!k || !kind || !Array.isArray(k.flat)) return null;
+  var v = k.flat.filter(function (x) { return cropKind(x) === kind; })[0];
+  return v ? k.comp(v) : null;
+}
+
 /* One pair: too close for the wider in-row spacing at their real positions, or
  * on the kit's keep-apart list and within three feet. Null when the pair is fine. */
 function pairIssue(a, b) {
@@ -178,10 +206,11 @@ function pairIssue(a, b) {
   var need = Math.max(spOf(a), spOf(b));
   if (dist < need) return { kind: 'space', dist: dist, need: need,
     text: 'Too tight: ' + a.name + ' and ' + b.name + ' are ' + dist + '" apart; the wider one needs ' + need + '".' };
-  var k = kit(), va = varietyOf(a), vb = varietyOf(b);
-  if (k && va && vb) {
-    var A = k.comp(va), B = k.comp(vb);
-    var apart = (A && A.avoid.indexOf(vb.c) >= 0) || (B && B.avoid.indexOf(va.c) >= 0);
+  var k = kit();
+  if (k) {
+    var ka = kindOfPlant(a), kb = kindOfPlant(b);
+    var ca = compByKind(ka), cb = compByKind(kb);
+    var apart = avoidKinds(ca).indexOf(kb) >= 0 || avoidKinds(cb).indexOf(ka) >= 0;
     if (apart && dist < 36) return { kind: 'keep', dist: dist, need: 36,
       text: 'Keep apart: ' + a.name + ' and ' + b.name + ' (' + dist + '" apart).' };
   }
