@@ -118,3 +118,19 @@ test('plot sheet shows the compact indoor panel for its bed', async ({ page }) =
   await page.getByRole('button', { name: 'Open', exact: true }).first().click();
   await expect(page.locator('.gvp-indoor-compact')).toContainText('Brandywine Pink Tomato');
 });
+
+test('bed switcher moves between beds without closing the sheet', async ({ page }) => {
+  await page.evaluate((bed2) => {
+    var soil = JSON.parse(localStorage.getItem('garden-ai-soil-v1'));
+    soil.beds.push(bed2);
+    localStorage.setItem('garden-ai-soil-v1', JSON.stringify(soil));
+  }, { id: 'bed-2', name: 'South Bed', kind: 'In-ground', l: 10, w: 3, area: 30 });
+  await page.reload();
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'Plan a bed' }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Plot · North Bed');
+  await page.locator('#gvp-bedswitch').selectOption('1');
+  await expect(page.getByRole('dialog')).toContainText('Plot · South Bed');
+  await expect(page.locator('#gvp-svg')).toBeVisible();
+});

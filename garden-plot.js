@@ -1733,6 +1733,13 @@ function openPlot(bed) {
   selC = null; selR = null;
   var d = dims(bed);
   var h = '<h3>Plot · ' + esc(bed.name) + '</h3>';
+  var allBeds = beds();
+  if (allBeds.length > 1) {
+    h += '<label class="gvp-bedswitch"><span>Bed</span><select id="gvp-bedswitch" aria-label="Switch bed">' +
+      allBeds.map(function (b, i) {
+        return '<option value="' + i + '"' + (b.id === bed.id || (!bed.id && b.name === bed.name) ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+      }).join('') + '</select></label>';
+  }
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
     ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
@@ -1764,6 +1771,8 @@ function openPlot(bed) {
       if (selC != null && selR != null) selectCell(selC, selR, bed);
     };
   }
+  var bedSel = document.getElementById('gvp-bedswitch');
+  if (bedSel) bedSel.onchange = function () { gv7BedSwitch(+this.value); };
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) {
     canvas.addEventListener('click', function (e) {
@@ -2048,7 +2057,9 @@ function css() {
     '.gvp-indoor,.gvp-indoor-compact{margin:12px 0;padding:11px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
     '.gvp-indoor-row{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}' +
     '.gvp-indoor-row span:first-child{flex:0 0 auto;color:var(--gold);font-weight:600}' +
-    '.gvp-indoor-sub{display:block;margin-top:10px}';
+    '.gvp-indoor-sub{display:block;margin-top:10px}' +
+    '.gvp-bedswitch{display:flex;align-items:center;gap:9px;margin:8px 0}' +
+    '.gvp-bedswitch select{flex:1 1 auto;min-height:42px;padding:9px 12px;background:var(--panel-sunk);color:var(--text);border:1px solid var(--line2);border-radius:12px}';
   document.head.appendChild(s);
 }
 
@@ -2074,6 +2085,7 @@ window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;
 window.gv7Overview = overview;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
+window.gv7BedSwitch = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
 window.gv7StageOn = stageOn;
 window.gv7IndoorGroups = indoorGroups;
