@@ -181,20 +181,34 @@ function kindOfPlant(p) {
 function labelKind(label) {
   return cropKind({ c: label });
 }
+/* Memoized by entry object: kit comp entries are long-lived, and pairIssue
+ * would otherwise re-derive the same label kinds on every pair check. */
+var avoidKindsCache = typeof WeakMap === 'function' ? new WeakMap() : null;
 function avoidKinds(entry) {
   if (!entry || !Array.isArray(entry.avoid)) return [];
+  if (avoidKindsCache) {
+    var hit = avoidKindsCache.get(entry);
+    if (hit) return hit;
+  }
   var out = [];
   entry.avoid.forEach(function (label) {
     var kind = labelKind(label);
     if (kind && out.indexOf(kind) < 0) out.push(kind);
   });
+  if (avoidKindsCache) avoidKindsCache.set(entry, out);
   return out;
 }
+/* Memoized by kind: without this every pair check rescans kit.flat. */
+var compCache = {};
 function compByKind(kind) {
+  if (!kind) return null;
+  if (Object.prototype.hasOwnProperty.call(compCache, kind)) return compCache[kind];
   var k = kit();
-  if (!k || !kind || !Array.isArray(k.flat)) return null;
+  if (!k || !Array.isArray(k.flat)) return null;
   var v = k.flat.filter(function (x) { return cropKind(x) === kind; })[0];
-  return v ? k.comp(v) : null;
+  var entry = v ? k.comp(v) : null;
+  compCache[kind] = entry;
+  return entry;
 }
 
 /* One pair: too close for the wider in-row spacing at their real positions, or
@@ -456,11 +470,19 @@ function wantArea(bed) {
   wantCols = clampInt(wantCols == null ? d.cols : wantCols, 1, d.cols);
   return { R: wantRows, C: wantCols };
 }
-/* Height in inches for ordering/scoring only: kit hw values of 3 or more are
- * read as feet and converted, smaller values are already inches. */
+/* Height in inches by crop kind, for ordering/scoring only. (The kit's `hw`
+ * field is harvest-window weeks, not height, so heights come from this table
+ * keyed by cropKind; unknown kinds default to 18.) */
+var KIND_HEIGHTS = {
+  tomato: 72, pepper: 30, eggplant: 36, brassica: 24, bokchoy: 12, lettuce: 8,
+  spinach: 8, arugula: 6, chard: 14, celery: 20, carrot: 8, beet: 10,
+  turnip: 10, radish: 6, onion: 18, pea: 60, bean: 72, okra: 60, squash: 18,
+  cucumber: 72, melon: 12, wintersquash: 18, corn: 96, basil: 18, oregano: 20,
+  thyme: 12, cilantro: 14
+};
 function heightIn(v) {
-  var hw = v && +v.hw > 0 ? +v.hw : 0;
-  return hw >= 3 ? hw * 12 : hw;
+  var h = KIND_HEIGHTS[cropKind(v)];
+  return h == null ? 18 : h;
 }
 /* The candidate crop's good-companion kinds, labels normalized via labelKind. */
 function goodKindsOf(v) {
@@ -484,6 +506,10 @@ var BORDER_KINDS = ['squash', 'cucumber', 'melon', 'wintersquash'];
 function arrangePlan(bed, area) {
   var R = area.R, C = area.C;
   var placedList = placed(bed).slice();
+  /* Placed kinds/positions precomputed once and appended as plants are
+   * placed, so scoring never re-derives them per candidate per neighbour. */
+  var placedKinds = placedList.map(function (p) { return kindOfPlant(p); });
+  var placedPos = placedList.map(function (p) { return posOf(p); });
   var take = [], total = 0;
   var crops = want.map(function (w) {
     var v = cropByKey(w.k);
@@ -492,22 +518,32 @@ function arrangePlan(bed, area) {
     total += n;
     return { v: v, total: n, placed: 0, missing: n };
   });
+  /* Per-variety scoring data computed once per crop (not per instance):
+   * kind, height from the kind table, good-kind set, slots, border flag. */
+  var meta = crops.map(function (info) {
+    if (!info) return null;
+    var kind = cropKind(info.v), goodSet = {};
+    goodKindsOf(info.v).forEach(function (k) { goodSet[k] = 1; });
+    return {
+      kind: kind, h: heightIn(info.v), goodSet: goodSet,
+      slots: gridSlots(info.v), border: BORDER_KINDS.indexOf(kind) >= 0
+    };
+  });
   var instances = [];
   want.forEach(function (w, i) {
     var info = crops[i];
     if (!info) return;
-    for (var j = 0; j < info.total; j++) instances.push({ v: info.v, info: info, order: i, seq: instances.length });
+    for (var j = 0; j < info.total; j++) instances.push({ v: info.v, info: info, meta: meta[i], order: i, seq: instances.length });
   });
   instances.sort(function (a, b) {
     var sa = +a.v.sp || 0, sb = +b.v.sp || 0;
     if (sb !== sa) return sb - sa;
-    var ha = heightIn(a.v), hb = heightIn(b.v);
-    if (hb !== ha) return hb - ha;
+    if (b.meta.h !== a.meta.h) return b.meta.h - a.meta.h;
     if (a.order !== b.order) return a.order - b.order;
     return a.seq - b.seq;
   });
   instances.forEach(function (inst) {
-    var v = inst.v, h = heightIn(v), kind = cropKind(v), goodKinds = goodKindsOf(v), slots = gridSlots(v);
+    var v = inst.v, h = inst.meta.h, kind = inst.meta.kind, goodSet = inst.meta.goodSet, slots = inst.meta.slots;
     var best = null, bestScore = -Infinity;
     for (var r = 0; r < R; r++) {
       for (var c = 0; c < C; c++) {
@@ -519,17 +555,17 @@ function arrangePlan(bed, area) {
           }
           if (blocked) continue;
           var pc = posOf(cand), score = 0;
-          placedList.forEach(function (p) {
-            var pp = posOf(p), dx = pc.x - pp.x, dy = pc.y - pp.y;
+          for (var pi = 0; pi < placedList.length; pi++) {
+            var pp = placedPos[pi], dx = pc.x - pp.x, dy = pc.y - pp.y;
             if (Math.sqrt(dx * dx + dy * dy) <= 24) {
-              var pk = kindOfPlant(p);
-              if (pk && goodKinds.indexOf(pk) >= 0) score += 50;
+              var pk = placedKinds[pi];
+              if (pk && goodSet[pk]) score += 50;
               if (pk && kind && pk === kind) score += 2;
             }
-          });
+          }
           if (h >= 36) score += (R - 1 - r) * Math.min(10, h / 6);
           if (h <= 12) score += r * 2;
-          if (BORDER_KINDS.indexOf(kind) >= 0 && (r === 0 || r === R - 1 || c === 0 || c === C - 1)) score += 5;
+          if (inst.meta.border && (r === 0 || r === R - 1 || c === 0 || c === C - 1)) score += 5;
           if (score > bestScore) { bestScore = score; best = { p: cand, v: v }; }
         }
       }
@@ -537,6 +573,8 @@ function arrangePlan(bed, area) {
     if (best) {
       take.push(best);
       placedList.push(best.p);
+      placedKinds.push(kind);
+      placedPos.push(posOf(best.p));
       inst.info.placed++;
     }
   });
