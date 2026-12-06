@@ -79,3 +79,24 @@ test('overview with no sized beds offers to add one', async ({ page }) => {
   await page.getByRole('button', { name: 'View whole garden' }).click();
   await expect(page.getByRole('dialog')).toContainText('No garden bed has a length and width yet');
 });
+
+test('season scrubber moves a planned tomato through its stages', async ({ page }) => {
+  const marks = await page.evaluate(() => {
+    const pl = window.GV6.plan(window.GV6.flat.find(x => x.k === 'tom-brandywine'));
+    const jan1 = new Date(pl.year, 0, 1);
+    const dayOf = (d) => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - jan1) / 864e5);
+    return { indoors: dayOf(pl.sowIn) + 3, harvest: dayOf(pl.h0) + 3 };
+  });
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'Plan a bed' }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  const scrub = (day) => page.locator('#gvp-season').evaluate((el, v) => {
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, String(day));
+  await scrub(marks.indoors);
+  await expect(page.locator('.gvp-mark-stage-indoors')).toHaveCount(2);
+  await expect(page.getByRole('dialog')).toContainText('to start indoors');
+  await scrub(marks.harvest);
+  await expect(page.locator('.gvp-mark-stage-harvest')).toHaveCount(2);
+});

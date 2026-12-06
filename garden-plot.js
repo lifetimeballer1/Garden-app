@@ -13,7 +13,7 @@
 if (window.__gv7) return;
 window.__gv7 = true;
 
-var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
+var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null, seasonDate = null;
 var gvpOverlay = 'off', gvpShadeDate = '', gvpUndoStack = [];
 var gvpDrag = null, gvpSuppressTap = false;
 var gvpZoom = null;
@@ -482,6 +482,7 @@ function svg(bed) {
     /* Marks are compact, not full footprints: a 30" tomato would otherwise
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
+    var stage = seasonDate ? stageOn(p, seasonDate) : '';
     var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2), dp.n === 2 ? 3.1 : dp.n === 3 ? 2.7 : 5.6);
     var fillOp = planOnly ? (many ? .5 : .3) : (many ? .95 : .5);
     /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
@@ -504,10 +505,13 @@ function svg(bed) {
           '" fill="none" ' + hstroke + '/>';
       }
     }
-    out += '<circle class="gvp-mark ' + state + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
+    out += '<circle class="gvp-mark ' + state + (stage ? ' gvp-mark-stage-' + stage : '') + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
       '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
+    if (stage === 'harvest') {
+      out += '<circle class="gvp-harvestring" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 0.9).toFixed(2) + '"><title>' + esc(p.name) + ' · harvesting</title></circle>';
+    }
     if (!many) {
       /* Glyphs stay unclipped so an edge plant is not cut in half. */
       var fs = Math.min(6.8, rad * (dp.n > 1 ? 1.45 : 1.25));
@@ -575,6 +579,33 @@ function report(bed) {
   return h;
 }
 
+function seasonYearNow() {
+  var k = kit();
+  if (k && k.flat && k.flat[0] && typeof k.plan === 'function') return k.plan(k.flat[0]).year;
+  return new Date().getFullYear();
+}
+function seasonSummary(bed, date) {
+  var out = { 'not-yet': 0, indoors: 0, growing: 0, harvest: 0, done: 0, unknown: 0 };
+  placed(bed).forEach(function (p) { out[stageOn(p, date)]++; });
+  return out;
+}
+function seasonLine(bed, date) {
+  var s = seasonSummary(bed, date), parts = [];
+  if (s.indoors) parts.push(s.indoors + ' to start indoors');
+  if (s.growing) parts.push(s.growing + ' planned/growing');
+  if (s.harvest) parts.push(s.harvest + ' harvesting');
+  return 'On ' + dateLabel(iso(dayOnly(date))) + (new Date().getFullYear() !== date.getFullYear() ? ' ' + date.getFullYear() : '') +
+    ': ' + (parts.length ? parts.join(' · ') : 'nothing scheduled');
+}
+function timelineHtml(idPrefix) {
+  var y = seasonYearNow();
+  var cur = seasonDate || new Date();
+  var dayIndex = Math.max(0, Math.min(364, Math.round((dayOnly(cur) - new Date(y, 0, 1)) / 864e5)));
+  return '<div class="gvp-seasonbar"><label for="' + idPrefix + '-season">Season</label>' +
+    '<input type="range" id="' + idPrefix + '-season" min="0" max="364" step="1" value="' + dayIndex + '" aria-describedby="' + idPrefix + '-seasonline">' +
+    '<span id="' + idPrefix + '-seasonline" class="gvp-seasonline"></span></div>';
+}
+
 function refresh(bed) {
   var c = document.getElementById('gvp-canvas');
   if (c) c.innerHTML = svg(bed);
@@ -583,6 +614,8 @@ function refresh(bed) {
   var st = document.getElementById('gvp-stats');
   if (st) st.innerHTML = stats(bed);
   syncWant(bed);
+  var sl = document.getElementById('gvp-seasonline');
+  if (sl) sl.textContent = seasonLine(bed, seasonDate || new Date());
   syncUndoBtn();
 }
 
@@ -1707,6 +1740,7 @@ function openPlot(bed) {
     '<button class="gxbtn" id="gvp-undo-btn" onclick="gv7Undo()" disabled>Undo</button></div>';
   h += overlayControls();
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
+  h += timelineHtml('gvp');
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
   h += '<p class="small gvp-overlay-legend" id="gvp-overlay-legend"' + (overlayLegend() ? '' : ' hidden') + '>' + esc(overlayLegend()) + '</p>';
   h += '<div id="gvp-sel"></div>';
@@ -1746,6 +1780,8 @@ function openPlot(bed) {
     canvas.addEventListener('pointercancel', zoomPointerCancel);
     canvas.addEventListener('pointercancel', dragPointerCancel);
   }
+  var seasonInput = document.getElementById('gvp-season');
+  if (seasonInput) seasonInput.addEventListener('input', function () { gv7SeasonDay(+this.value); });
   syncUndoBtn();
 }
 
@@ -1789,7 +1825,7 @@ function overviewHtml() {
       '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   }
   var maxArea = Math.max.apply(null, bs.map(function (b) { return (+b.w || 1) * (+b.l || 1); }));
-  var h = '<h3>Whole garden</h3><p class="small">Every sized bed, to scale. Tap a bed to open its plan.</p><div class="gvp-overview">';
+  var h = '<h3>Whole garden</h3><p class="small">Every sized bed, to scale. Tap a bed to open its plan.</p>' + timelineHtml('gvo') + '<div class="gvp-overview">';
   bs.forEach(function (b, i) {
     var st = overviewStats(b);
     var share = Math.round(28 + 44 * Math.sqrt(((+b.w || 1) * (+b.l || 1)) / maxArea));
@@ -1805,7 +1841,16 @@ function overviewHtml() {
   h += '</div><div class="gvp-actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   return h;
 }
-function overview() { modal(overviewHtml()); }
+function overview() {
+  modal(overviewHtml());
+  var inp = document.getElementById('gvo-season'), line = document.getElementById('gvo-seasonline');
+  var draw = function () {
+    var base = new Date(seasonYearNow(), 0, 1); base.setDate(base.getDate() + (+inp.value || 0));
+    seasonDate = base;
+    if (line) line.textContent = 'Season: ' + dateLabel(iso(dayOnly(base))) + ' ' + base.getFullYear() + ' — open a bed to see stage marks';
+  };
+  if (inp) { inp.addEventListener('input', draw); draw(); }
+}
 
 /* One-time prompt for crops saved as Planned before Planned meant "not planted". */
 function legacyPlans() {
@@ -1964,7 +2009,15 @@ function css() {
     '.gvp-overview{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}' +
     '.gvp-tile{flex:1 1 28%;min-width:104px;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);color:var(--text);cursor:pointer;text-align:left}' +
     '.gvp-tile b{font-family:var(--font-display);font-size:15px}' +
-    '.gvp-tile span{font-size:11px;color:var(--muted)}';
+    '.gvp-tile span{font-size:11px;color:var(--muted)}' +
+    '.gvp-seasonbar{display:flex;align-items:center;gap:9px;margin:10px 0 2px}' +
+    '.gvp-seasonbar label{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted)}' +
+    '.gvp-seasonbar input[type=range]{flex:1 1 auto;min-height:40px}' +
+    '.gvp-seasonline{font-size:12px;color:var(--text-soft)}' +
+    '.gvp-mark-stage-not-yet{opacity:.25}' +
+    '.gvp-mark-stage-done{opacity:.35}' +
+    '.gvp-mark-stage-indoors{stroke-dasharray:1.2 .8}' +
+    '.gvp-harvestring{fill:none;stroke:#e3b968;stroke-width:.55;pointer-events:none}';
   document.head.appendChild(s);
 }
 
@@ -1993,6 +2046,12 @@ window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
 window.gv7StageOn = stageOn;
 window.gv7IndoorGroups = indoorGroups;
+window.gv7SeasonDay = function (n) {
+  var base = new Date(seasonYearNow(), 0, 1);
+  base.setDate(base.getDate() + (+n || 0));
+  seasonDate = base;
+  if (currentBed) refresh(currentBed);
+};
 window.gv7AddWant = function () {
   var bed = currentBed, k = kit();
   if (!bed || !k) return;
