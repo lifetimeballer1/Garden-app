@@ -608,9 +608,23 @@ function selectCell(c, r, bed) {
       ? 'Adding ' + esc(pv.n) + ' · ' + pv.sp + '" in-row · ' + free.length + ' fit here'
       : 'No free spot for ' + esc(pv.n) + ' at ' + pv.sp + '" in this cell';
   }
+  /* Neighbour line per distinct kind shown in the cell (the panel aggregates
+   * ×n repeats of one variety, so one line per kind, not per record). */
+  var neighLine = '', seenKinds = [];
+  group.forEach(function (p) {
+    var kind = kindOfPlant(p);
+    if (!kind || seenKinds.indexOf(kind) >= 0) return;
+    seenKinds.push(kind);
+    var entry = compByKind(kind);
+    if (!entry) return;
+    neighLine += '<p class="small">Good beside: ' +
+      (entry.good || []).slice(0, 3).map(function (x) { return esc(x); }).join(', ') +
+      '. Keep apart: ' +
+      (entry.avoid || []).slice(0, 3).map(function (x) { return esc(x); }).join(', ') + '.</p>';
+  });
   box.innerHTML = '<div class="gvp-selcard"><div><b>' + label + '</b> <span class="small">cell ' + (c + 1) + ',' + (r + 1) +
     ' · ' + group.length + ' plant' + (group.length === 1 ? '' : 's') + ' · ' + stageText + '</span></div>' +
-    (addLine ? '<div class="small gvp-addline">' + addLine + '</div>' : '') +
+    (addLine ? '<div class="small gvp-addline">' + addLine + '</div>' : '') + neighLine +
     '<div class="gvp-actions">' +
     (free.length ? '<button class="gxbtn primary" onclick="gv7AddHere()">Add another</button>' : '') +
     (free.length > 1 ? '<button class="gxbtn" onclick="gv7AddHere(true)">Fill +' + free.length + '</button>' : '') +

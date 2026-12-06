@@ -27,6 +27,24 @@ async function openBed(page, plants) {
   await expect(page.locator('#gvp-canvas')).toBeVisible();
 }
 
+/* Screen point of a cell centre, mapped through the SVG so the ruler margin
+ * does not shift the tap. Fails when the pinned picker would cover the cell.
+ * (Same helper pattern as plot-sheet.spec.js.) */
+async function cellPoint(page, c, r) {
+  await page.locator('#gvp-canvas').scrollIntoViewIfNeeded();
+  const point = await page.evaluate(({ c, r }) => {
+    const svg = document.getElementById('gvp-svg');
+    const p = svg.createSVGPoint();
+    p.x = c * 12 + 6;
+    p.y = r * 12 + 6;
+    const screen = p.matrixTransform(svg.getScreenCTM());
+    return { x: screen.x, y: screen.y };
+  }, { c, r });
+  const barBottom = await page.evaluate(() => document.querySelector('.gvp-plantbar').getBoundingClientRect().bottom);
+  expect(point.y, 'the tapped cell should sit below the pinned picker').toBeGreaterThan(barBottom + 4);
+  return point;
+}
+
 test.use({ viewport: { width: 390, height: 844 } });
 
 test('pepper and bean 33 inches apart are flagged keep apart', async ({ page }) => {
@@ -68,4 +86,14 @@ test('tomato and basil 33 inches apart have no keep-apart conflict', async ({ pa
   ]);
   await expect(page.locator('#gvp-report')).not.toContainText('Keep apart');
   await expect(page.locator('#gvp-report li.keep')).toHaveCount(0);
+});
+
+test('tapping the tomato cell shows good beside neighbours in the panel', async ({ page }) => {
+  await openBed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [1, 1], 0, 30)
+  ]);
+  const point = await cellPoint(page, 1, 1);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('#gvp-sel')).toContainText('Good beside:');
+  await expect(page.locator('#gvp-sel')).toContainText('Basil');
 });
