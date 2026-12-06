@@ -302,6 +302,39 @@ function cropColor(v) {
   return CROP_FALLBACK[h % CROP_FALLBACK.length];
 }
 
+/* Harvest timing (spec §6): a valid harvestDate wins, else plantedDate plus
+ * the variety dtm midpoint (defensive read: array -> mean of its finite
+ * bounds, scalar -> itself, missing -> null). Planned plants never ring. */
+function isoDayMs(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null;
+  var p = String(s).split('-'), y = +p[0], m = +p[1], d = +p[2];
+  var t = Date.UTC(y, m - 1, d), dt = new Date(t);
+  return (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) ? t : null;
+}
+function dtmMidOf(p) {
+  var v = varietyOf(p);
+  if (!v) return null;
+  var vals = (Array.isArray(v.dtm) ? v.dtm : [v.dtm])
+    .filter(function (n) { return n !== null && n !== '' && isFinite(+n); })
+    .map(function (n) { return +n; });
+  if (!vals.length) return null;
+  return Math.round(vals.reduce(function (a, n) { return a + n; }, 0) / vals.length);
+}
+function harvestBucket(p, today) {
+  if (!p) return 'unknown';
+  if (/^planned$/i.test(String(p.stage || '').trim())) return 'planned';
+  var target = isoDayMs(p.harvestDate);
+  if (target == null) {
+    var planted = isoDayMs(p.plantedDate), mid = dtmMidOf(p);
+    if (planted == null || mid == null) return 'unknown';
+    target = planted + mid * 86400000;
+  }
+  var now = isoDayMs(typeof today === 'string' ? today : today instanceof Date ? iso(today) : '');
+  if (now == null) now = isoDayMs(iso(new Date()));
+  var left = Math.round((target - now) / 86400000);
+  return left <= 0 ? 'ready' : left <= 7 ? 'soon' : 'growing';
+}
+
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
   var PAD = 7.5; /* inches of margin for the row and column rulers */
@@ -375,6 +408,17 @@ function svg(bed) {
     if (gvpOverlay === 'spacing' && !many) {
       out += '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
         '" fill="none" stroke="rgba(240,234,216,.75)" stroke-width=".35" stroke-dasharray="1.8 1.2"/>';
+    }
+    if (gvpOverlay === 'harvest') {
+      var hb = harvestBucket(p);
+      var hcls = hb === 'ready' ? 'gvp-hready' : hb === 'soon' ? 'gvp-hsoon' : hb === 'growing' ? 'gvp-hgrow' : '';
+      if (hcls) {
+        var hstroke = hb === 'ready' ? 'stroke="#ffb020" stroke-width=".8"' :
+          hb === 'soon' ? 'stroke="#8fd694" stroke-width=".5" stroke-dasharray="1.8 1.2"' :
+          'stroke="rgba(240,234,216,.35)" stroke-width=".35"';
+        out += '<circle class="' + hcls + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 0.9).toFixed(2) +
+          '" fill="none" ' + hstroke + '/>';
+      }
     }
     out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
@@ -456,8 +500,7 @@ function refresh(bed) {
   syncWant(bed);
 }
 
-/* Overlay legend line per mode; the harvest string is finalized with its
- * branch in Task 3. */
+/* Overlay legend line per mode (final strings, spec §§4-6). */
 function overlayLegend(mode) {
   var m = mode == null ? gvpOverlay : mode;
   if (m === 'spacing') return 'Dashed circle = spacing the plant needs.';
@@ -500,6 +543,7 @@ window.gv7ShadeDateChange = function (el) {
   if (currentBed) refresh(currentBed);
   syncOverlayChrome();
 };
+window.gv7HarvestBucket = harvestBucket;
 window.gv7SunAt = sunAt;
 window.gv7SunVectors = sunVectors;
 window.gv7ShadeZones = shadeZones;
@@ -1385,6 +1429,9 @@ function css() {
     '.gvp-shadedate[hidden]{display:none}' +
     '.gvp-shadedate input{min-height:40px;padding:7px 9px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-sunk);color:inherit;font-size:15px}' +
     '.gvp-ring-spacing{fill:none;stroke:rgba(240,234,216,.75);stroke-width:.35;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +
+    '.gvp-hsoon{fill:none;stroke:#8fd694;stroke-width:.5;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hgrow{fill:none;stroke:rgba(240,234,216,.35);stroke-width:.35}' +
     '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
@@ -1532,7 +1579,7 @@ window.gv7RenameBed = function (id, oldName, newName) {
   if (changed) saveH();
 };
 
-window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings};
+window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings,harvestBucket:harvestBucket};
 css();
 window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();

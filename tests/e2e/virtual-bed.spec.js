@@ -237,3 +237,78 @@ test('sun vectors point north at midday and winter shadows are longer than summe
   expect(props.winter[0].lenFactor).toBeGreaterThan(props.summer[0].lenFactor);
   expect(props.winter[1].lenFactor).toBeGreaterThan(props.summer[1].lenFactor);
 });
+
+test('harvest overlay rings ready, soon and growing plants, leaving planned and undated plants bare', async ({ page }) => {
+  const day = delta => {
+    const d = new Date();
+    d.setDate(d.getDate() + delta);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const tom = (id, cell) => plant(id, 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', cell, 0, 30);
+  /* Brandywine dtm [78,90] -> mid 84 days. */
+  const ready = tom('ready', [0, 0]); ready.plantedDate = day(-90);
+  const soon = tom('soon', [1, 0]); soon.plantedDate = day(-10); soon.harvestDate = day(3);
+  const growing = tom('growing', [2, 0]); growing.plantedDate = day(-10);
+  const planned = tom('planned', [3, 0]); planned.stage = 'Planned'; planned.plantedDate = day(-90);
+  const undated = tom('undated', [0, 1]);
+  const fallback = tom('fallback', [1, 1]); fallback.harvestDate = 'not-a-date'; fallback.plantedDate = day(-90);
+  const invalidOnly = tom('invalid', [2, 1]); invalidOnly.harvestDate = '2026-02-30';
+  const custom = plant('custom', 'Mystery Herb', '🌱', null, [3, 1], 0); custom.plantedDate = day(-90);
+  await seed(page, [ready, soon, growing, planned, undated, fallback, invalidOnly, custom]);
+  await openBed(page);
+
+  await expect(page.locator('#gvp-svg .gvp-hready')).toHaveCount(0);
+
+  await page.locator('#gvp-overlay-harvest').click();
+  await expect(page.locator('#gvp-overlay-harvest')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#gvp-overlay-legend')).toHaveText('Gold ring = ready · green dash = within a week · faint = growing');
+
+  await expect(page.locator('#gvp-svg .gvp-hready')).toHaveCount(2);
+  await expect(page.locator('#gvp-svg .gvp-hsoon')).toHaveCount(1);
+  await expect(page.locator('#gvp-svg .gvp-hgrow')).toHaveCount(1);
+
+  /* Rings sit at each plant's display centre (cell centre, tomato rad 5.6 + 0.9 = 6.5);
+   * the planned, undated, invalid-only and no-variety plants have none. */
+  const rings = await page.locator('#gvp-svg').evaluate(svg => Array.from(
+    svg.querySelectorAll('.gvp-hready,.gvp-hsoon,.gvp-hgrow')).map(el => ({
+      cls: el.getAttribute('class'), cx: +el.getAttribute('cx'), cy: +el.getAttribute('cy'), r: +el.getAttribute('r')
+    })));
+  expect(rings).toEqual([
+    { cls: 'gvp-hready', cx: 6, cy: 6, r: 6.5 },
+    { cls: 'gvp-hsoon', cx: 18, cy: 6, r: 6.5 },
+    { cls: 'gvp-hgrow', cx: 30, cy: 6, r: 6.5 },
+    { cls: 'gvp-hready', cx: 18, cy: 18, r: 6.5 }
+  ]);
+
+  /* The ring sits under the plant disc in the SVG. */
+  const ringBeforeDisc = await page.locator('#gvp-svg .gvp-hready').first().evaluate(el => {
+    const disc = el.closest('svg').querySelector('.gvp-mark');
+    return !!(disc && (el.compareDocumentPosition(disc) & Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  expect(ringBeforeDisc).toBe(true);
+
+  /* Bucket boundaries against a fixed today: planted 2026-01-01 + dtm mid 84 = 2026-03-26. */
+  const buckets = await page.evaluate(() => {
+    const B = window.GV7.harvestBucket;
+    const tomP = { plotKey: 'tom-brandywine', stage: 'Growing', plantedDate: '2026-01-01' };
+    window.GV6.flat.push({ k: 'fake-scalar', n: 'Fake Scalar', dtm: 84 });
+    window.GV6.flat.push({ k: 'fake-nodtm', n: 'Fake NoDtm' });
+    return {
+      past: B(tomP, '2026-03-27'), onTarget: B(tomP, '2026-03-26'),
+      oneOut: B(tomP, '2026-03-25'), sevenOut: B(tomP, '2026-03-19'), eightOut: B(tomP, '2026-03-18'),
+      harvestWins: B({ plotKey: 'tom-brandywine', stage: 'Growing', plantedDate: '2026-01-01', harvestDate: '2026-04-02' }, '2026-03-26'),
+      invalidFallsBack: B({ plotKey: 'tom-brandywine', stage: 'Growing', plantedDate: '2026-01-01', harvestDate: '2026-02-30' }, '2026-03-26'),
+      planned: B({ plotKey: 'tom-brandywine', stage: 'Planned', plantedDate: '2026-01-01', harvestDate: '2026-01-01' }, '2026-03-26'),
+      noDates: B({ plotKey: 'tom-brandywine', stage: 'Growing' }, '2026-03-26'),
+      invalidPlanted: B({ plotKey: 'tom-brandywine', stage: 'Growing', plantedDate: 'junk' }, '2026-03-26'),
+      noVariety: B({ name: 'Mystery Herb', stage: 'Growing', plantedDate: '2026-01-01' }, '2026-03-26'),
+      scalarDtm: B({ plotKey: 'fake-scalar', stage: 'Growing', plantedDate: '2026-01-01' }, '2026-03-26'),
+      missingDtm: B({ plotKey: 'fake-nodtm', stage: 'Growing', plantedDate: '2026-01-01' }, '2026-03-26')
+    };
+  });
+  expect(buckets).toEqual({
+    past: 'ready', onTarget: 'ready', oneOut: 'soon', sevenOut: 'soon', eightOut: 'growing',
+    harvestWins: 'soon', invalidFallsBack: 'ready', planned: 'planned', noDates: 'unknown',
+    invalidPlanted: 'unknown', noVariety: 'unknown', scalarDtm: 'ready', missingDtm: 'unknown'
+  });
+});
