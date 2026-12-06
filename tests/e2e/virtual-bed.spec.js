@@ -50,6 +50,54 @@ async function stepWant(page, namePattern, label, times) {
   for (let i = 0; i < times; i++) await btn.click();
 }
 
+/* Screen point of a cell centre via the SVG CTM (same helper as plot-sheet.spec.js). */
+async function cellPoint(page, c, r) {
+  await page.locator('#gvp-canvas').scrollIntoViewIfNeeded();
+  const point = await page.evaluate(({ c, r }) => {
+    const svg = document.getElementById('gvp-svg');
+    const p = svg.createSVGPoint();
+    p.x = c * 12 + 6;
+    p.y = r * 12 + 6;
+    const screen = p.matrixTransform(svg.getScreenCTM());
+    return { x: screen.x, y: screen.y };
+  }, { c, r });
+  const barBottom = await page.evaluate(() => document.querySelector('.gvp-plantbar').getBoundingClientRect().bottom);
+  expect(point.y, 'the tapped cell should sit below the pinned picker').toBeGreaterThan(barBottom + 4);
+  return point;
+}
+
+/* CDP mouse long-press drag: down on the source point, hold past the 250ms
+ * lift threshold, move to the target point, release. */
+async function dragFromTo(page, from, to) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  await page.mouse.move(to.x, to.y);
+  await page.mouse.up();
+}
+
+/* Records the CDP mouse pointerId so synthetic pointer events below can be
+ * addressed to the in-flight drag (the handlers ignore other pointerIds). */
+async function recordPointerId(page) {
+  await page.evaluate(() => {
+    window.__dragPid = null;
+    document.getElementById('gvp-canvas').addEventListener('pointerdown', e => { window.__dragPid = e.pointerId; }, { once: true });
+  });
+}
+async function dispatchPointer(page, type, x, y) {
+  const pid = await page.evaluate(() => window.__dragPid);
+  await page.evaluate(({ type, pid, x, y }) => {
+    const mark = document.querySelector('.gvp-mark[data-pid="tom"]');
+    mark.dispatchEvent(new PointerEvent(type, { pointerId: pid, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+  }, { type, pid, x, y });
+}
+
+/* The four tile numbers, with the cells tile flattened to "used/total". */
+async function tileValues(page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll('#gvp-stats .gvp-stat'))
+    .map(el => el.querySelector('b').textContent.replace(/\s+/g, '')));
+}
+
 test.use({ viewport: { width: 390, height: 844 } });
 
 test('a left north edge puts arranged tomatoes west of cabbage', async ({ page }) => {
@@ -311,4 +359,206 @@ test('harvest overlay rings ready, soon and growing plants, leaving planned and 
     harvestWins: 'soon', invalidFallsBack: 'ready', planned: 'planned', noDates: 'unknown',
     invalidPlanted: 'unknown', noVariety: 'unknown', scalarDtm: 'ready', missingDtm: 'unknown'
   });
+});
+
+test('long-press drag moves a tomato from cell (0,0) to cell (2,1)', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30)
+  ]);
+  await openBed(page);
+
+  const from = await cellPoint(page, 0, 0);
+  const to = await cellPoint(page, 2, 1);
+  await dragFromTo(page, from, to);
+
+  const moved = await page.evaluate(() => window.S.plants[0]);
+  expect(moved.plotCell).toEqual([2, 1]);
+  await expect(page.locator('#gvp-svg .gvp-mark[data-pid="tom"]')).toHaveAttribute('data-cell', '2,1');
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(0);
+});
+
+test('dropping a dragged tomato into a cell with no free slot leaves it unmoved and toasts', async ({ page }) => {
+  /* Tomato spacing is 30", so capFor gives a tomato exactly one grid slot per
+   * 12" cell (slot 0). A tomato already standing at slot 0 of the target cell
+   * sits 0" from the only candidate point, so pairIssue rejects that slot
+   * (0 < 30) and no free slot remains — a deterministic one-plant blocker,
+   * no packed cell needed. */
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30),
+    plant('blocker', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [2, 1], 0, 30)
+  ]);
+  await openBed(page);
+
+  const from = await cellPoint(page, 0, 0);
+  const to = await cellPoint(page, 2, 1);
+  await dragFromTo(page, from, to);
+
+  const plants = await page.evaluate(() => window.S.plants);
+  expect(plants.find(p => p.id === 'tom').plotCell).toEqual([0, 0]);
+  await expect(page.locator('#toast')).toContainText('No room for Brandywine Pink Tomato in that cell');
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(0);
+});
+
+test('a lifted drag drops in the pointerup cell, not the last pointermove cell', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30)
+  ]);
+  await openBed(page);
+  await recordPointerId(page);
+
+  const from = await cellPoint(page, 0, 0);
+  const mid = await cellPoint(page, 1, 0);
+  const to = await cellPoint(page, 2, 1);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  /* Last real move hovers cell (1,0); the up arrives at (2,1) with no
+   * intervening move (coalesced), so the drop must follow the up coords. */
+  await page.mouse.move(mid.x, mid.y);
+  await dispatchPointer(page, 'pointerup', to.x, to.y);
+  await page.mouse.move(to.x, to.y);
+  await page.mouse.up();
+
+  const plants = await page.evaluate(() => window.S.plants);
+  expect(plants).toHaveLength(1);
+  expect(plants[0].plotCell).toEqual([2, 1]);
+});
+
+test('pointercancel mid-drag leaves the plant unmoved and the following tap still selects it', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [0, 0], 0, 30)
+  ]);
+  await openBed(page);
+  await recordPointerId(page);
+
+  const from = await cellPoint(page, 0, 0);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(1);
+
+  await dispatchPointer(page, 'pointercancel', from.x, from.y);
+  await expect(page.locator('.gvp-dragghost')).toHaveCount(0);
+
+  /* Releasing the still-down CDP pointer fires the click for this down/up
+   * pair immediately — inside any 400ms suppression window. A cancel must
+   * not suppress it: the tap selects the tomato's cell. */
+  await page.mouse.up();
+  await expect(page.locator('#gvp-sel')).toContainText('Brandywine Pink Tomato');
+  const plants = await page.evaluate(() => window.S.plants);
+  expect(plants).toHaveLength(1);
+  expect(plants[0].plotCell).toEqual([0, 0]);
+});
+
+test('undo removes a tap-placed plant and restores the empty-bed stats', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const undo = page.locator('#gvp-undo-btn');
+  await expect(undo).toBeDisabled();
+
+  await pickVariety(page, /tomato/i);
+  const point = await cellPoint(page, 1, 1);
+  await page.mouse.click(point.x, point.y);
+
+  expect(await page.evaluate(() => window.S.plants.length)).toBe(1);
+  expect(await tileValues(page)).toEqual(['0', '1', '1/32', '0']);
+  await expect(undo).toBeEnabled();
+
+  await undo.click();
+
+  expect(await page.evaluate(() => window.S.plants.length)).toBe(0);
+  expect(await tileValues(page)).toEqual(['0', '0', '0/32', '0']);
+  await expect(undo).toBeDisabled();
+});
+
+test('undo restores a removed plant in its original cell', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [1, 1], 0, 30)
+  ]);
+  await openBed(page);
+  await expect(page.locator('#gvp-undo-btn')).toBeDisabled();
+  page.on('dialog', dialog => dialog.accept());
+
+  const point = await cellPoint(page, 1, 1);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('#gvp-sel')).toContainText('Brandywine Pink Tomato');
+  await page.locator('#gvp-sel').getByRole('button', { name: 'Remove one' }).click();
+
+  expect(await page.evaluate(() => window.S.plants.length)).toBe(0);
+  await expect(page.locator('#gvp-undo-btn')).toBeEnabled();
+
+  await page.locator('#gvp-undo-btn').click();
+
+  const restored = await page.evaluate(() => window.S.plants);
+  expect(restored).toHaveLength(1);
+  expect(restored[0]).toMatchObject({ id: 'tom', plotCell: [1, 1] });
+  await expect(page.locator('#gvp-undo-btn')).toBeDisabled();
+});
+
+/* ---- Pinch zoom / pan / buttons (Phase B Task 3) ------------------------- */
+
+async function viewBoxWidth(page) {
+  return page.locator('#gvp-svg').evaluate(el => parseFloat(el.getAttribute('viewBox').split(/\s+/)[2]));
+}
+
+test('zoom buttons shrink the viewBox and Reset and Zoom out restore the fit view', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const fitW = await viewBoxWidth(page);
+  expect(fitW).toBeGreaterThan(0);
+
+  await page.locator('#gvp-zoom-in').click();
+  await page.locator('#gvp-zoom-in').click();
+  expect(await viewBoxWidth(page), 'two Zoom in clicks should shrink the viewBox below the fit width').toBeLessThan(fitW);
+  expect(await viewBoxWidth(page), 'each Zoom in step is ×1.25, so two steps give fitW/1.25²').toBeCloseTo(fitW / 1.5625, 4);
+
+  await page.locator('#gvp-zoom-reset').click();
+  expect(await viewBoxWidth(page), 'Reset should restore the exact fit width').toBeCloseTo(fitW, 6);
+
+  await page.locator('#gvp-zoom-in').click();
+  expect(await viewBoxWidth(page)).toBeLessThan(fitW);
+  await page.locator('#gvp-zoom-out').click();
+  expect(await viewBoxWidth(page), 'Zoom out from one step in should restore the fit width').toBeCloseTo(fitW, 6);
+});
+
+test('tap under zoom opens the selected cell for the tapped plant', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [1, 3], 0, 30)
+  ]);
+  await openBed(page);
+
+  const fitW = await viewBoxWidth(page);
+  await page.locator('#gvp-zoom-in').click();
+  await page.locator('#gvp-zoom-in').click();
+  expect(await viewBoxWidth(page)).toBeLessThan(fitW);
+
+  /* Cell (1,3) stays inside the twice-zoomed view (which is centred on the
+   * bed), and the CTM helper maps its centre through the zoomed viewBox. */
+  const point = await cellPoint(page, 1, 3);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('#gvp-sel')).toContainText('Brandywine Pink Tomato');
+});
+
+test('a two-pointer pinch zooms the plot in', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const fitW = await viewBoxWidth(page);
+  await page.evaluate(() => {
+    const svg = document.getElementById('gvp-svg');
+    const rect = svg.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    const fire = (type, id, x, y) => svg.dispatchEvent(new PointerEvent(type, {
+      pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true
+    }));
+    fire('pointerdown', 101, cx - 40, cy);
+    fire('pointerdown', 102, cx + 40, cy);
+    fire('pointermove', 101, cx - 90, cy);
+    fire('pointermove', 102, cx + 90, cy);
+    fire('pointerup', 101, cx - 90, cy);
+    fire('pointerup', 102, cx + 90, cy);
+  });
+  expect(await viewBoxWidth(page), 'pinching outward should shrink the viewBox width').toBeLessThan(fitW);
 });

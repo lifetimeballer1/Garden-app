@@ -14,7 +14,9 @@ if (window.__gv7) return;
 window.__gv7 = true;
 
 var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
-var gvpOverlay = 'off', gvpShadeDate = '';
+var gvpOverlay = 'off', gvpShadeDate = '', gvpUndoStack = [];
+var gvpDrag = null, gvpSuppressTap = false;
+var gvpZoom = null;
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -23,6 +25,31 @@ function toast(x) { try { if (typeof window.toast === 'function') window.toast(x
 function saveH() { try { if (typeof window.save === 'function') window.save(); } catch (e) {} }
 function rer() { try { if (typeof window.render === 'function') window.render(); } catch (e) {} }
 function modal(h) { try { if (typeof window.openSheet === 'function') window.openSheet(h); } catch (e) {} }
+/* Session-only undo: each entry is a deep clone of S.plants taken BEFORE one
+ * user-level mutation, pushed once at that mutation's entry point only —
+ * shared helpers (recordFor, removeP, assignGroup) never push themselves. */
+function syncUndoBtn() {
+  var b = document.getElementById('gvp-undo-btn');
+  if (b) b.disabled = !gvpUndoStack.length;
+}
+function pushUndo() {
+  var s = S();
+  if (!s) return;
+  gvpUndoStack.push(JSON.parse(JSON.stringify(s.plants || [])));
+  if (gvpUndoStack.length > 20) gvpUndoStack.shift();
+  syncUndoBtn();
+}
+function undo() {
+  var s = S();
+  if (!s || !gvpUndoStack.length) return;
+  s.plants = gvpUndoStack.pop();
+  saveH(); rer();
+  cleanupDrag();
+  if (moving) cancelMove(); else clearSel();
+  if (currentBed) refresh(currentBed);
+  syncUndoBtn();
+  toast('Undone');
+}
 function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function kit() { return window.GV6 || null; }
 
@@ -337,10 +364,9 @@ function harvestBucket(p, today) {
 
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
-  var PAD = 7.5; /* inches of margin for the row and column rulers */
   var flag = {};
   conf.forEach(function (c) { [c.a.id, c.b.id].forEach(function (id) { if (flag[id] !== 'space') flag[id] = c.kind; }); });
-  var out = '<svg id="gvp-svg" viewBox="' + (-PAD) + ' ' + (-PAD) + ' ' + (W + PAD + 2.5) + ' ' + (H + PAD + 2.5) +
+  var out = '<svg id="gvp-svg" viewBox="' + viewBoxOf(bed) +
     '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
@@ -364,6 +390,8 @@ function svg(bed) {
     out += '<rect class="gvp-cell" x="' + (cell.c * CELL + 0.6) + '" y="' + (cell.r * CELL + 0.6) +
       '" width="' + (CELL - 1.2) + '" height="' + (CELL - 1.2) + '" rx="1.4"/>';
   });
+  /* Drag-drop target highlight (hidden until a long-press lift moves it). */
+  out += '<rect class="gvp-dropcell" x="0" y="0" width="' + CELL + '" height="' + CELL + '" style="display:none"/>';
   var cellCount = {}, labels = '';
   items.forEach(function (p) { var key = p.plotCell.join(','); cellCount[key] = (cellCount[key] || 0) + 1; });
   var cellLists = {};
@@ -420,7 +448,8 @@ function svg(bed) {
           '" fill="none" ' + hstroke + '/>';
       }
     }
-    out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
+    out += '<circle class="gvp-mark ' + state + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
+      '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
     if (!many) {
@@ -498,6 +527,7 @@ function refresh(bed) {
   var st = document.getElementById('gvp-stats');
   if (st) st.innerHTML = stats(bed);
   syncWant(bed);
+  syncUndoBtn();
 }
 
 /* Overlay legend line per mode (final strings, spec §§4-6). */
@@ -554,6 +584,9 @@ function overlayControls() {
       return '<button type="button" class="gxbtn gvp-overlaybtn" id="gvp-overlay-' + o[0] +
         '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(\'' + o[0] + '\')">' + o[1] + '</button>';
     }).join('') +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-out" onclick="gv7ZoomStep(0.8)" aria-label="Zoom out">−</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-in" onclick="gv7ZoomStep(1.25)" aria-label="Zoom in">+</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-reset" onclick="gv7ZoomReset()">Reset</button>' +
     '<span id="gvp-shade-date-wrap" class="gvp-shadedate"' + (gvpOverlay === 'shade' ? '' : ' hidden') + '>' +
     '<label class="small" for="gvp-shade-date">Shade date</label>' +
     '<input id="gvp-shade-date" type="date" value="' + esc(currentShadeDate()) + '" onchange="gv7ShadeDateChange(this)"></span></div>';
@@ -590,6 +623,7 @@ function place(bed, v, c, r) {
   if (!s) return;
   var free = freeSlotsIn(bed, c, r, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
+  pushUndo();
   s.plants.push(recordFor(bed, v, c, r, null, free[0]));
   saveH(); rer(); refresh(bed);
   var n = plantsInCell(bed, c, r).length;
@@ -1098,6 +1132,7 @@ function addHere(all) {
   var free = freeSlotsIn(bed, selC, selR, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
   var n = all ? free.length : 1;
+  pushUndo();
   for (var i = 0; i < n; i++) s.plants.push(recordFor(bed, v, selC, selR, null, free[i]));
   saveH(); rer(); refresh(bed);
   var now = plantsInCell(bed, selC, selR).length;
@@ -1108,9 +1143,11 @@ function markCell() {
   var bed = currentBed, group = bed ? plantsInCell(bed, selC, selR) : [], changed = 0;
   if (!group.length) return;
   group.forEach(function (p) {
-    if (!/^growing$/i.test(String(p.stage || '').trim())) { p.stage = 'Growing'; changed++; }
+    if (!/^growing$/i.test(String(p.stage || '').trim())) changed++;
   });
   if (!changed) return;
+  pushUndo();
+  group.forEach(function (p) { p.stage = 'Growing'; });
   saveH(); rer(); refresh(bed);
   toast(changed + ' plant' + (changed === 1 ? '' : 's') + ' marked as planted');
   selectCell(selC, selR, bed);
@@ -1122,6 +1159,7 @@ function removeOne() {
   if (!group.length) return;
   var p = group[group.length - 1];
   if (!confirm('Remove one ' + p.name + ' from ' + bed.name + '?')) return;
+  pushUndo();
   removeP(p.id, bed);
   clearSel();
 }
@@ -1134,6 +1172,7 @@ function removeAll() {
   if (!confirm('Remove all ' + what + ' from cell ' + (selC + 1) + ',' + (selR + 1) + '?')) return;
   var ids = {};
   group.forEach(function (p) { ids[p.id] = 1; });
+  pushUndo();
   s.plants = s.plants.filter(function (p) { return !ids[p.id]; });
   saveH(); rer(); clearSel(); refresh(bed);
   toast('Removed ' + group.length + ' plant' + (group.length === 1 ? '' : 's'));
@@ -1188,6 +1227,7 @@ function dropHere(c, r, bed) {
   if (moving.c === c && moving.r === r) { cancelMove(); return; }
   var plan = assignGroup(bed, src, c, r);
   if (!plan) { toast('Not enough room in that cell for every plant'); return; }
+  pushUndo();
   plan.forEach(function (x) { x.p.plotCell = [c, r]; x.p.plotSlot = x.slot; x.p.plotSlotV = 2; });
   var n = src.length;
   moving = null;
@@ -1205,25 +1245,31 @@ function removeP(id, bed) {
   toast('Removed from ' + bed.name);
 }
 
-function tap(e, bed) {
+/* Client point -> plot inches. The rulers add margin to the viewBox, so map
+ * through the SVG matrix instead of assuming the whole rendered box is soil. */
+function plotPoint(e, bed) {
   var el = document.getElementById('gvp-svg');
-  if (!el) return;
-  var d = dims(bed), x, y;
-  /* The rulers add margin to the viewBox, so map through the SVG matrix instead
-   * of assuming the whole rendered box is soil. */
+  if (!el) return null;
+  var d = dims(bed);
   try {
     var m = el.getScreenCTM();
-    if (!m) return;
+    if (!m) return null;
     var pt = el.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
-    var u = pt.matrixTransform(m.inverse());
-    x = u.x; y = u.y;
+    return pt.matrixTransform(m.inverse());
   } catch (err) {
     var rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    x = ((e.clientX - rect.left) / rect.width) * d.cols * CELL;
-    y = ((e.clientY - rect.top) / rect.height) * d.rows * CELL;
+    if (!rect.width || !rect.height) return null;
+    return { x: ((e.clientX - rect.left) / rect.width) * d.cols * CELL,
+      y: ((e.clientY - rect.top) / rect.height) * d.rows * CELL };
   }
+}
+
+function tap(e, bed) {
+  var d = dims(bed);
+  var u = plotPoint(e, bed);
+  if (!u) return;
+  var x = u.x, y = u.y;
   var c = Math.floor(x / CELL);
   var r = Math.floor(y / CELL);
   if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return;
@@ -1235,9 +1281,365 @@ function tap(e, bed) {
   if (v) place(bed, v, c, r);
 }
 
+/* ---- Pinch zoom / pan / buttons ---------------------------------------------
+ * gvpZoom is null (the fit viewBox, computed exactly as before) or
+ * {x,y,w,h} in plot inches, consumed by svg() via viewBoxOf(). Width is
+ * clamped to [fitW/4, fitW] with the height following the fit aspect, and
+ * the origin is clamped so the view may overhang the fit box by at most
+ * 25% of the fit size on any side (the pan clamp). Zooming back out to the
+ * fit width collapses gvpZoom to null, so Reset and the fit view agree.
+ *
+ * Gesture precedence (the zoom handlers are registered on #gvp-canvas
+ * before the drag handlers, and both delegate from the canvas so they
+ * survive svg() re-renders):
+ *  - Two pointers always win: the second pointerdown cancels any pending
+ *    or lifted long-press drag (plant unmoved, ghost removed) and starts a
+ *    pinch about the midpoint; no drag starts while two pointers are down.
+ *    The pointer still down when a pinch ends is "dead" — it neither pans
+ *    nor taps until it lifts.
+ *  - One pointer: once a long-press has lifted on a mark, the drag owns
+ *    that pointer. Before lift, movement past 10px — the same threshold
+ *    that cancels a pending drag — pans instead, only when zoomed, so
+ *    8–10px drift neither pans nor disturbs a pending lift (the view never
+ *    shifts under a mark about to lift). A tap (<8px, <400ms) is untouched:
+ *    the click still reaches tap() exactly as before, at fit and zoomed.
+ *  - A pan or pinch that actually moved suppresses the synthetic click
+ *    that follows it (existing gvpSuppressTap); a pointercancel never
+ *    suppresses, matching the drag cancel rule.
+ *  - Double-tap (two taps <300ms apart, <24px apart, neither a lifted
+ *    drag) resets the zoom — but only while zoomed. At fit it is a no-op
+ *    and both taps keep their normal plant/select behaviour, so rapid
+ *    double taps at fit are unaffected. The second tap's click is
+ *    suppressed so it does not plant or select again. */
+var gvpPointers = new Map(), gvpPinch = null, gvpPan = null, gvpLastTap = null, gvpDeadPointers = {};
+
+function fitBoxOf(bed) {
+  var d = dims(bed), PAD = 7.5; /* inches of margin for the row and column rulers */
+  return { x: -PAD, y: -PAD, w: d.cols * CELL + PAD + 2.5, h: d.rows * CELL + PAD + 2.5 };
+}
+function clampBoxOf(z, bed) {
+  var fit = fitBoxOf(bed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, +z.w || fit.w));
+  var h = w * fit.h / fit.w;
+  var x = Math.max(fit.x - fit.w * .25, Math.min(fit.x + fit.w - w + fit.w * .25, +z.x || 0));
+  var y = Math.max(fit.y - fit.h * .25, Math.min(fit.y + fit.h - h + fit.h * .25, +z.y || 0));
+  return { x: x, y: y, w: w, h: h };
+}
+function boxOf(bed) { return gvpZoom ? clampBoxOf(gvpZoom, bed) : fitBoxOf(bed); }
+function viewBoxOf(bed) { var b = boxOf(bed); return b.x + ' ' + b.y + ' ' + b.w + ' ' + b.h; }
+function applyZoomBox(box) {
+  if (!currentBed) return;
+  if (!box) gvpZoom = null;
+  else {
+    var c = clampBoxOf(box, currentBed);
+    gvpZoom = c.w >= fitBoxOf(currentBed).w - 1e-9 ? null : c;
+  }
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) svgEl.setAttribute('viewBox', viewBoxOf(currentBed));
+}
+function zoomStep(factor) {
+  if (!currentBed) return;
+  var f = +factor;
+  if (!isFinite(f) || f <= 0) return;
+  var fit = fitBoxOf(currentBed), box = boxOf(currentBed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, box.w / f));
+  if (w >= fit.w - 1e-9) { applyZoomBox(null); return; }
+  var anchor = { x: box.x + box.w / 2, y: box.y + box.h / 2 }, ratio = w / box.w;
+  applyZoomBox({
+    x: anchor.x - (anchor.x - box.x) * ratio, y: anchor.y - (anchor.y - box.y) * ratio,
+    w: w, h: w * fit.h / fit.w
+  });
+}
+function zoomReset() { applyZoomBox(null); }
+window.gv7ZoomStep = zoomStep;
+window.gv7ZoomReset = zoomReset;
+function resetZoomGesture() {
+  gvpZoom = null;
+  gvpPinch = null;
+  gvpPan = null;
+  gvpLastTap = null;
+  gvpDeadPointers = {};
+  gvpPointers.clear();
+}
+function plotAt(cx, cy) {
+  return currentBed ? plotPoint({ clientX: cx, clientY: cy }, currentBed) : null;
+}
+function svgTouchNone(on) {
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) svgEl.style.touchAction = on ? 'none' : '';
+}
+function pinchPoints() {
+  var pts = [];
+  gvpPointers.forEach(function (p) { if (pts.length < 2) pts.push(p); });
+  return pts;
+}
+function pinchStart() {
+  var pts = pinchPoints();
+  if (pts.length < 2) return null;
+  var dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+  return { dist: Math.sqrt(dx * dx + dy * dy),
+    midX: (pts[0].x + pts[1].x) / 2, midY: (pts[0].y + pts[1].y) / 2, moved: false };
+}
+function pinchMove() {
+  var pts = pinchPoints();
+  if (pts.length < 2 || !gvpPinch) return;
+  var dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+  var dist = Math.sqrt(dx * dx + dy * dy);
+  var midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+  if (!(gvpPinch.dist > 0) || !(dist > 0)) {
+    gvpPinch.dist = dist; gvpPinch.midX = midX; gvpPinch.midY = midY;
+    return;
+  }
+  /* Anchor on the content under the previous midpoint (CTM-converted with
+   * the pre-move viewBox), scale about it, then follow the midpoint delta. */
+  var anchor = plotAt(gvpPinch.midX, gvpPinch.midY), nowMid = plotAt(midX, midY);
+  if (!anchor || !nowMid) return;
+  var fit = fitBoxOf(currentBed), box = boxOf(currentBed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, box.w * gvpPinch.dist / dist));
+  var ratio = box.w ? w / box.w : 1;
+  gvpPinch.moved = true;
+  gvpPinch.dist = dist; gvpPinch.midX = midX; gvpPinch.midY = midY;
+  applyZoomBox({
+    x: anchor.x - (anchor.x - box.x) * ratio + (nowMid.x - anchor.x),
+    y: anchor.y - (anchor.y - box.y) * ratio + (nowMid.y - anchor.y),
+    w: w, h: w * fit.h / fit.w
+  });
+}
+function endPinch(suppress) {
+  if (!gvpPinch) return;
+  var moved = gvpPinch.moved;
+  gvpPinch = null;
+  gvpPointers.forEach(function (p, id) { gvpDeadPointers[id] = true; });
+  svgTouchNone(false);
+  if (suppress && moved) suppressNextTap();
+}
+function zoomPointerDown(e) {
+  if (!currentBed) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  gvpPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  delete gvpDeadPointers[e.pointerId];
+  if (gvpPointers.size >= 2) {
+    /* Pinch precedence over a pending or lifted drag (and any pan). */
+    if (gvpDrag) cleanupDrag();
+    gvpPan = null;
+    gvpPinch = pinchStart();
+    svgTouchNone(true);
+    var canvasEl = document.getElementById('gvp-canvas');
+    if (canvasEl) { try { canvasEl.setPointerCapture(e.pointerId); } catch (err) {} }
+    return;
+  }
+  gvpPan = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(),
+    moved: false, box: boxOf(currentBed) };
+}
+function zoomPointerMove(e) {
+  if (!currentBed || !gvpPointers.has(e.pointerId)) return;
+  if (gvpDeadPointers[e.pointerId]) return;
+  var rec = gvpPointers.get(e.pointerId);
+  rec.x = e.clientX; rec.y = e.clientY;
+  if (gvpPinch && gvpPointers.size >= 2) { pinchMove(); return; }
+  if (!gvpPan || e.pointerId !== gvpPan.pointerId) return;
+  /* Once a long-press has lifted, the drag owns this pointer. */
+  if (gvpDrag && gvpDrag.lifted && gvpDrag.pointerId === e.pointerId) { gvpPan = null; return; }
+  if (!gvpZoom && !gvpPan.moved) return; /* one-pointer pan only when zoomed */
+  var totalDx = e.clientX - gvpPan.x0, totalDy = e.clientY - gvpPan.y0;
+  if (!gvpPan.moved && totalDx * totalDx + totalDy * totalDy <= 100) return; /* pan starts past 10px, aligned with the drag pre-lift cancel */
+  gvpPan.moved = true;
+  svgTouchNone(true);
+  var origin = plotAt(gvpPan.x0, gvpPan.y0), cur = plotAt(e.clientX, e.clientY);
+  if (!origin || !cur) return;
+  var box = gvpPan.box;
+  applyZoomBox({ x: box.x - (cur.x - origin.x), y: box.y - (cur.y - origin.y), w: box.w, h: box.h });
+}
+function zoomPointerUp(e) {
+  var wasPinch = !!gvpPinch, dead = !!gvpDeadPointers[e.pointerId];
+  gvpPointers.delete(e.pointerId);
+  delete gvpDeadPointers[e.pointerId];
+  if (wasPinch) {
+    if (gvpPointers.size < 2) endPinch(true);
+    return;
+  }
+  if (dead) return;
+  var pan = (gvpPan && e.pointerId === gvpPan.pointerId) ? gvpPan : null;
+  gvpPan = null;
+  if (!pan) return;
+  if (pan.moved) { svgTouchNone(false); suppressNextTap(); return; }
+  if (gvpDrag && gvpDrag.lifted && gvpDrag.pointerId === e.pointerId) return;
+  var dx = e.clientX - pan.x0, dy = e.clientY - pan.y0;
+  if (Date.now() - pan.t0 >= 400 || dx * dx + dy * dy >= 64) return; /* not a tap */
+  var now = Date.now();
+  if (gvpZoom && gvpLastTap && now - gvpLastTap.t < 300) {
+    var tdx = e.clientX - gvpLastTap.x, tdy = e.clientY - gvpLastTap.y;
+    if (tdx * tdx + tdy * tdy < 576) { /* double-tap: <24px apart */
+      gvpLastTap = null;
+      zoomReset();
+      suppressNextTap();
+      return;
+    }
+  }
+  gvpLastTap = { x: e.clientX, y: e.clientY, t: now };
+}
+function zoomPointerCancel(e) {
+  var wasPinch = !!gvpPinch;
+  gvpPointers.delete(e.pointerId);
+  delete gvpDeadPointers[e.pointerId];
+  if (wasPinch) {
+    if (gvpPointers.size < 2) endPinch(false);
+    return;
+  }
+  if (gvpPan && e.pointerId === gvpPan.pointerId) {
+    var wasMoved = gvpPan.moved;
+    gvpPan = null;
+    if (wasMoved && !(gvpDrag && gvpDrag.lifted)) svgTouchNone(false);
+  }
+}
+
+/* ---- Long-press drag to move (spec §3) --------------------------------------
+ * pointerdown on a mark starts a 250ms lift timer; moving >10px before it
+ * fires cancels (scroll/pan proceeds, and the eventual click still arrives
+ * for tap-to-select). On lift the svg gets touch-action:none, a 44px HTML
+ * ghost (in the canvas container, fixed-positioned) follows the pointer and
+ * the .gvp-dropcell rect highlights the hovered cell. pointerup executes the
+ * existing move logic (assignGroup + one pushUndo, as dropHere does);
+ * pointercancel cleans up with no change and never suppresses the next tap.
+ * Handlers delegate from #gvp-canvas (like the click handler) so they survive
+ * svg() re-renders replacing the svg element; the events themselves originate
+ * on #gvp-svg marks. Pointer capture is taken on the canvas at pointerdown
+ * so an up/cancel outside the canvas still reaches these handlers, and the
+ * drop cell is recomputed from the pointerup coordinates (not the last
+ * pointermove) so a coalesced final move+up cannot drop in a stale cell. */
+function dragCellOf(e, bed) {
+  var u = plotPoint(e, bed);
+  if (!u) return null;
+  var d = dims(bed), c = Math.floor(u.x / CELL), r = Math.floor(u.y / CELL);
+  if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return null;
+  return { c: c, r: r };
+}
+function dragGhostAt(e) {
+  if (!gvpDrag || !gvpDrag.ghost) return;
+  gvpDrag.ghost.style.left = e.clientX + 'px';
+  gvpDrag.ghost.style.top = e.clientY + 'px';
+}
+function dragHighlight(e) {
+  var bed = currentBed;
+  var svgEl = document.getElementById('gvp-svg');
+  var rect = svgEl ? svgEl.querySelector('.gvp-dropcell') : null;
+  var cell = bed ? dragCellOf(e, bed) : null;
+  if (gvpDrag) gvpDrag.cell = cell;
+  if (!rect) return;
+  if (!cell) { rect.style.display = 'none'; return; }
+  rect.setAttribute('x', String(cell.c * CELL));
+  rect.setAttribute('y', String(cell.r * CELL));
+  rect.style.display = '';
+}
+function liftDrag() {
+  if (!gvpDrag || gvpDrag.lifted) return;
+  var p = plantById(gvpDrag.pid);
+  if (!p) { cleanupDrag(); return; }
+  var svgEl = document.getElementById('gvp-svg');
+  var canvas = document.getElementById('gvp-canvas');
+  if (svgEl) svgEl.style.touchAction = 'none';
+  if (canvas) {
+    var ghost = document.createElement('div');
+    ghost.className = 'gvp-dragghost';
+    ghost.textContent = p.emoji || '🌱';
+    ghost.style.background = cropColor(p);
+    canvas.appendChild(ghost);
+    gvpDrag.ghost = ghost;
+  }
+  gvpDrag.lifted = true;
+  dragGhostAt({ clientX: gvpDrag.lastX, clientY: gvpDrag.lastY });
+  dragHighlight({ clientX: gvpDrag.lastX, clientY: gvpDrag.lastY });
+}
+function cleanupDrag() {
+  if (!gvpDrag) return;
+  if (gvpDrag.timer) { clearTimeout(gvpDrag.timer); gvpDrag.timer = null; }
+  if (gvpDrag.captureEl) {
+    try { gvpDrag.captureEl.releasePointerCapture(gvpDrag.pointerId); } catch (err) {}
+  }
+  if (gvpDrag.ghost && gvpDrag.ghost.parentNode) gvpDrag.ghost.parentNode.removeChild(gvpDrag.ghost);
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) {
+    svgEl.style.touchAction = '';
+    var rect = svgEl.querySelector('.gvp-dropcell');
+    if (rect) rect.style.display = 'none';
+  }
+  gvpDrag = null;
+}
+function suppressNextTap() {
+  gvpSuppressTap = true;
+  setTimeout(function () { gvpSuppressTap = false; }, 400);
+}
+function endDrag(e, cancelled) {
+  if (!gvpDrag) return;
+  if (e && e.pointerId !== gvpDrag.pointerId) return;
+  var lifted = gvpDrag.lifted, pid = gvpDrag.pid, bed = currentBed;
+  /* Drop cell from the up event itself, not the last move's cached cell. */
+  var cell = (!cancelled && lifted && e && bed) ? dragCellOf(e, bed) : null;
+  /* Only a completed up suppresses the synthetic click; a cancel must leave
+   * the next tap working (and clear any stale suppression). */
+  if (cancelled) gvpSuppressTap = false;
+  else if (lifted) suppressNextTap();
+  cleanupDrag();
+  if (cancelled || !lifted || !cell || !bed) return;
+  var p = plantById(pid);
+  if (!p) return;
+  if (p.plotCell[0] === cell.c && p.plotCell[1] === cell.r) return;
+  /* Existing move logic: assignGroup finds the first slot passing pairIssue
+   * against every other plant (its gridSlots+pairIssue gate, excluding the
+   * dragged plant itself — freeSlotsIn would self-block adjacent cells). */
+  var plan = assignGroup(bed, [p], cell.c, cell.r);
+  if (!plan) { toast('No room for ' + p.name + ' in that cell'); return; }
+  pushUndo();
+  plan.forEach(function (x) { x.p.plotCell = [cell.c, cell.r]; x.p.plotSlot = x.slot; x.p.plotSlotV = 2; });
+  saveH(); rer(); refresh(bed);
+  toast('Moved 1 plant to cell ' + (cell.c + 1) + ',' + (cell.r + 1));
+}
+function dragPointerDown(e) {
+  if (!currentBed || moving) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  /* Pinch precedence: while a second pointer is down the zoom handlers own
+   * the gesture; a drag never starts (the zoom pointerdown already
+   * cancelled any drag in flight). */
+  if (gvpPinch || gvpPointers.size >= 2) return;
+  var svgEl = document.getElementById('gvp-svg');
+  if (!svgEl) return;
+  var mark = e.target && e.target.closest ? e.target.closest('.gvp-mark') : null;
+  if (!mark || !svgEl.contains(mark)) return;
+  var pid = mark.getAttribute('data-pid');
+  if (!pid) return;
+  cleanupDrag();
+  gvpSuppressTap = false;
+  gvpDrag = { pid: pid, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY,
+    lastX: e.clientX, lastY: e.clientY, lifted: false, cell: null, ghost: null, timer: null, captureEl: null };
+  /* Capture on the canvas so up/cancel reach us even off-canvas (pre-lift
+   * included); released in cleanupDrag. */
+  var canvasEl = document.getElementById('gvp-canvas');
+  gvpDrag.captureEl = canvasEl;
+  if (canvasEl) {
+    try { canvasEl.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+  gvpDrag.timer = setTimeout(liftDrag, 250);
+}
+function dragPointerMove(e) {
+  if (gvpPinch) return;
+  if (!gvpDrag || e.pointerId !== gvpDrag.pointerId) return;
+  gvpDrag.lastX = e.clientX; gvpDrag.lastY = e.clientY;
+  if (!gvpDrag.lifted) {
+    var dx = e.clientX - gvpDrag.x0, dy = e.clientY - gvpDrag.y0;
+    if (dx * dx + dy * dy > 100) cleanupDrag();
+    return;
+  }
+  dragGhostAt(e);
+  dragHighlight(e);
+}
+function dragPointerUp(e) { endDrag(e, false); }
+function dragPointerCancel(e) { endDrag(e, true); }
+
 function openPlot(bed) {
   claim(bed);
   migrateSlots(bed);
+  cleanupDrag();
+  resetZoomGesture(); /* bed open/switch always starts at the fit view */
   moving = null;
   selC = null; selR = null;
   var d = dims(bed);
@@ -1245,7 +1647,8 @@ function openPlot(bed) {
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
     ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
-    '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button></div>';
+    '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button>' +
+    '<button class="gxbtn" id="gvp-undo-btn" onclick="gv7Undo()" disabled>Undo</button></div>';
   h += overlayControls();
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
@@ -1271,7 +1674,23 @@ function openPlot(bed) {
     };
   }
   var canvas = document.getElementById('gvp-canvas');
-  if (canvas) canvas.addEventListener('click', function (e) { tap(e, bed); });
+  if (canvas) {
+    canvas.addEventListener('click', function (e) {
+      if (gvpSuppressTap) { gvpSuppressTap = false; return; }
+      tap(e, bed);
+    });
+    /* Zoom handlers register before the drag handlers so a second
+     * pointerdown can cancel a drag before any new one starts. */
+    canvas.addEventListener('pointerdown', zoomPointerDown);
+    canvas.addEventListener('pointerdown', dragPointerDown);
+    canvas.addEventListener('pointermove', zoomPointerMove);
+    canvas.addEventListener('pointermove', dragPointerMove);
+    canvas.addEventListener('pointerup', zoomPointerUp);
+    canvas.addEventListener('pointerup', dragPointerUp);
+    canvas.addEventListener('pointercancel', zoomPointerCancel);
+    canvas.addEventListener('pointercancel', dragPointerCancel);
+  }
+  syncUndoBtn();
 }
 
 function bedList() {
@@ -1424,6 +1843,7 @@ function css() {
     '.gvp-overlayrow{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap}' +
     '.gvp-overlaybtn{min-height:40px;flex:1 1 auto}' +
     '.gvp-overlaybtn[aria-pressed="true"]{background:var(--panel-sunk);border-color:var(--green2);color:var(--green2)}' +
+    '.gvp-zoombtn{min-height:40px}' +
     '.gvp-overlay-legend[hidden]{display:none}' +
     '.gvp-shadedate{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto}' +
     '.gvp-shadedate[hidden]{display:none}' +
@@ -1432,6 +1852,8 @@ function css() {
     '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +
     '.gvp-hsoon{fill:none;stroke:#8fd694;stroke-width:.5;stroke-dasharray:1.8 1.2}' +
     '.gvp-hgrow{fill:none;stroke:rgba(240,234,216,.35);stroke-width:.35}' +
+    '.gvp-dropcell{fill:rgba(255,176,32,.20);stroke:#ffb020;stroke-width:.6;stroke-dasharray:2 1.4;pointer-events:none}' +
+    '.gvp-dragghost{position:fixed;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;pointer-events:none;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.45);transform:translate(-50%,-50%)}' +
     '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
@@ -1505,6 +1927,7 @@ window.gv7FillWant = function () {
   if (!bed || !s) return;
   var area = wantArea(bed), plan = arrangePlan(bed, area);
   if (!plan.take.length) { toast('No room for these crops in those rows and columns'); return; }
+  pushUndo();
   var n = plan.take.length, missing = Math.max(0, plan.total - n);
   plan.take.forEach(function (x) {
     s.plants.push(recordFor(bed, x.v, x.p.plotCell[0], x.p.plotCell[1], null, x.p.plotSlot));
@@ -1516,6 +1939,7 @@ window.gv7FillWant = function () {
   togglePlan(false);
   toast('Planted ' + n + ' plant' + (n === 1 ? '' : 's') + (missing ? ' · ' + missing + ' couldn\'t fit' : ''));
 };
+window.gv7Undo = undo;
 window.gv7AddHere = addHere;
 window.gv7PlantedCell = markCell;
 window.gv7RemoveOne = removeOne;
@@ -1544,11 +1968,14 @@ window.gv7ApplyPicks = function () {
   if (s.settings.plannedFix) return;
   var ids = {};
   document.querySelectorAll('#gv7-fix .gv7-pick:checked').forEach(function (c) { ids[c.value] = 1; });
-  var moved = 0, left = 0;
-  legacyPlans().forEach(function (p) {
+  var moved = 0, left = 0, pending = legacyPlans();
+  pending.forEach(function (p) { if (ids[p.id]) moved++; });
+  if (!moved) return;
+  pushUndo();
+  moved = 0;
+  pending.forEach(function (p) {
     if (ids[p.id]) { p.stage = 'Growing'; moved++; } else left++;
   });
-  if (!moved) return;
   s.settings.plannedFix = 'picked';
   fixPicks = {};
   saveH(); rer();
