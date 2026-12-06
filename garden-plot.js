@@ -496,13 +496,41 @@ function goodKindsOf(v) {
   return out;
 }
 var BORDER_KINDS = ['squash', 'cucumber', 'melon', 'wintersquash'];
+var TRAP_KINDS_A = ['squash', 'wintersquash'], TRAP_KINDS_B = ['cucumber', 'melon'];
+var TRIO_KINDS = ['corn', 'bean', 'squash'];
+var SHADE_KINDS = ['lettuce', 'spinach', 'arugula', 'chard', 'cilantro', 'bokchoy'];
+var SLOW_KINDS = ['tomato', 'corn', 'pepper'];
+function kindHeight(kind) {
+  var h = KIND_HEIGHTS[kind];
+  return h == null ? 18 : h;
+}
+/* Root depth in inches: the variety's `d`, falling back to the plant record's
+ * depth, then 12. */
+function rootDepthOf(p) {
+  var v = varietyOf(p);
+  if (v && isFinite(+v.d)) return +v.d;
+  return isFinite(+p.depth) ? +p.depth : 12;
+}
+/* A radish or lettuce variety that finishes in 60 days or less. `dtm` is an
+ * array on most kit varieties and a scalar on some, read defensively. */
+function quickVariety() {
+  var k = kit();
+  if (!k || !Array.isArray(k.flat)) return false;
+  return k.flat.some(function (x) {
+    var kind = cropKind(x);
+    if (kind !== 'radish' && kind !== 'lettuce') return false;
+    var n = +(Array.isArray(x.dtm) ? x.dtm[1] : x.dtm);
+    return isFinite(n) && n <= 60;
+  });
+}
 /* Count-based best-setup placement (spec §5), deterministic: instances are
  * placed largest-spacing first, then tallest, then in want-add order. Each
  * instance scans cells row-major within the area x gridSlots(v), is rejected
  * outright on any pairIssue against obstacles/already-placed plants, and is
- * otherwise scored (+50 per good-kind plant within 24", +2 per same-kind plant
- * within 24", north preference for tall crops, south for low crops, +5 border
- * bonus for creeping squash/cucumber/melon kinds); ties keep the first scanned. */
+ * otherwise scored by the evidence terms in the loop below (good companions,
+ * diversity, trap crops, Three Sisters, root complementarity, shade
+ * understory, plus the tall-north / low-south and creeping-border terms);
+ * ties keep the first scanned. */
 function arrangePlan(bed, area) {
   var R = area.R, C = area.C;
   var placedList = placed(bed).slice();
@@ -510,6 +538,9 @@ function arrangePlan(bed, area) {
    * placed, so scoring never re-derives them per candidate per neighbour. */
   var placedKinds = placedList.map(function (p) { return kindOfPlant(p); });
   var placedPos = placedList.map(function (p) { return posOf(p); });
+  var placedHeights = placedList.map(function (p, i) { return kindHeight(placedKinds[i]); });
+  var placedDepths = placedList.map(function (p) { return rootDepthOf(p); });
+  var obstacleCount = placedList.length;
   var take = [], total = 0;
   var crops = want.map(function (w) {
     var v = cropByKey(w.k);
@@ -526,6 +557,7 @@ function arrangePlan(bed, area) {
     goodKindsOf(info.v).forEach(function (k) { goodSet[k] = 1; });
     return {
       kind: kind, h: heightIn(info.v), goodSet: goodSet,
+      d: isFinite(+info.v.d) ? +info.v.d : 12,
       slots: gridSlots(info.v), border: BORDER_KINDS.indexOf(kind) >= 0
     };
   });
@@ -555,13 +587,30 @@ function arrangePlan(bed, area) {
           }
           if (blocked) continue;
           var pc = posOf(cand), score = 0;
+          var divCount = 0, trapCount = 0, rootCount = 0, shadeCount = 0;
+          var trioSeen = {}, isTrio = TRIO_KINDS.indexOf(kind) >= 0;
+          var isTrapA = TRAP_KINDS_A.indexOf(kind) >= 0, isTrapB = TRAP_KINDS_B.indexOf(kind) >= 0;
+          var isShade = SHADE_KINDS.indexOf(kind) >= 0;
           for (var pi = 0; pi < placedList.length; pi++) {
             var pp = placedPos[pi], dx = pc.x - pp.x, dy = pc.y - pp.y;
-            if (Math.sqrt(dx * dx + dy * dy) <= 24) {
-              var pk = placedKinds[pi];
-              if (pk && goodSet[pk]) score += 50;
-              if (pk && kind && pk === kind) score += 2;
-            }
+            var dist = Math.sqrt(dx * dx + dy * dy), pk = placedKinds[pi];
+            if (isTrio && dist <= 36 && TRIO_KINDS.indexOf(pk) >= 0) trioSeen[pk] = 1;
+            if (dist > 24) continue;
+            if (pk && goodSet[pk]) score += 30;
+            if (pk && kind && pk !== kind) divCount++;
+            if (pk && ((isTrapA && TRAP_KINDS_B.indexOf(pk) >= 0) ||
+              (isTrapB && TRAP_KINDS_A.indexOf(pk) >= 0))) trapCount++;
+            if (Math.abs(inst.meta.d - placedDepths[pi]) >= 6) rootCount++;
+            if (isShade && placedHeights[pi] >= 60) shadeCount++;
+          }
+          score += Math.min(24, divCount * 8);
+          score += Math.min(70, trapCount * 35);
+          score += Math.min(45, rootCount * 15);
+          score += Math.min(40, shadeCount * 20);
+          if (isTrio) {
+            var trioOk = true;
+            TRIO_KINDS.forEach(function (tk) { if (tk !== kind && !trioSeen[tk]) trioOk = false; });
+            if (trioOk) score += 40;
           }
           if (h >= 36) score += (R - 1 - r) * Math.min(10, h / 6);
           if (h <= 12) score += r * 2;
@@ -575,11 +624,36 @@ function arrangePlan(bed, area) {
       placedList.push(best.p);
       placedKinds.push(kind);
       placedPos.push(posOf(best.p));
+      placedHeights.push(kindHeight(kind));
+      placedDepths.push(inst.meta.d);
       inst.info.placed++;
     }
   });
   crops.forEach(function (info) { if (info) info.missing = info.total - info.placed; });
-  return { R: R, C: C, take: take, crops: crops, total: total };
+  /* Succession hint: an empty area cell (no obstacle or take plant in it)
+   * within 24" of a placed slow crop's centre, when the kit offers a radish
+   * or lettuce that finishes in 60 days or less. Informational only. */
+  var suggestions = [];
+  var slowTake = take.filter(function (x) { return SLOW_KINDS.indexOf(cropKind(x.v)) >= 0; });
+  if (slowTake.length && quickVariety()) {
+    var occupied = {};
+    placedList.slice(0, obstacleCount).forEach(function (p) { occupied[p.plotCell[0] + ',' + p.plotCell[1]] = 1; });
+    take.forEach(function (x) { occupied[x.p.plotCell[0] + ',' + x.p.plotCell[1]] = 1; });
+    var hintNear = false;
+    for (var hr = 0; hr < R && !hintNear; hr++) {
+      for (var hc = 0; hc < C && !hintNear; hc++) {
+        if (occupied[hc + ',' + hr]) continue;
+        var cx = hc * CELL + 6, cy = hr * CELL + 6;
+        slowTake.forEach(function (x) {
+          if (hintNear) return;
+          var sp = posOf(x.p), dx = cx - sp.x, dy = cy - sp.y;
+          if (Math.sqrt(dx * dx + dy * dy) <= 24) hintNear = true;
+        });
+      }
+    }
+    if (hintNear) suggestions.push('Quick fill beside the slow crops: radish or lettuce can finish before they need the room.');
+  }
+  return { R: R, C: C, take: take, crops: crops, total: total, suggestions: suggestions };
 }
 function wantRowHtml(w, i, plan) {
   var v = cropByKey(w.k);
@@ -624,10 +698,11 @@ function syncWant(bed) {
   var line = document.getElementById('gvp-want-line');
   if (line) {
     var missingTotal = Math.max(0, plan.total - plan.take.length);
-    line.textContent = !want.length
+    line.textContent = (!want.length
       ? 'Add the crops you want, then set how many rows and columns to fill.'
       : plan.take.length + ' of ' + plan.total + ' plants fit' +
-        (missingTotal ? ' · ' + missingTotal + ' couldn\'t fit' : '');
+        (missingTotal ? ' · ' + missingTotal + ' couldn\'t fit' : '')) +
+      (plan.suggestions && plan.suggestions.length ? ' ' + plan.suggestions.join(' ') : '');
   }
   var btn = document.getElementById('gvp-want-btn');
   if (btn) {

@@ -71,6 +71,26 @@ async function cellPoint(page, c, r) {
   return point;
 }
 
+/* Stored-plant centre math mirrors posOf in garden-plot.js (slot point). */
+function storedPos(p) {
+  const slot = p.plotSlot || 0;
+  return { x: p.plotCell[0] * 12 + (slot % 12) + 0.5, y: p.plotCell[1] * 12 + Math.floor(slot / 12) + 0.5 };
+}
+function storedDist(a, b) {
+  const pa = storedPos(a), pb = storedPos(b);
+  return Math.sqrt((pa.x - pb.x) ** 2 + (pa.y - pb.y) ** 2);
+}
+function minDistBetween(listA, listB) {
+  let best = Infinity;
+  listA.forEach(a => listB.forEach(b => { best = Math.min(best, storedDist(a, b)); }));
+  return best;
+}
+async function conflictsTile(page) {
+  const tiles = await page.evaluate(() => Array.from(document.querySelectorAll('#gvp-stats .gvp-stat'))
+    .map(el => el.querySelector('b').textContent.replace(/\s+/g, '')));
+  return tiles[3];
+}
+
 test.use({ viewport: { width: 390, height: 844 } });
 
 test('pepper and bean 33 inches apart are flagged keep apart', async ({ page }) => {
@@ -187,4 +207,129 @@ test('tapping the tomato cell shows good beside neighbours in the panel', async 
   await page.mouse.click(point.x, point.y);
   await expect(page.locator('#gvp-sel')).toContainText('Good beside:');
   await expect(page.locator('#gvp-sel')).toContainText('Basil');
+});
+
+test('auto-arrange clusters corn, beans and squash within 36 inches', async ({ page }) => {
+  /* Seed tightened after the red runs: on a fully empty bed the old scorer
+   * clusters the trio by chance (north bonus + good-companion 50s stack in
+   * the NW corner). Pre-planted lettuces at (2,0), (0,2) and (2,1) block
+   * the corner cells the old scorer uses; the root-depth difference from
+   * corn is what the new scoring rewards when corn lands beside them. */
+  await openBed(page, [
+    plant('seed-let', 'Pirat Lettuce', '🥬', 'let-pirat', [2, 0], 0, 10),
+    plant('seed-let2', 'Gourmet Mix Lettuce', '🥬', 'let-gourmet', [0, 2], 0, 8),
+    plant('seed-let3', 'Pirat Lettuce', '🥬', 'let-pirat', [2, 1], 0, 10)
+  ]);
+  await page.locator('#gvp-plan-btn').click();
+  await expect(page.locator('#gvp-plan-drawer')).toBeVisible();
+
+  /* Corn defaults to 12 plants (10" spacing); step down to 1. */
+  await addWant(page, /corn/i);
+  await stepWant(page, /corn/i, 'One fewer plant', 11);
+
+  /* Bush bean defaults to 12 plants (3" spacing); step down to 4. */
+  await addWant(page, /bean/i);
+  await stepWant(page, /bean/i, 'One fewer plant', 8);
+
+  /* Zucchini defaults to 4 plants (24" spacing); step down to 1. */
+  await addWant(page, /zucchini/i);
+  await stepWant(page, /zucchini/i, 'One fewer plant', 3);
+
+  await expect(page.locator('#gvp-want-line')).toContainText('6 of 6 plants fit');
+  await page.locator('#gvp-want-btn').click();
+
+  const plants = await page.evaluate(() => window.S.plants.filter(p => !['seed-let', 'seed-let2', 'seed-let3'].includes(p.id)));
+  expect(plants).toHaveLength(6);
+  const corn = plants.filter(p => String(p.plotKey).startsWith('cor-'));
+  const beans = plants.filter(p => String(p.plotKey).startsWith('bean-'));
+  const squash = plants.filter(p => String(p.plotKey).startsWith('zuc-'));
+  expect(corn).toHaveLength(1);
+  expect(beans).toHaveLength(4);
+  expect(squash).toHaveLength(1);
+  expect(minDistBetween(corn, beans), 'corn-bean within 36"').toBeLessThanOrEqual(36);
+  expect(minDistBetween(beans, squash), 'bean-squash within 36"').toBeLessThanOrEqual(36);
+  expect(storedDist(corn[0], squash[0]), 'corn-squash within 36"').toBeLessThanOrEqual(36);
+  expect(await conflictsTile(page), 'conflicts tile').toBe('0');
+});
+
+test('auto-arrange puts squash within 24 inches of cucumber as a trap crop', async ({ page }) => {
+  /* Seed tightened after the red runs: on a fully empty bed the old scorer's
+   * north bonus lands a cucumber beside a zucchini by chance. A pre-planted
+   * zucchini at (3,0) is a same-kind lure for the old scorer's first
+   * zucchini and blocks its north row; the trap bonus must still pull a
+   * cucumber beside a placed squash. */
+  await openBed(page, [
+    plant('seed-zuc', 'Cocozelle Zucchini', '🥒', 'zuc-cocozelle', [3, 0], 0, 24)
+  ]);
+  await page.locator('#gvp-plan-btn').click();
+  await expect(page.locator('#gvp-plan-drawer')).toBeVisible();
+
+  /* Cucumber defaults to 6 plants (18" spacing); step down to 2. */
+  await addWant(page, /cucumber/i);
+  await stepWant(page, /cucumber/i, 'One fewer plant', 4);
+
+  /* Zucchini defaults to 4 plants (24" spacing); step down to 2. */
+  await addWant(page, /zucchini/i);
+  await stepWant(page, /zucchini/i, 'One fewer plant', 2);
+
+  await expect(page.locator('#gvp-want-line')).toContainText('4 of 4 plants fit');
+  await page.locator('#gvp-want-btn').click();
+
+  const plants = await page.evaluate(() => window.S.plants.filter(p => p.id !== 'seed-zuc'));
+  expect(plants).toHaveLength(4);
+  const cucumbers = plants.filter(p => String(p.plotKey).startsWith('cuc-'));
+  const squash = plants.filter(p => String(p.plotKey).startsWith('zuc-'));
+  expect(cucumbers).toHaveLength(2);
+  expect(squash).toHaveLength(2);
+  expect(minDistBetween(squash, cucumbers), 'a squash within 24" of a cucumber').toBeLessThanOrEqual(24);
+  expect(await conflictsTile(page), 'conflicts tile').toBe('0');
+});
+
+test('auto-arrange beds carrots within 24 inches of tomatoes for root depth', async ({ page }) => {
+  /* Seed tightened after the red run: with only tomatoes and carrots the old
+   * good-companion +50 already beds a carrot beside a tomato. A pre-planted
+   * lettuce at (3,7) — also a "good beside" carrot, in the high-south-bonus
+   * corner — out-scores the tomato cell under the old weights, so only the
+   * root-depth bonus can pull a carrot back to the tomatoes. */
+  await openBed(page, [
+    plant('seed-let', 'Gourmet Mix Lettuce', '🥬', 'let-gourmet', [3, 7], 0, 8)
+  ]);
+  await page.locator('#gvp-plan-btn').click();
+  await expect(page.locator('#gvp-plan-drawer')).toBeVisible();
+
+  /* San Marzano is the 24"-spacing tomato: with a 30" tomato every plant
+   * within 24" would be a spacing conflict, so zero conflicts could not hold. */
+  await addWant(page, /san marzano/i);
+  await stepWant(page, /san marzano/i, 'One fewer plant', 2);
+
+  /* Carrot defaults to 12 plants (2" spacing); step down to 8. */
+  await addWant(page, /carrot/i);
+  await stepWant(page, /carrot/i, 'One fewer plant', 4);
+
+  await expect(page.locator('#gvp-want-line')).toContainText('10 of 10 plants fit');
+  await page.locator('#gvp-want-btn').click();
+
+  const plants = await page.evaluate(() => window.S.plants.filter(p => p.id !== 'seed-let'));
+  expect(plants).toHaveLength(10);
+  const tomatoes = plants.filter(p => String(p.plotKey).startsWith('tom-'));
+  const carrots = plants.filter(p => String(p.plotKey).startsWith('car-'));
+  expect(tomatoes).toHaveLength(2);
+  expect(carrots).toHaveLength(8);
+  expect(minDistBetween(carrots, tomatoes), 'a carrot within 24" of a tomato').toBeLessThanOrEqual(24);
+  expect(await conflictsTile(page), 'conflicts tile').toBe('0');
+});
+
+test('auto-arrange suggests a quick fill beside a lone tomato on the preview', async ({ page }) => {
+  await openBed(page, []);
+  await page.locator('#gvp-plan-btn').click();
+  await expect(page.locator('#gvp-plan-drawer')).toBeVisible();
+
+  /* Tomato defaults to 4 plants; step down to 1. Check the hint on the
+   * preview line BEFORE Auto-fill writes anything. */
+  await addWant(page, /tomato/i);
+  await stepWant(page, /tomato/i, 'One fewer plant', 3);
+
+  await expect(page.locator('#gvp-want-line')).toContainText('1 of 1 plants fit');
+  await expect(page.locator('#gvp-want-line'))
+    .toContainText('Quick fill beside the slow crops: radish or lettuce can finish before they need the room.');
 });
