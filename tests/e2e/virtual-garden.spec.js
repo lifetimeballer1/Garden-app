@@ -59,3 +59,23 @@ test('indoorGroups separates indoor starts from direct sow', async ({ page }) =>
   expect(allNames).toContain('Cal Wonder Bell Pepper');
   expect(groups.direct.flatMap(g => g.items.map(i => i.name))).not.toContain('Brandywine Pink Tomato');
 });
+
+test('whole-garden overview shows the bed and opens its plot', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'View whole garden' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('North Bed');
+  await expect(dialog).toContainText('2 planned');
+  await page.getByRole('button', { name: /North Bed/ }).click();
+  await expect(dialog).toContainText('Plot · North Bed');
+  await expect(page.locator('#gvp-svg')).toBeVisible();
+});
+
+test('overview with no sized beds offers to add one', async ({ page }) => {
+  await seedGarden(page, []);
+  await page.evaluate(() => localStorage.setItem('garden-ai-soil-v1', JSON.stringify({ beds: [], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} })));
+  await page.reload();
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'View whole garden' }).click();
+  await expect(page.getByRole('dialog')).toContainText('No garden bed has a length and width yet');
+});

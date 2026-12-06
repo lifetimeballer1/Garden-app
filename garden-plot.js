@@ -1769,6 +1769,44 @@ function bedList() {
   modal(h);
 }
 
+/* Whole-garden overview (spec F1): read-only tiles over existing beds. */
+function overviewStats(bed) {
+  var d = dims(bed), items = placed(bed);
+  var planned = items.filter(function (p) { return /^planned$/i.test(String(p.stage || '').trim()); }).length;
+  return {
+    growing: items.length - planned,
+    planned: planned,
+    cellsUsed: cellsOf(bed).length,
+    cellsTotal: d.cols * d.rows,
+    conflicts: conflicts(bed).length
+  };
+}
+function overviewHtml() {
+  var bs = beds();
+  if (!bs.length) {
+    return '<h3>Whole garden</h3><p class="small">No garden bed has a length and width yet. Add one in the soil workspace, then come back to plan it.</p>' +
+      '<div class="actions"><button class="gxbtn primary" onclick="gsBedForm()">Add a garden bed</button>' +
+      '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
+  }
+  var maxArea = Math.max.apply(null, bs.map(function (b) { return (+b.w || 1) * (+b.l || 1); }));
+  var h = '<h3>Whole garden</h3><p class="small">Every sized bed, to scale. Tap a bed to open its plan.</p><div class="gvp-overview">';
+  bs.forEach(function (b, i) {
+    var st = overviewStats(b);
+    var share = Math.round(28 + 44 * Math.sqrt(((+b.w || 1) * (+b.l || 1)) / maxArea));
+    h += '<button type="button" class="gvp-tile" style="flex-basis:' + share + '%;aspect-ratio:' + (+b.w) + '/' + (+b.l) +
+      '" onclick="gv7Bed(' + i + ')" aria-label="' + esc(b.name) + ', ' + st.planned + ' planned, ' + st.growing + ' growing, ' +
+      st.conflicts + ' conflicts">' +
+      '<b>' + esc(b.name) + '</b>' +
+      '<span>' + (+b.w).toFixed(1) + ' × ' + (+b.l).toFixed(1) + ' ft</span>' +
+      '<span>' + st.planned + ' planned · ' + st.growing + ' growing</span>' +
+      '<span>' + st.cellsUsed + '/' + st.cellsTotal + ' cells' + (st.conflicts ? ' · ' + st.conflicts + ' conflict' + (st.conflicts === 1 ? '' : 's') : '') + '</span>' +
+      '</button>';
+  });
+  h += '</div><div class="gvp-actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
+  return h;
+}
+function overview() { modal(overviewHtml()); }
+
 /* One-time prompt for crops saved as Planned before Planned meant "not planted". */
 function legacyPlans() {
   var s = S();
@@ -1815,6 +1853,7 @@ function entryCard() {
   return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
     '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety, or auto-fill the bed in rows at the kit\'s spacing. Small crops fit several to a cell and different small crops can share one, and spacing and neighbour conflicts show before you plant.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">Plan a bed</button>' +
+    '<button class="gxbtn" onclick="gv7Overview()">View whole garden</button>' +
     (bs.length ? '<span class="small" style="align-self:center">' + bs.length + ' bed' + (bs.length === 1 ? '' : 's') + ' with a size</span>' : '') +
     '</div></div>';
 }
@@ -1921,7 +1960,11 @@ function css() {
     '.gvp-conflicts li.space{color:var(--red-soft)}' +
     '.gvp-conflicts li.keep{color:var(--gold)}' +
     '.gvp-conflicts li.shade{color:var(--gold)}' +
-    '.gvp-okline{color:var(--green2)}';
+    '.gvp-okline{color:var(--green2)}' +
+    '.gvp-overview{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}' +
+    '.gvp-tile{flex:1 1 28%;min-width:104px;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);color:var(--text);cursor:pointer;text-align:left}' +
+    '.gvp-tile b{font-family:var(--font-display);font-size:15px}' +
+    '.gvp-tile span{font-size:11px;color:var(--muted)}';
   document.head.appendChild(s);
 }
 
@@ -1945,6 +1988,7 @@ function togglePlan(open) {
 }
 window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;
+window.gv7Overview = overview;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
 window.gv7StageOn = stageOn;
