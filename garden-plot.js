@@ -13,7 +13,7 @@
 if (window.__gv7) return;
 window.__gv7 = true;
 
-var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
+var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null, seasonDate = null;
 var gvpOverlay = 'off', gvpShadeDate = '', gvpUndoStack = [];
 var gvpDrag = null, gvpSuppressTap = false;
 var gvpZoom = null;
@@ -124,6 +124,62 @@ function rowGap(v) {
     if (+r > 0) return +r;
   }
   return v && +v.sp > 0 ? +v.sp : CELL;
+}
+
+/* Local-calendar day handling for season derivations: build from parts. */
+function parseDay(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+function dayOnly(d) { return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : null; }
+/* Stage of one plant on a date, per spec F2 precedence: variety plan wins,
+ * the record's own planted/harvest dates are the fallback. */
+function stageOn(p, date) {
+  var d = dayOnly(date instanceof Date ? date : parseDay(date));
+  if (!p || !d) return 'unknown';
+  var k = kit(), v = varietyOf(p);
+  if (k && v && typeof k.plan === 'function') {
+    var pl = k.plan(v);
+    if (pl.sowIn && d < dayOnly(pl.sowIn)) return 'not-yet';
+    if (pl.sowIn && d < dayOnly(pl.out)) return 'indoors';
+    if (d < dayOnly(pl.h0)) return 'growing';
+    if (d <= dayOnly(pl.hEnd)) return 'harvest';
+    return 'done';
+  }
+  var planted = parseDay(p.plantedDate), harvest = parseDay(p.harvestDate);
+  if (!planted && !harvest) return 'unknown';
+  if (planted && d < planted) return 'not-yet';
+  if (harvest && d > harvest) return 'done';
+  return 'growing';
+}
+/* Planned (and growing-with-a-sowIn) varieties grouped by indoor-start week;
+ * direct-sow-only varieties grouped by outdoor date. Read-only derivation. */
+function indoorGroups(plants) {
+  var k = kit(), indoors = {}, direct = {}, out = { indoors: [], direct: [] };
+  if (!k || typeof k.plan !== 'function') return out;
+  (plants || []).forEach(function (p) {
+    if (!p || !p.name) return;
+    var v = varietyOf(p);
+    if (!v) return;
+    var planned = /^planned$/i.test(String(p.stage || '').trim());
+    var pl = k.plan(v);
+    if (!planned && !pl.sowIn) return;
+    var item = { name: p.name, bed: p.plotBed || 'Not in a bed', count: 1 };
+    var bucket = null;
+    if (pl.sowIn) {
+      var gi = iso(dayOnly(pl.sowIn));
+      bucket = (indoors[gi] = indoors[gi] || { dateISO: gi, items: [] });
+    } else {
+      var gd = iso(dayOnly(pl.out));
+      bucket = (direct[gd] = direct[gd] || { dateISO: gd, items: [] });
+    }
+    var existing = null;
+    bucket.items.forEach(function (x) { if (x.name === item.name && x.bed === item.bed) existing = x; });
+    if (existing) existing.count++; else bucket.items.push(item);
+  });
+  out.indoors = Object.keys(indoors).sort().map(function (x) { return indoors[x]; });
+  out.direct = Object.keys(direct).sort().map(function (x) { return direct[x]; });
+  return out;
 }
 
 /* How many of this variety fit inside one 12-inch cell: whole in-row gaps
@@ -426,6 +482,7 @@ function svg(bed) {
     /* Marks are compact, not full footprints: a 30" tomato would otherwise
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
+    var stage = seasonDate ? stageOn(p, seasonDate) : '';
     var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2), dp.n === 2 ? 3.1 : dp.n === 3 ? 2.7 : 5.6);
     var fillOp = planOnly ? (many ? .5 : .3) : (many ? .95 : .5);
     /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
@@ -448,10 +505,13 @@ function svg(bed) {
           '" fill="none" ' + hstroke + '/>';
       }
     }
-    out += '<circle class="gvp-mark ' + state + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
+    out += '<circle class="gvp-mark ' + state + (stage ? ' gvp-mark-stage-' + stage : '') + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
       '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
+    if (stage === 'harvest') {
+      out += '<circle class="gvp-harvestring" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 0.9).toFixed(2) + '"><title>' + esc(p.name) + ' · harvesting</title></circle>';
+    }
     if (!many) {
       /* Glyphs stay unclipped so an edge plant is not cut in half. */
       var fs = Math.min(6.8, rad * (dp.n > 1 ? 1.45 : 1.25));
@@ -519,6 +579,33 @@ function report(bed) {
   return h;
 }
 
+function seasonYearNow() {
+  var k = kit();
+  if (k && k.flat && k.flat[0] && typeof k.plan === 'function') return k.plan(k.flat[0]).year;
+  return new Date().getFullYear();
+}
+function seasonSummary(bed, date) {
+  var out = { 'not-yet': 0, indoors: 0, growing: 0, harvest: 0, done: 0, unknown: 0 };
+  placed(bed).forEach(function (p) { out[stageOn(p, date)]++; });
+  return out;
+}
+function seasonLine(bed, date) {
+  var s = seasonSummary(bed, date), parts = [];
+  if (s.indoors) parts.push(s.indoors + ' to start indoors');
+  if (s.growing) parts.push(s.growing + ' planned/growing');
+  if (s.harvest) parts.push(s.harvest + ' harvesting');
+  return 'On ' + dateLabel(iso(dayOnly(date))) + (new Date().getFullYear() !== date.getFullYear() ? ' ' + date.getFullYear() : '') +
+    ': ' + (parts.length ? parts.join(' · ') : 'nothing scheduled');
+}
+function timelineHtml(idPrefix) {
+  var y = seasonYearNow();
+  var cur = seasonDate || new Date();
+  var dayIndex = Math.max(0, Math.min(364, Math.round((dayOnly(cur) - new Date(y, 0, 1)) / 864e5)));
+  return '<div class="gvp-seasonbar"><label for="' + idPrefix + '-season">Season</label>' +
+    '<input type="range" id="' + idPrefix + '-season" min="0" max="364" step="1" value="' + dayIndex + '" aria-describedby="' + idPrefix + '-seasonline">' +
+    '<span id="' + idPrefix + '-seasonline" class="gvp-seasonline"></span></div>';
+}
+
 function refresh(bed) {
   var c = document.getElementById('gvp-canvas');
   if (c) c.innerHTML = svg(bed);
@@ -527,6 +614,8 @@ function refresh(bed) {
   var st = document.getElementById('gvp-stats');
   if (st) st.innerHTML = stats(bed);
   syncWant(bed);
+  var sl = document.getElementById('gvp-seasonline');
+  if (sl) sl.textContent = seasonLine(bed, seasonDate || new Date());
   syncUndoBtn();
 }
 
@@ -1644,6 +1733,13 @@ function openPlot(bed) {
   selC = null; selR = null;
   var d = dims(bed);
   var h = '<h3>Plot · ' + esc(bed.name) + '</h3>';
+  var allBeds = beds();
+  if (allBeds.length > 1) {
+    h += '<label class="gvp-bedswitch"><span>Bed</span><select id="gvp-bedswitch" aria-label="Switch bed">' +
+      allBeds.map(function (b, i) {
+        return '<option value="' + i + '"' + (b.id === bed.id || (!bed.id && b.name === bed.name) ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+      }).join('') + '</select></label>';
+  }
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
     ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
@@ -1651,11 +1747,13 @@ function openPlot(bed) {
     '<button class="gxbtn" id="gvp-undo-btn" onclick="gv7Undo()" disabled>Undo</button></div>';
   h += overlayControls();
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
+  h += timelineHtml('gvp');
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
   h += '<p class="small gvp-overlay-legend" id="gvp-overlay-legend"' + (overlayLegend() ? '' : ' hidden') + '>' + esc(overlayLegend()) + '</p>';
   h += '<div id="gvp-sel"></div>';
   h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> growing <span class="gvp-dot plan"></span> planned <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count. Spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += wantPanel(bed);
+  h += indoorPanelHtml(bed);
   h += '<div id="gvp-report">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
@@ -1673,6 +1771,8 @@ function openPlot(bed) {
       if (selC != null && selR != null) selectCell(selC, selR, bed);
     };
   }
+  var bedSel = document.getElementById('gvp-bedswitch');
+  if (bedSel) bedSel.onchange = function () { gv7BedSwitch(+this.value); };
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) {
     canvas.addEventListener('click', function (e) {
@@ -1690,6 +1790,10 @@ function openPlot(bed) {
     canvas.addEventListener('pointercancel', zoomPointerCancel);
     canvas.addEventListener('pointercancel', dragPointerCancel);
   }
+  var seasonInput = document.getElementById('gvp-season');
+  if (seasonInput) seasonInput.addEventListener('input', function () { gv7SeasonDay(+this.value); });
+  var seasonLineEl = document.getElementById('gvp-seasonline');
+  if (seasonLineEl) seasonLineEl.textContent = seasonLine(bed, seasonDate || new Date());
   syncUndoBtn();
 }
 
@@ -1711,6 +1815,79 @@ function bedList() {
   h += '<div class="actions"><button class="gxbtn" onclick="gsBedForm()">+ Add bed</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
+}
+
+/* Whole-garden overview (spec F1): read-only tiles over existing beds. */
+function overviewStats(bed) {
+  var d = dims(bed), items = placed(bed);
+  var planned = items.filter(function (p) { return /^planned$/i.test(String(p.stage || '').trim()); }).length;
+  return {
+    growing: items.length - planned,
+    planned: planned,
+    cellsUsed: cellsOf(bed).length,
+    cellsTotal: d.cols * d.rows,
+    conflicts: conflicts(bed).length
+  };
+}
+function overviewHtml() {
+  var bs = beds();
+  if (!bs.length) {
+    return '<h3>Whole garden</h3><p class="small">No garden bed has a length and width yet. Add one in the soil workspace, then come back to plan it.</p>' +
+      '<div class="actions"><button class="gxbtn primary" onclick="gsBedForm()">Add a garden bed</button>' +
+      '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
+  }
+  var maxArea = Math.max.apply(null, bs.map(function (b) { return (+b.w || 1) * (+b.l || 1); }));
+  var h = '<h3>Whole garden</h3><p class="small">Every sized bed, to scale. Tap a bed to open its plan.</p>' + timelineHtml('gvo') + '<div class="gvp-overview">';
+  bs.forEach(function (b, i) {
+    var st = overviewStats(b);
+    var share = Math.round(28 + 44 * Math.sqrt(((+b.w || 1) * (+b.l || 1)) / maxArea));
+    h += '<button type="button" class="gvp-tile" style="flex-basis:' + share + '%;aspect-ratio:' + (+b.w) + '/' + (+b.l) +
+      '" onclick="gv7Bed(' + i + ')" aria-label="' + esc(b.name) + ', ' + st.planned + ' planned, ' + st.growing + ' growing, ' +
+      st.conflicts + ' conflicts">' +
+      '<b>' + esc(b.name) + '</b>' +
+      '<span>' + (+b.w).toFixed(1) + ' × ' + (+b.l).toFixed(1) + ' ft</span>' +
+      '<span>' + st.planned + ' planned · ' + st.growing + ' growing</span>' +
+      '<span>' + st.cellsUsed + '/' + st.cellsTotal + ' cells' + (st.conflicts ? ' · ' + st.conflicts + ' conflict' + (st.conflicts === 1 ? '' : 's') : '') + '</span>' +
+      '</button>';
+  });
+  h += '</div>';
+  h += indoorPanelHtml(null);
+  h += '<div class="gvp-actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
+  return h;
+}
+function indoorPanelHtml(bedOrNull) {
+  var s = S();
+  var plants = bedOrNull ? placed(bedOrNull) : ((s && s.plants) || []);
+  var g = indoorGroups(plants);
+  var today = iso(new Date());
+  var h = '<div class="' + (bedOrNull ? 'gvp-indoor-compact' : 'gvp-indoor') + '"><b>Start indoors</b>' +
+    '<p class="small">Zone-based estimates from your saved last frost — the packet and the weather still decide. Viewing this list schedules nothing.</p>';
+  if (!g.indoors.length && !g.direct.length) {
+    h += '<p class="small">No planned crops with sowing dates yet.</p></div>';
+    return h;
+  }
+  g.indoors.forEach(function (grp) {
+    h += '<div class="gvp-indoor-row"><span>' + esc(dateLabel(grp.dateISO)) + (grp.dateISO < today ? ' · due' : '') + '</span><span>' +
+      grp.items.map(function (i) { return esc(i.name) + (i.count > 1 ? ' ×' + i.count : '') + ' (' + esc(i.bed) + ')'; }).join(', ') + '</span></div>';
+  });
+  if (g.direct.length) {
+    h += '<b class="gvp-indoor-sub">Direct sow</b>';
+    g.direct.forEach(function (grp) {
+      h += '<div class="gvp-indoor-row"><span>' + esc(dateLabel(grp.dateISO)) + '</span><span>' +
+        grp.items.map(function (i) { return esc(i.name) + (i.count > 1 ? ' ×' + i.count : '') + ' (' + esc(i.bed) + ')'; }).join(', ') + '</span></div>';
+    });
+  }
+  return h + '</div>';
+}
+function overview() {
+  modal(overviewHtml());
+  var inp = document.getElementById('gvo-season'), line = document.getElementById('gvo-seasonline');
+  var draw = function () {
+    var base = new Date(seasonYearNow(), 0, 1); base.setDate(base.getDate() + (+inp.value || 0));
+    seasonDate = base;
+    if (line) line.textContent = 'Season: ' + dateLabel(iso(dayOnly(base))) + ' ' + base.getFullYear() + ' — open a bed to see stage marks';
+  };
+  if (inp) { inp.addEventListener('input', draw); draw(); }
 }
 
 /* One-time prompt for crops saved as Planned before Planned meant "not planted". */
@@ -1759,6 +1936,7 @@ function entryCard() {
   return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
     '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety, or auto-fill the bed in rows at the kit\'s spacing. Small crops fit several to a cell and different small crops can share one, and spacing and neighbour conflicts show before you plant.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">Plan a bed</button>' +
+    '<button class="gxbtn" onclick="gv7Overview()">View whole garden</button>' +
     (bs.length ? '<span class="small" style="align-self:center">' + bs.length + ' bed' + (bs.length === 1 ? '' : 's') + ' with a size</span>' : '') +
     '</div></div>';
 }
@@ -1865,7 +2043,25 @@ function css() {
     '.gvp-conflicts li.space{color:var(--red-soft)}' +
     '.gvp-conflicts li.keep{color:var(--gold)}' +
     '.gvp-conflicts li.shade{color:var(--gold)}' +
-    '.gvp-okline{color:var(--green2)}';
+    '.gvp-okline{color:var(--green2)}' +
+    '.gvp-overview{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}' +
+    '.gvp-tile{flex:1 1 28%;min-width:104px;min-height:64px;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);color:var(--text);cursor:pointer;text-align:left}' +
+    '.gvp-tile b{font-family:var(--font-display);font-size:15px}' +
+    '.gvp-tile span{font-size:11px;color:var(--muted)}' +
+    '.gvp-seasonbar{display:flex;align-items:center;gap:9px;margin:10px 0 2px}' +
+    '.gvp-seasonbar label{font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted)}' +
+    '.gvp-seasonbar input[type=range]{flex:1 1 auto;min-height:40px}' +
+    '.gvp-seasonline{font-size:12px;color:var(--text-soft)}' +
+    '.gvp-mark-stage-not-yet{opacity:.25}' +
+    '.gvp-mark-stage-done{opacity:.35}' +
+    '.gvp-mark-stage-indoors{stroke-dasharray:1.2 .8}' +
+    '.gvp-harvestring{fill:none;stroke:#e3b968;stroke-width:.55;pointer-events:none}' +
+    '.gvp-indoor,.gvp-indoor-compact{margin:12px 0;padding:11px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-indoor-row{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}' +
+    '.gvp-indoor-row span:first-child{flex:0 0 auto;color:var(--gold);font-weight:600}' +
+    '.gvp-indoor-sub{display:block;margin-top:10px}' +
+    '.gvp-bedswitch{display:flex;align-items:center;gap:9px;margin:8px 0}' +
+    '.gvp-bedswitch select{flex:1 1 auto;min-height:42px;padding:9px 12px;background:var(--panel-sunk);color:var(--text);border:1px solid var(--line2);border-radius:12px}';
   document.head.appendChild(s);
 }
 
@@ -1889,8 +2085,18 @@ function togglePlan(open) {
 }
 window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;
+window.gv7Overview = overview;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
+window.gv7BedSwitch = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
 window.gv7Plot = openPlot;
+window.gv7StageOn = stageOn;
+window.gv7IndoorGroups = indoorGroups;
+window.gv7SeasonDay = function (n) {
+  var base = new Date(seasonYearNow(), 0, 1);
+  base.setDate(base.getDate() + (+n || 0));
+  seasonDate = base;
+  if (currentBed) refresh(currentBed);
+};
 window.gv7AddWant = function () {
   var bed = currentBed, k = kit();
   if (!bed || !k) return;
