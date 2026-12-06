@@ -495,3 +495,69 @@ test('undo restores a removed plant in its original cell', async ({ page }) => {
   expect(restored[0]).toMatchObject({ id: 'tom', plotCell: [1, 1] });
   await expect(page.locator('#gvp-undo-btn')).toBeDisabled();
 });
+
+/* ---- Pinch zoom / pan / buttons (Phase B Task 3) ------------------------- */
+
+async function viewBoxWidth(page) {
+  return page.locator('#gvp-svg').evaluate(el => parseFloat(el.getAttribute('viewBox').split(/\s+/)[2]));
+}
+
+test('zoom buttons shrink the viewBox and Reset and Zoom out restore the fit view', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const fitW = await viewBoxWidth(page);
+  expect(fitW).toBeGreaterThan(0);
+
+  await page.locator('#gvp-zoom-in').click();
+  await page.locator('#gvp-zoom-in').click();
+  expect(await viewBoxWidth(page), 'two Zoom in clicks should shrink the viewBox below the fit width').toBeLessThan(fitW);
+
+  await page.locator('#gvp-zoom-reset').click();
+  expect(await viewBoxWidth(page), 'Reset should restore the exact fit width').toBeCloseTo(fitW, 6);
+
+  await page.locator('#gvp-zoom-in').click();
+  expect(await viewBoxWidth(page)).toBeLessThan(fitW);
+  await page.locator('#gvp-zoom-out').click();
+  expect(await viewBoxWidth(page), 'Zoom out from one step in should restore the fit width').toBeCloseTo(fitW, 6);
+});
+
+test('tap under zoom opens the selected cell for the tapped plant', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [1, 3], 0, 30)
+  ]);
+  await openBed(page);
+
+  const fitW = await viewBoxWidth(page);
+  await page.locator('#gvp-zoom-in').click();
+  await page.locator('#gvp-zoom-in').click();
+  expect(await viewBoxWidth(page)).toBeLessThan(fitW);
+
+  /* Cell (1,3) stays inside the twice-zoomed view (which is centred on the
+   * bed), and the CTM helper maps its centre through the zoomed viewBox. */
+  const point = await cellPoint(page, 1, 3);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('#gvp-sel')).toContainText('Brandywine Pink Tomato');
+});
+
+test('a two-pointer pinch zooms the plot in', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const fitW = await viewBoxWidth(page);
+  await page.evaluate(() => {
+    const svg = document.getElementById('gvp-svg');
+    const rect = svg.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    const fire = (type, id, x, y) => svg.dispatchEvent(new PointerEvent(type, {
+      pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true
+    }));
+    fire('pointerdown', 101, cx - 40, cy);
+    fire('pointerdown', 102, cx + 40, cy);
+    fire('pointermove', 101, cx - 90, cy);
+    fire('pointermove', 102, cx + 90, cy);
+    fire('pointerup', 101, cx - 90, cy);
+    fire('pointerup', 102, cx + 90, cy);
+  });
+  expect(await viewBoxWidth(page), 'pinching outward should shrink the viewBox width').toBeLessThan(fitW);
+});

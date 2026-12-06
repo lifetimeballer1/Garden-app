@@ -16,6 +16,7 @@ window.__gv7 = true;
 var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
 var gvpOverlay = 'off', gvpShadeDate = '', gvpUndoStack = [];
 var gvpDrag = null, gvpSuppressTap = false;
+var gvpZoom = null;
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -363,10 +364,9 @@ function harvestBucket(p, today) {
 
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
-  var PAD = 7.5; /* inches of margin for the row and column rulers */
   var flag = {};
   conf.forEach(function (c) { [c.a.id, c.b.id].forEach(function (id) { if (flag[id] !== 'space') flag[id] = c.kind; }); });
-  var out = '<svg id="gvp-svg" viewBox="' + (-PAD) + ' ' + (-PAD) + ' ' + (W + PAD + 2.5) + ' ' + (H + PAD + 2.5) +
+  var out = '<svg id="gvp-svg" viewBox="' + viewBoxOf(bed) +
     '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
@@ -584,6 +584,9 @@ function overlayControls() {
       return '<button type="button" class="gxbtn gvp-overlaybtn" id="gvp-overlay-' + o[0] +
         '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(\'' + o[0] + '\')">' + o[1] + '</button>';
     }).join('') +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-out" onclick="gv7ZoomStep(1/1.5)" aria-label="Zoom out">−</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-in" onclick="gv7ZoomStep(1.5)" aria-label="Zoom in">+</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-reset" onclick="gv7ZoomReset()">Reset</button>' +
     '<span id="gvp-shade-date-wrap" class="gvp-shadedate"' + (gvpOverlay === 'shade' ? '' : ' hidden') + '>' +
     '<label class="small" for="gvp-shade-date">Shade date</label>' +
     '<input id="gvp-shade-date" type="date" value="' + esc(currentShadeDate()) + '" onchange="gv7ShadeDateChange(this)"></span></div>';
@@ -1278,6 +1281,217 @@ function tap(e, bed) {
   if (v) place(bed, v, c, r);
 }
 
+/* ---- Pinch zoom / pan / buttons ---------------------------------------------
+ * gvpZoom is null (the fit viewBox, computed exactly as before) or
+ * {x,y,w,h} in plot inches, consumed by svg() via viewBoxOf(). Width is
+ * clamped to [fitW/4, fitW] with the height following the fit aspect, and
+ * the origin is clamped so the view may overhang the fit box by at most
+ * 25% of the fit size on any side (the pan clamp). Zooming back out to the
+ * fit width collapses gvpZoom to null, so Reset and the fit view agree.
+ *
+ * Gesture precedence (the zoom handlers are registered on #gvp-canvas
+ * before the drag handlers, and both delegate from the canvas so they
+ * survive svg() re-renders):
+ *  - Two pointers always win: the second pointerdown cancels any pending
+ *    or lifted long-press drag (plant unmoved, ghost removed) and starts a
+ *    pinch about the midpoint; no drag starts while two pointers are down.
+ *    The pointer still down when a pinch ends is "dead" — it neither pans
+ *    nor taps until it lifts.
+ *  - One pointer: once a long-press has lifted on a mark, the drag owns
+ *    that pointer. Before lift, movement past the 8px tap threshold cancels
+ *    the pending drag (via the existing >10px rule) and, only when zoomed,
+ *    pans instead. A tap (<8px, <400ms) is untouched: the click still
+ *    reaches tap() exactly as before, at fit and under zoom alike.
+ *  - A pan or pinch that actually moved suppresses the synthetic click
+ *    that follows it (existing gvpSuppressTap); a pointercancel never
+ *    suppresses, matching the drag cancel rule.
+ *  - Double-tap (two taps <300ms apart, <24px apart, neither a lifted
+ *    drag) resets the zoom — but only while zoomed. At fit it is a no-op
+ *    and both taps keep their normal plant/select behaviour, so rapid
+ *    double taps at fit are unaffected. The second tap's click is
+ *    suppressed so it does not plant or select again. */
+var gvpPointers = new Map(), gvpPinch = null, gvpPan = null, gvpLastTap = null, gvpDeadPointers = {};
+
+function fitBoxOf(bed) {
+  var d = dims(bed), PAD = 7.5; /* inches of margin for the row and column rulers */
+  return { x: -PAD, y: -PAD, w: d.cols * CELL + PAD + 2.5, h: d.rows * CELL + PAD + 2.5 };
+}
+function clampBoxOf(z, bed) {
+  var fit = fitBoxOf(bed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, +z.w || fit.w));
+  var h = w * fit.h / fit.w;
+  var x = Math.max(fit.x - fit.w * .25, Math.min(fit.x + fit.w - w + fit.w * .25, +z.x || 0));
+  var y = Math.max(fit.y - fit.h * .25, Math.min(fit.y + fit.h - h + fit.h * .25, +z.y || 0));
+  return { x: x, y: y, w: w, h: h };
+}
+function boxOf(bed) { return gvpZoom ? clampBoxOf(gvpZoom, bed) : fitBoxOf(bed); }
+function viewBoxOf(bed) { var b = boxOf(bed); return b.x + ' ' + b.y + ' ' + b.w + ' ' + b.h; }
+function applyZoomBox(box) {
+  if (!currentBed) return;
+  if (!box) gvpZoom = null;
+  else {
+    var c = clampBoxOf(box, currentBed);
+    gvpZoom = c.w >= fitBoxOf(currentBed).w - 1e-9 ? null : c;
+  }
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) svgEl.setAttribute('viewBox', viewBoxOf(currentBed));
+}
+function zoomStep(factor) {
+  if (!currentBed) return;
+  var f = +factor;
+  if (!isFinite(f) || f <= 0) return;
+  var fit = fitBoxOf(currentBed), box = boxOf(currentBed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, box.w / f));
+  if (w >= fit.w - 1e-9) { applyZoomBox(null); return; }
+  var anchor = { x: box.x + box.w / 2, y: box.y + box.h / 2 }, ratio = w / box.w;
+  applyZoomBox({
+    x: anchor.x - (anchor.x - box.x) * ratio, y: anchor.y - (anchor.y - box.y) * ratio,
+    w: w, h: w * fit.h / fit.w
+  });
+}
+function zoomReset() { applyZoomBox(null); }
+window.gv7ZoomStep = zoomStep;
+window.gv7ZoomReset = zoomReset;
+function resetZoomGesture() {
+  gvpZoom = null;
+  gvpPinch = null;
+  gvpPan = null;
+  gvpLastTap = null;
+  gvpDeadPointers = {};
+  gvpPointers.clear();
+}
+function plotAt(cx, cy) {
+  return currentBed ? plotPoint({ clientX: cx, clientY: cy }, currentBed) : null;
+}
+function svgTouchNone(on) {
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) svgEl.style.touchAction = on ? 'none' : '';
+}
+function pinchPoints() {
+  var pts = [];
+  gvpPointers.forEach(function (p) { if (pts.length < 2) pts.push(p); });
+  return pts;
+}
+function pinchStart() {
+  var pts = pinchPoints();
+  if (pts.length < 2) return null;
+  var dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+  return { dist: Math.sqrt(dx * dx + dy * dy),
+    midX: (pts[0].x + pts[1].x) / 2, midY: (pts[0].y + pts[1].y) / 2, moved: false };
+}
+function pinchMove() {
+  var pts = pinchPoints();
+  if (pts.length < 2 || !gvpPinch) return;
+  var dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+  var dist = Math.sqrt(dx * dx + dy * dy);
+  var midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+  if (!(gvpPinch.dist > 0) || !(dist > 0)) {
+    gvpPinch.dist = dist; gvpPinch.midX = midX; gvpPinch.midY = midY;
+    return;
+  }
+  /* Anchor on the content under the previous midpoint (CTM-converted with
+   * the pre-move viewBox), scale about it, then follow the midpoint delta. */
+  var anchor = plotAt(gvpPinch.midX, gvpPinch.midY), nowMid = plotAt(midX, midY);
+  if (!anchor || !nowMid) return;
+  var fit = fitBoxOf(currentBed), box = boxOf(currentBed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, box.w * gvpPinch.dist / dist));
+  var ratio = box.w ? w / box.w : 1;
+  gvpPinch.moved = true;
+  gvpPinch.dist = dist; gvpPinch.midX = midX; gvpPinch.midY = midY;
+  applyZoomBox({
+    x: anchor.x - (anchor.x - box.x) * ratio + (nowMid.x - anchor.x),
+    y: anchor.y - (anchor.y - box.y) * ratio + (nowMid.y - anchor.y),
+    w: w, h: w * fit.h / fit.w
+  });
+}
+function endPinch(suppress) {
+  if (!gvpPinch) return;
+  var moved = gvpPinch.moved;
+  gvpPinch = null;
+  gvpPointers.forEach(function (p, id) { gvpDeadPointers[id] = true; });
+  svgTouchNone(false);
+  if (suppress && moved) suppressNextTap();
+}
+function zoomPointerDown(e) {
+  if (!currentBed) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  gvpPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  delete gvpDeadPointers[e.pointerId];
+  if (gvpPointers.size >= 2) {
+    /* Pinch precedence over a pending or lifted drag (and any pan). */
+    if (gvpDrag) cleanupDrag();
+    gvpPan = null;
+    gvpPinch = pinchStart();
+    svgTouchNone(true);
+    var canvasEl = document.getElementById('gvp-canvas');
+    if (canvasEl) { try { canvasEl.setPointerCapture(e.pointerId); } catch (err) {} }
+    return;
+  }
+  gvpPan = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(),
+    moved: false, box: boxOf(currentBed) };
+}
+function zoomPointerMove(e) {
+  if (!currentBed || !gvpPointers.has(e.pointerId)) return;
+  if (gvpDeadPointers[e.pointerId]) return;
+  var rec = gvpPointers.get(e.pointerId);
+  rec.x = e.clientX; rec.y = e.clientY;
+  if (gvpPinch && gvpPointers.size >= 2) { pinchMove(); return; }
+  if (!gvpPan || e.pointerId !== gvpPan.pointerId) return;
+  /* Once a long-press has lifted, the drag owns this pointer. */
+  if (gvpDrag && gvpDrag.lifted && gvpDrag.pointerId === e.pointerId) { gvpPan = null; return; }
+  if (!gvpZoom && !gvpPan.moved) return; /* one-pointer pan only when zoomed */
+  var totalDx = e.clientX - gvpPan.x0, totalDy = e.clientY - gvpPan.y0;
+  if (!gvpPan.moved && totalDx * totalDx + totalDy * totalDy < 64) return; /* tap threshold: 8px */
+  gvpPan.moved = true;
+  svgTouchNone(true);
+  var origin = plotAt(gvpPan.x0, gvpPan.y0), cur = plotAt(e.clientX, e.clientY);
+  if (!origin || !cur) return;
+  var box = gvpPan.box;
+  applyZoomBox({ x: box.x - (cur.x - origin.x), y: box.y - (cur.y - origin.y), w: box.w, h: box.h });
+}
+function zoomPointerUp(e) {
+  var wasPinch = !!gvpPinch, dead = !!gvpDeadPointers[e.pointerId];
+  gvpPointers.delete(e.pointerId);
+  delete gvpDeadPointers[e.pointerId];
+  if (wasPinch) {
+    if (gvpPointers.size < 2) endPinch(true);
+    return;
+  }
+  if (dead) return;
+  var pan = (gvpPan && e.pointerId === gvpPan.pointerId) ? gvpPan : null;
+  gvpPan = null;
+  if (!pan) return;
+  if (pan.moved) { svgTouchNone(false); suppressNextTap(); return; }
+  if (gvpDrag && gvpDrag.lifted && gvpDrag.pointerId === e.pointerId) return;
+  var dx = e.clientX - pan.x0, dy = e.clientY - pan.y0;
+  if (Date.now() - pan.t0 >= 400 || dx * dx + dy * dy >= 64) return; /* not a tap */
+  var now = Date.now();
+  if (gvpZoom && gvpLastTap && now - gvpLastTap.t < 300) {
+    var tdx = e.clientX - gvpLastTap.x, tdy = e.clientY - gvpLastTap.y;
+    if (tdx * tdx + tdy * tdy < 576) { /* double-tap: <24px apart */
+      gvpLastTap = null;
+      zoomReset();
+      suppressNextTap();
+      return;
+    }
+  }
+  gvpLastTap = { x: e.clientX, y: e.clientY, t: now };
+}
+function zoomPointerCancel(e) {
+  var wasPinch = !!gvpPinch;
+  gvpPointers.delete(e.pointerId);
+  delete gvpDeadPointers[e.pointerId];
+  if (wasPinch) {
+    if (gvpPointers.size < 2) endPinch(false);
+    return;
+  }
+  if (gvpPan && e.pointerId === gvpPan.pointerId) {
+    var wasMoved = gvpPan.moved;
+    gvpPan = null;
+    if (wasMoved && !(gvpDrag && gvpDrag.lifted)) svgTouchNone(false);
+  }
+}
+
 /* ---- Long-press drag to move (spec §3) --------------------------------------
  * pointerdown on a mark starts a 250ms lift timer; moving >10px before it
  * fires cancels (scroll/pan proceeds, and the eventual click still arrives
@@ -1382,6 +1596,10 @@ function endDrag(e, cancelled) {
 function dragPointerDown(e) {
   if (!currentBed || moving) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  /* Pinch precedence: while a second pointer is down the zoom handlers own
+   * the gesture; a drag never starts (the zoom pointerdown already
+   * cancelled any drag in flight). */
+  if (gvpPinch || gvpPointers.size >= 2) return;
   var svgEl = document.getElementById('gvp-svg');
   if (!svgEl) return;
   var mark = e.target && e.target.closest ? e.target.closest('.gvp-mark') : null;
@@ -1402,6 +1620,7 @@ function dragPointerDown(e) {
   gvpDrag.timer = setTimeout(liftDrag, 250);
 }
 function dragPointerMove(e) {
+  if (gvpPinch) return;
   if (!gvpDrag || e.pointerId !== gvpDrag.pointerId) return;
   gvpDrag.lastX = e.clientX; gvpDrag.lastY = e.clientY;
   if (!gvpDrag.lifted) {
@@ -1419,6 +1638,7 @@ function openPlot(bed) {
   claim(bed);
   migrateSlots(bed);
   cleanupDrag();
+  resetZoomGesture(); /* bed open/switch always starts at the fit view */
   moving = null;
   selC = null; selR = null;
   var d = dims(bed);
@@ -1458,9 +1678,15 @@ function openPlot(bed) {
       if (gvpSuppressTap) { gvpSuppressTap = false; return; }
       tap(e, bed);
     });
+    /* Zoom handlers register before the drag handlers so a second
+     * pointerdown can cancel a drag before any new one starts. */
+    canvas.addEventListener('pointerdown', zoomPointerDown);
     canvas.addEventListener('pointerdown', dragPointerDown);
+    canvas.addEventListener('pointermove', zoomPointerMove);
     canvas.addEventListener('pointermove', dragPointerMove);
+    canvas.addEventListener('pointerup', zoomPointerUp);
     canvas.addEventListener('pointerup', dragPointerUp);
+    canvas.addEventListener('pointercancel', zoomPointerCancel);
     canvas.addEventListener('pointercancel', dragPointerCancel);
   }
   syncUndoBtn();
@@ -1616,6 +1842,7 @@ function css() {
     '.gvp-overlayrow{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap}' +
     '.gvp-overlaybtn{min-height:40px;flex:1 1 auto}' +
     '.gvp-overlaybtn[aria-pressed="true"]{background:var(--panel-sunk);border-color:var(--green2);color:var(--green2)}' +
+    '.gvp-zoombtn{min-height:40px}' +
     '.gvp-overlay-legend[hidden]{display:none}' +
     '.gvp-shadedate{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto}' +
     '.gvp-shadedate[hidden]{display:none}' +
