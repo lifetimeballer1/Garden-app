@@ -1792,6 +1792,8 @@ function openPlot(bed) {
   }
   var seasonInput = document.getElementById('gvp-season');
   if (seasonInput) seasonInput.addEventListener('input', function () { gv7SeasonDay(+this.value); });
+  var seasonLineEl = document.getElementById('gvp-seasonline');
+  if (seasonLineEl) seasonLineEl.textContent = seasonLine(bed, seasonDate || new Date());
   syncUndoBtn();
 }
 

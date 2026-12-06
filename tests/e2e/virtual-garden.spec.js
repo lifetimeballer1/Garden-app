@@ -134,3 +134,10 @@ test('bed switcher moves between beds without closing the sheet', async ({ page 
   await expect(page.getByRole('dialog')).toContainText('Plot · South Bed');
   await expect(page.locator('#gvp-svg')).toBeVisible();
 });
+
+test('plot sheet shows a season summary line before any scrubbing', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'Plan a bed' }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect(page.locator('#gvp-seasonline')).toContainText(/On /);
+});
