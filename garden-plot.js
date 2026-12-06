@@ -14,6 +14,7 @@ if (window.__gv7) return;
 window.__gv7 = true;
 
 var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
+var gvpOverlay = 'off', gvpShadeDate = '';
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -35,6 +36,21 @@ function beds() {
 /* One cell is 12 in. Width runs across the screen, length runs down it. */
 function dims(b) {
   return { cols: Math.max(1, Math.round((+b.w * 12) / CELL)), rows: Math.max(1, Math.round((+b.l * 12) / CELL)) };
+}
+/* Which bed edge faces north (default top). vec is the north direction and
+ * east the east direction in plot coordinates (x right, y down). */
+function northOf(bed) {
+  var edge = bed && ['top', 'bottom', 'left', 'right'].indexOf(bed.north) >= 0 ? bed.north : 'top';
+  var vec = edge === 'bottom' ? { x: 0, y: 1 } : edge === 'left' ? { x: -1, y: 0 } :
+    edge === 'right' ? { x: 1, y: 0 } : { x: 0, y: -1 };
+  return { edge: edge, vec: vec, east: { x: -vec.y, y: vec.x } };
+}
+/* Distance from the north edge, in cells, for the placer. */
+function northDist(r, c, area, edge) {
+  if (edge === 'bottom') return r;
+  if (edge === 'left') return area.C - 1 - c;
+  if (edge === 'right') return c;
+  return area.R - 1 - r;
 }
 /* Beds are matched by their stable id. Older placements only carry the bed
  * name, so they still resolve until claim() stamps them with the id. */
@@ -286,6 +302,39 @@ function cropColor(v) {
   return CROP_FALLBACK[h % CROP_FALLBACK.length];
 }
 
+/* Harvest timing (spec §6): a valid harvestDate wins, else plantedDate plus
+ * the variety dtm midpoint (defensive read: array -> mean of its finite
+ * bounds, scalar -> itself, missing -> null). Planned plants never ring. */
+function isoDayMs(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null;
+  var p = String(s).split('-'), y = +p[0], m = +p[1], d = +p[2];
+  var t = Date.UTC(y, m - 1, d), dt = new Date(t);
+  return (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) ? t : null;
+}
+function dtmMidOf(p) {
+  var v = varietyOf(p);
+  if (!v) return null;
+  var vals = (Array.isArray(v.dtm) ? v.dtm : [v.dtm])
+    .filter(function (n) { return n !== null && n !== '' && isFinite(+n); })
+    .map(function (n) { return +n; });
+  if (!vals.length) return null;
+  return Math.round(vals.reduce(function (a, n) { return a + n; }, 0) / vals.length);
+}
+function harvestBucket(p, today) {
+  if (!p) return 'unknown';
+  if (/^planned$/i.test(String(p.stage || '').trim())) return 'planned';
+  var target = isoDayMs(p.harvestDate);
+  if (target == null) {
+    var planted = isoDayMs(p.plantedDate), mid = dtmMidOf(p);
+    if (planted == null || mid == null) return 'unknown';
+    target = planted + mid * 86400000;
+  }
+  var now = isoDayMs(typeof today === 'string' ? today : today instanceof Date ? iso(today) : '');
+  if (now == null) now = isoDayMs(iso(new Date()));
+  var left = Math.round((target - now) / 86400000);
+  return left <= 0 ? 'ready' : left <= 7 ? 'soon' : 'growing';
+}
+
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
   var PAD = 7.5; /* inches of margin for the row and column rulers */
@@ -330,6 +379,18 @@ function svg(bed) {
     if (n === 3) return { x: c + [6, 3.2, 8.8][i], y: r + [3.4, 8.6, 8.6][i], n: n };
     var sp = posOf(p); return { x: sp.x, y: sp.y, n: n };
   }
+  /* Shade overlay: quad hull + translated disc per plant per evaluation,
+   * drawn under the plant discs (overlaps darken). */
+  if (gvpOverlay === 'shade') {
+    out += '<g class="gvp-shade-group">';
+    shadeZones(bed, items, currentShadeDate(), function (p) { return disp(p); }).forEach(function (z) {
+      var pts = z.points.map(function (q) { return q.x.toFixed(2) + ',' + q.y.toFixed(2); }).join(' ');
+      out += '<polygon class="gvp-shade" points="' + pts + '" fill="rgb(10,16,28)" fill-opacity="' + z.op + '"/>';
+      out += '<circle class="gvp-shade" cx="' + z.cx.toFixed(2) + '" cy="' + z.cy.toFixed(2) + '" r="' + z.r.toFixed(2) +
+        '" fill="rgb(10,16,28)" fill-opacity="' + z.op + '"/>';
+    });
+    out += '</g>';
+  }
   items.forEach(function (p) {
     var key = p.plotCell.join(','), many = (cellCount[key] || 1) > 3;
     var dp = disp(p), pos = dp, col = cropColor(p);
@@ -344,6 +405,21 @@ function svg(bed) {
     var planStroke = planOnly
       ? ' stroke="' + col + '" stroke-width=".5" stroke-dasharray="1.6 1.1"'
       : ' stroke="' + col + '" stroke-width=".45"';
+    if (gvpOverlay === 'spacing' && !many) {
+      out += '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
+        '" fill="none" stroke="rgba(240,234,216,.75)" stroke-width=".35" stroke-dasharray="1.8 1.2"/>';
+    }
+    if (gvpOverlay === 'harvest') {
+      var hb = harvestBucket(p);
+      var hcls = hb === 'ready' ? 'gvp-hready' : hb === 'soon' ? 'gvp-hsoon' : hb === 'growing' ? 'gvp-hgrow' : '';
+      if (hcls) {
+        var hstroke = hb === 'ready' ? 'stroke="#ffb020" stroke-width=".8"' :
+          hb === 'soon' ? 'stroke="#8fd694" stroke-width=".5" stroke-dasharray="1.8 1.2"' :
+          'stroke="rgba(240,234,216,.35)" stroke-width=".35"';
+        out += '<circle class="' + hcls + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 0.9).toFixed(2) +
+          '" fill="none" ' + hstroke + '/>';
+      }
+    }
     out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
@@ -392,11 +468,26 @@ function stats(bed) {
 }
 
 function report(bed) {
-  var conf = conflicts(bed);
-  if (!conf.length) return '<p class="small gvp-okline">No spacing or neighbour conflicts in this bed.</p>';
-  var h = '<p class="small"><b>' + conf.length + '</b> conflict' + (conf.length === 1 ? '' : 's') + ' to look at:</p><ul class="gvp-conflicts">';
-  conf.forEach(function (c) { h += '<li class="' + c.kind + '">' + esc(c.text) + '</li>'; });
-  return h + '</ul>';
+  var conf = conflicts(bed), h = '';
+  if (conf.length) {
+    h = '<p class="small"><b>' + conf.length + '</b> conflict' + (conf.length === 1 ? '' : 's') + ' to look at:</p><ul class="gvp-conflicts">';
+    conf.forEach(function (c) { h += '<li class="' + c.kind + '">' + esc(c.text) + '</li>'; });
+    h += '</ul>';
+  } else {
+    h = '<p class="small gvp-okline">No spacing or neighbour conflicts in this bed.</p>';
+  }
+  /* Shade section after the pair conflicts; the stats tile count stays
+   * pair-conflicts only (spec §5). */
+  var shade = shadeWarnings(bed);
+  if (shade.length) {
+    h += '<p class="small"><b>' + shade.length + '</b> shade warning' + (shade.length === 1 ? '' : 's') + ':</p><ul class="gvp-conflicts">';
+    shade.forEach(function (w) {
+      h += '<li class="shade">Shade: ' + esc(w.plant.name) + ' is mostly shaded ' + esc(w.date) +
+        ' — tall neighbours may be crowding its sun.</li>';
+    });
+    h += '</ul>';
+  }
+  return h;
 }
 
 function refresh(bed) {
@@ -407,6 +498,65 @@ function refresh(bed) {
   var st = document.getElementById('gvp-stats');
   if (st) st.innerHTML = stats(bed);
   syncWant(bed);
+}
+
+/* Overlay legend line per mode (final strings, spec §§4-6). */
+function overlayLegend(mode) {
+  var m = mode == null ? gvpOverlay : mode;
+  if (m === 'spacing') return 'Dashed circle = spacing the plant needs.';
+  if (m === 'shade') return 'Dark area = shade from taller plants (10:00 darkest, 15:00 lighter).';
+  if (m === 'harvest') return 'Gold ring = ready · green dash = within a week · faint = growing';
+  return '';
+}
+function syncOverlayChrome() {
+  ['off', 'spacing', 'shade', 'harvest'].forEach(function (x) {
+    var b = document.getElementById('gvp-overlay-' + x);
+    if (b) b.setAttribute('aria-pressed', String(gvpOverlay === x));
+  });
+  var legend = document.getElementById('gvp-overlay-legend');
+  if (legend) {
+    var t = overlayLegend();
+    legend.textContent = t;
+    if (t) legend.removeAttribute('hidden'); else legend.setAttribute('hidden', '');
+  }
+  var wrap = document.getElementById('gvp-shade-date-wrap');
+  if (wrap) {
+    if (gvpOverlay === 'shade') wrap.removeAttribute('hidden'); else wrap.setAttribute('hidden', '');
+    var din = document.getElementById('gvp-shade-date');
+    if (din && document.activeElement !== din) din.value = currentShadeDate();
+  }
+}
+function setOverlayMode(m) {
+  if (['off', 'spacing', 'shade', 'harvest'].indexOf(m) < 0) return;
+  gvpOverlay = m;
+  syncOverlayChrome();
+  if (currentBed) {
+    var c = document.getElementById('gvp-canvas');
+    if (c) c.innerHTML = svg(currentBed);
+  }
+}
+window.gv7OverlayMode = setOverlayMode;
+window.gv7OverlayLegend = function (m) { return overlayLegend(m); };
+window.gv7ShadeDateChange = function (el) {
+  var v = el && el.value;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) gvpShadeDate = v;
+  if (currentBed) refresh(currentBed);
+  syncOverlayChrome();
+};
+window.gv7HarvestBucket = harvestBucket;
+window.gv7SunAt = sunAt;
+window.gv7SunVectors = sunVectors;
+window.gv7ShadeZones = shadeZones;
+window.gv7NorthOf = northOf;
+function overlayControls() {
+  return '<div class="gvp-overlayrow" role="group" aria-label="Overlay">' +
+    [['off', 'Off'], ['spacing', 'Spacing'], ['shade', 'Shade'], ['harvest', 'Harvest']].map(function (o) {
+      return '<button type="button" class="gxbtn gvp-overlaybtn" id="gvp-overlay-' + o[0] +
+        '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(\'' + o[0] + '\')">' + o[1] + '</button>';
+    }).join('') +
+    '<span id="gvp-shade-date-wrap" class="gvp-shadedate"' + (gvpOverlay === 'shade' ? '' : ' hidden') + '>' +
+    '<label class="small" for="gvp-shade-date">Shade date</label>' +
+    '<input id="gvp-shade-date" type="date" value="' + esc(currentShadeDate()) + '" onchange="gv7ShadeDateChange(this)"></span></div>';
 }
 
 function options() {
@@ -504,6 +654,154 @@ function kindHeight(kind) {
   var h = KIND_HEIGHTS[kind];
   return h == null ? 18 : h;
 }
+
+/* ---- Sun & shade (spec §5) -------------------------------------------------
+ * Documented approximation: shadow zones are evaluated at 10:00 and 15:00 solar
+ * time from the declination / hour-angle sun position at the garden latitude.
+ * Each plant casts the quad hull between its canopy disc and that disc
+ * translated by the shadow vector, plus the translated disc itself; no terrain,
+ * fences or neighbouring canopies beyond kind-table heights are modelled. */
+var SUN_LOVER_KINDS = ['tomato', 'pepper', 'eggplant', 'cucumber', 'squash', 'melon', 'wintersquash', 'corn', 'okra'];
+function shadeLat() {
+  var s = S(), lat = s && s.settings ? +s.settings.lat : NaN;
+  return isFinite(lat) && lat >= -90 && lat <= 90 ? lat : 34.83;
+}
+function currentShadeDate() {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(gvpShadeDate || '')) gvpShadeDate = iso(new Date());
+  return gvpShadeDate;
+}
+function dayOfYear(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return null;
+  var p = dateStr.split('-'), y = +p[0], m = +p[1], d = +p[2];
+  var t = Date.UTC(y, m - 1, d), dt = new Date(t);
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return Math.floor((t - Date.UTC(y, 0, 0)) / 86400000);
+}
+/* Stage height factors (spec §5): a plan still casts its future shade. */
+function stageFactorOf(p) {
+  var s = String((p && p.stage) || '').trim().toLowerCase();
+  if (!s) return .8;
+  if (s.indexOf('planned') >= 0) return .6;
+  if (s.indexOf('seedling') >= 0) return .25;
+  if (s.indexOf('transplant') >= 0) return .4;
+  if (s.indexOf('flower') >= 0 || s.indexOf('fruitset') >= 0 || s.indexOf('fruit set') >= 0 || s.indexOf('fruiting') >= 0) return 1;
+  if (s.indexOf('harvest') >= 0) return .9;
+  if (s.indexOf('vegetative') >= 0 || s.indexOf('growing') >= 0) return .65;
+  return .8;
+}
+/* Canopy disc radius from the normal mark sizing (never below the spec's 2"). */
+function shadeDiscRadius(p) {
+  return Math.min(5.6, Math.max(4.2, spOf(p) / 2));
+}
+/* Sun position for one hour angle. vec is the shadow direction as an absolute
+ * compass unit {x: east, y: north}; lenFactor is shadow inches per inch of
+ * height (1/tan altitude), 0 when the sun is at or below 2°. */
+function sunAt(dateStr, latDeg, hourAngleDeg) {
+  var zero = { vec: { x: 0, y: 0 }, lenFactor: 0, alt: 0 };
+  var doy = dayOfYear(dateStr);
+  var lat = isFinite(+latDeg) && +latDeg >= -90 && +latDeg <= 90 ? +latDeg : shadeLat();
+  if (doy == null) return zero;
+  var phi = lat * Math.PI / 180;
+  var dec = -23.44 * Math.PI / 180 * Math.cos(2 * Math.PI / 365 * (doy + 10));
+  var H = (+hourAngleDeg || 0) * Math.PI / 180;
+  var sinAlt = Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H);
+  sinAlt = Math.max(-1, Math.min(1, sinAlt));
+  var alt = Math.asin(sinAlt), altDeg = alt * 180 / Math.PI;
+  if (altDeg <= 2) return { vec: { x: 0, y: 0 }, lenFactor: 0, alt: altDeg };
+  var sunE = -Math.cos(dec) * Math.sin(H);
+  var sunN = Math.sin(dec) * Math.cos(phi) - Math.cos(dec) * Math.cos(H) * Math.sin(phi);
+  var mag = Math.sqrt(sunE * sunE + sunN * sunN);
+  if (mag < 1e-9) return { vec: { x: 0, y: 0 }, lenFactor: 0, alt: altDeg };
+  return { vec: { x: -sunE / mag, y: -sunN / mag }, lenFactor: 1 / Math.tan(alt), alt: altDeg };
+}
+/* Shadow vectors at 10:00 (hour angle -30°) and 15:00 (+30°) solar time. */
+function sunVectors(dateStr, lat) {
+  return [sunAt(dateStr, lat, -30), sunAt(dateStr, lat, 30)].map(function (s) {
+    return { vec: s.vec, lenFactor: s.lenFactor };
+  });
+}
+/* One zone per plant per evaluation: quad-hull points plus the translated
+ * disc centre/radius, in plot inches. posFn defaults to posOf; the SVG passes
+ * its display positions so shade emanates from the drawn discs. */
+function shadeZones(bed, plants, dateStr, posFn) {
+  var basis = northOf(bed);
+  var date = (typeof dateStr === 'string' && dateStr) ? dateStr : currentShadeDate();
+  var lat = shadeLat();
+  var evals = [{ s: sunAt(date, lat, -30), op: .32 }, { s: sunAt(date, lat, 30), op: .22 }];
+  var zones = [];
+  (plants || []).forEach(function (p, i) {
+    if (!p) return;
+    var h = kindHeight(kindOfPlant(p)) * stageFactorOf(p);
+    if (!(h > 0)) return;
+    var r = shadeDiscRadius(p);
+    var c = posFn ? posFn(p) : posOf(p);
+    if (!c || !isFinite(c.x) || !isFinite(c.y)) return;
+    evals.forEach(function (ev) {
+      if (!(ev.s.lenFactor > 0)) return;
+      var L = h * ev.s.lenFactor;
+      var dx = (basis.east.x * ev.s.vec.x + basis.vec.x * ev.s.vec.y) * L;
+      var dy = (basis.east.y * ev.s.vec.x + basis.vec.y * ev.s.vec.y) * L;
+      var len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 1e-9) return;
+      var ux = dx / len, uy = dy / len, px = -uy, py = ux;
+      var c2 = { x: c.x + dx, y: c.y + dy };
+      zones.push({
+        points: [
+          { x: c.x + px * r, y: c.y + py * r }, { x: c2.x + px * r, y: c2.y + py * r },
+          { x: c2.x - px * r, y: c2.y - py * r }, { x: c.x - px * r, y: c.y - py * r }
+        ],
+        cx: c2.x, cy: c2.y, r: r, op: ev.op, src: i, id: p.id || null
+      });
+    });
+  });
+  return zones;
+}
+function pointOnSegment(pt, a, b) {
+  var dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+  var t = len2 ? ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  var ex = pt.x - (a.x + t * dx), ey = pt.y - (a.y + t * dy);
+  return ex * ex + ey * ey <= 1e-12;
+}
+function pointInPolygon(pt, poly) {
+  var i, j, inside = false;
+  for (i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    if (pointOnSegment(pt, poly[j], poly[i])) return true;
+    var xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+    if ((yi > pt.y) !== (yj > pt.y) && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function pointInShadeZone(pt, z) {
+  if (!pt || !z) return false;
+  var dx = pt.x - z.cx, dy = pt.y - z.cy;
+  if (dx * dx + dy * dy <= z.r * z.r) return true;
+  return pointInPolygon(pt, z.points);
+}
+/* Sun-lovers whose centre + 4 offsets (at r/2) are at least half covered by
+ * other plants' zones — the union of the 10:00 and 15:00 shadows stands in
+ * for the 13:00-equivalent shade (spec §5). */
+function shadeWarnings(bed, dateStr) {
+  var items = placed(bed);
+  if (items.length < 2) return [];
+  var date = (typeof dateStr === 'string' && dateStr) ? dateStr : currentShadeDate();
+  var zones = shadeZones(bed, items, date);
+  var out = [];
+  items.forEach(function (p, i) {
+    if (SUN_LOVER_KINDS.indexOf(kindOfPlant(p)) < 0) return;
+    var c = posOf(p), off = shadeDiscRadius(p) / 2;
+    var pts = [
+      { x: c.x, y: c.y }, { x: c.x + off, y: c.y }, { x: c.x - off, y: c.y },
+      { x: c.x, y: c.y + off }, { x: c.x, y: c.y - off }
+    ];
+    var hits = 0;
+    pts.forEach(function (pt) {
+      if (zones.some(function (z) { return z.src !== i && pointInShadeZone(pt, z); })) hits++;
+    });
+    if (hits * 2 >= pts.length) out.push({ plant: p, hits: hits, total: pts.length, date: date });
+  });
+  return out;
+}
 /* Root depth in inches: the variety's `d`, falling back to the plant record's
  * depth, then 12. */
 function rootDepthOf(p) {
@@ -533,6 +831,8 @@ function quickVariety() {
  * ties keep the first scanned. */
 function arrangePlan(bed, area) {
   var R = area.R, C = area.C;
+  var northEdge = northOf(bed).edge;
+  var maxNorthDist = (northEdge === 'left' || northEdge === 'right') ? C - 1 : R - 1;
   var placedList = placed(bed).slice();
   /* Placed kinds/positions precomputed once and appended as plants are
    * placed, so scoring never re-derives them per candidate per neighbour. */
@@ -541,6 +841,10 @@ function arrangePlan(bed, area) {
   var placedHeights = placedList.map(function (p, i) { return kindHeight(placedKinds[i]); });
   var placedDepths = placedList.map(function (p) { return rootDepthOf(p); });
   var obstacleCount = placedList.length;
+  /* Obstacle shade zones precomputed once per plan (spec §5): only plants
+   * already in the bed cast shade for candidates — not takes placed during
+   * this plan — to bound the cost. */
+  var obstacleShade = shadeZones(bed, placedList.slice(0, obstacleCount), currentShadeDate());
   var take = [], total = 0;
   var crops = want.map(function (w) {
     var v = cropByKey(w.k);
@@ -591,6 +895,10 @@ function arrangePlan(bed, area) {
           var trioSeen = {}, isTrio = TRIO_KINDS.indexOf(kind) >= 0;
           var isTrapA = TRAP_KINDS_A.indexOf(kind) >= 0, isTrapB = TRAP_KINDS_B.indexOf(kind) >= 0;
           var isShade = SHADE_KINDS.indexOf(kind) >= 0;
+          /* Sun-loving candidate centred in an obstacle's midday-equivalent
+           * shade (union of its 10:00 and 15:00 zones) loses 25. */
+          if (SUN_LOVER_KINDS.indexOf(kind) >= 0 && obstacleShade.length &&
+            obstacleShade.some(function (z) { return pointInShadeZone(pc, z); })) score -= 25;
           for (var pi = 0; pi < placedList.length; pi++) {
             var pp = placedPos[pi], dx = pc.x - pp.x, dy = pc.y - pp.y;
             var dist = Math.sqrt(dx * dx + dy * dy), pk = placedKinds[pi];
@@ -612,8 +920,9 @@ function arrangePlan(bed, area) {
             TRIO_KINDS.forEach(function (tk) { if (tk !== kind && !trioSeen[tk]) trioOk = false; });
             if (trioOk) score += 40;
           }
-          if (h >= 36) score += (R - 1 - r) * Math.min(10, h / 6);
-          if (h <= 12) score += r * 2;
+          var nd = northDist(r, c, area, northEdge);
+          if (h >= 36) score += nd * Math.min(10, h / 6);
+          if (h <= 12) score += (maxNorthDist - nd) * 2;
           if (inst.meta.border && (r === 0 || r === R - 1 || c === 0 || c === C - 1)) score += 5;
           if (score > bestScore) { bestScore = score; best = { p: cand, v: v }; }
         }
@@ -937,8 +1246,10 @@ function openPlot(bed) {
     ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
     '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button></div>';
+  h += overlayControls();
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
+  h += '<p class="small gvp-overlay-legend" id="gvp-overlay-legend"' + (overlayLegend() ? '' : ' hidden') + '>' + esc(overlayLegend()) + '</p>';
   h += '<div id="gvp-sel"></div>';
   h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> growing <span class="gvp-dot plan"></span> planned <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count. Spacing and neighbour notes are planning hints, not guarantees.</p>';
   h += wantPanel(bed);
@@ -1110,6 +1421,17 @@ function css() {
     '.gvp-gridline input{width:62px;padding:8px 9px;border-radius:10px;border:1px solid var(--line2);background:var(--panel-sunk);color:inherit;font-size:15px}' +
     '.gvp-ghost{fill-opacity:.45;stroke:none}' +
     '.gvp-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}' +
+    '.gvp-overlayrow{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap}' +
+    '.gvp-overlaybtn{min-height:40px;flex:1 1 auto}' +
+    '.gvp-overlaybtn[aria-pressed="true"]{background:var(--panel-sunk);border-color:var(--green2);color:var(--green2)}' +
+    '.gvp-overlay-legend[hidden]{display:none}' +
+    '.gvp-shadedate{display:inline-flex;align-items:center;gap:6px;flex:1 1 auto}' +
+    '.gvp-shadedate[hidden]{display:none}' +
+    '.gvp-shadedate input{min-height:40px;padding:7px 9px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-sunk);color:inherit;font-size:15px}' +
+    '.gvp-ring-spacing{fill:none;stroke:rgba(240,234,216,.75);stroke-width:.35;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +
+    '.gvp-hsoon{fill:none;stroke:#8fd694;stroke-width:.5;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hgrow{fill:none;stroke:rgba(240,234,216,.35);stroke-width:.35}' +
     '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
@@ -1120,6 +1442,7 @@ function css() {
     '.gvp-conflicts li{margin:4px 0;font-size:12px;line-height:1.5}' +
     '.gvp-conflicts li.space{color:var(--red-soft)}' +
     '.gvp-conflicts li.keep{color:var(--gold)}' +
+    '.gvp-conflicts li.shade{color:var(--gold)}' +
     '.gvp-okline{color:var(--green2)}';
   document.head.appendChild(s);
 }
@@ -1256,7 +1579,7 @@ window.gv7RenameBed = function (id, oldName, newName) {
   if (changed) saveH();
 };
 
-window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS};
+window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings,harvestBucket:harvestBucket};
 css();
 window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();
