@@ -169,6 +169,48 @@ function migrateSlots(bed) {
   if (changed) saveH();
 }
 
+/* Kind-normalized companion matching: the kit's avoid lists are written in
+ * labels ("Cabbage family", "Beans") while a variety's c is a specific crop
+ * ("Kale", "Bush Bean"), so compare kinds instead of raw labels. Plants with
+ * no kit variety (custom names) still get a kind from their own name. */
+function kindOfPlant(p) {
+  var v = varietyOf(p);
+  var kind = v ? cropKind(v) : '';
+  return kind || cropKind({ n: p.name });
+}
+function labelKind(label) {
+  return cropKind({ c: label });
+}
+/* Memoized by entry object: kit comp entries are long-lived, and pairIssue
+ * would otherwise re-derive the same label kinds on every pair check. */
+var avoidKindsCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+function avoidKinds(entry) {
+  if (!entry || !Array.isArray(entry.avoid)) return [];
+  if (avoidKindsCache) {
+    var hit = avoidKindsCache.get(entry);
+    if (hit) return hit;
+  }
+  var out = [];
+  entry.avoid.forEach(function (label) {
+    var kind = labelKind(label);
+    if (kind && out.indexOf(kind) < 0) out.push(kind);
+  });
+  if (avoidKindsCache) avoidKindsCache.set(entry, out);
+  return out;
+}
+/* Memoized by kind: without this every pair check rescans kit.flat. */
+var compCache = {};
+function compByKind(kind) {
+  if (!kind) return null;
+  if (Object.prototype.hasOwnProperty.call(compCache, kind)) return compCache[kind];
+  var k = kit();
+  if (!k || !Array.isArray(k.flat)) return null;
+  var v = k.flat.filter(function (x) { return cropKind(x) === kind; })[0];
+  var entry = v ? k.comp(v) : null;
+  compCache[kind] = entry;
+  return entry;
+}
+
 /* One pair: too close for the wider in-row spacing at their real positions, or
  * on the kit's keep-apart list and within three feet. Null when the pair is fine. */
 function pairIssue(a, b) {
@@ -178,10 +220,11 @@ function pairIssue(a, b) {
   var need = Math.max(spOf(a), spOf(b));
   if (dist < need) return { kind: 'space', dist: dist, need: need,
     text: 'Too tight: ' + a.name + ' and ' + b.name + ' are ' + dist + '" apart; the wider one needs ' + need + '".' };
-  var k = kit(), va = varietyOf(a), vb = varietyOf(b);
-  if (k && va && vb) {
-    var A = k.comp(va), B = k.comp(vb);
-    var apart = (A && A.avoid.indexOf(vb.c) >= 0) || (B && B.avoid.indexOf(va.c) >= 0);
+  var k = kit();
+  if (k) {
+    var ka = kindOfPlant(a), kb = kindOfPlant(b);
+    var ca = compByKind(ka), cb = compByKind(kb);
+    var apart = avoidKinds(ca).indexOf(kb) >= 0 || avoidKinds(cb).indexOf(ka) >= 0;
     if (apart && dist < 36) return { kind: 'keep', dist: dist, need: 36,
       text: 'Keep apart: ' + a.name + ' and ' + b.name + ' (' + dist + '" apart).' };
   }
@@ -404,10 +447,11 @@ function place(bed, v, c, r) {
 }
 
 /* ---- Plant what I want ---------------------------------------------------
- * The grower adds the crops they want, gives each a number of 12-inch cells,
+ * The grower adds the crops they want, gives each a number of plants,
  * chooses how many rows and columns to fill, and sees the planting ghosted on
- * the bed before anything is written. Blocks are laid down in the order the
- * crops were added, each cell packed to its spacing capacity. */
+ * the bed before anything is written. arrangePlan places the largest-spacing
+ * (then tallest) crops first, hard-rejecting spacing/keep-apart conflicts, so
+ * tall crops land to the north and good companions cluster together. */
 var want = [], wantRows = null, wantCols = null, ghost = [], ghostTint = [];
 
 function cropByKey(key) {
@@ -426,74 +470,127 @@ function wantArea(bed) {
   wantCols = clampInt(wantCols == null ? d.cols : wantCols, 1, d.cols);
   return { R: wantRows, C: wantCols };
 }
-/* Share the chosen area out between the crops when the list changes. */
-function rebalance(bed) {
-  var area = wantArea(bed), total = area.R * area.C;
-  if (!want.length) return;
-  var each = Math.floor(total / want.length), extra = total % want.length;
-  want.forEach(function (w, i) { w.cells = each + (i < extra ? 1 : 0); });
+/* Height in inches by crop kind, for ordering/scoring only. (The kit's `hw`
+ * field is harvest-window weeks, not height, so heights come from this table
+ * keyed by cropKind; unknown kinds default to 18.) */
+var KIND_HEIGHTS = {
+  tomato: 72, pepper: 30, eggplant: 36, brassica: 24, bokchoy: 12, lettuce: 8,
+  spinach: 8, arugula: 6, chard: 14, celery: 20, carrot: 8, beet: 10,
+  turnip: 10, radish: 6, onion: 18, pea: 60, bean: 72, okra: 60, squash: 18,
+  cucumber: 72, melon: 12, wintersquash: 18, corn: 96, basil: 18, oregano: 20,
+  thyme: 12, cilantro: 14
+};
+function heightIn(v) {
+  var h = KIND_HEIGHTS[cropKind(v)];
+  return h == null ? 18 : h;
 }
-/* Resize the crop blocks to the chosen area, keeping their proportions. */
-function fitAllocs(bed) {
-  var area = wantArea(bed), total = area.R * area.C;
-  if (!want.length) return;
-  var sum = want.reduce(function (a, w) { return a + Math.max(0, Math.round(+w.cells) || 0); }, 0);
-  if (!sum) { rebalance(bed); return; }
-  if (sum === total) return;
-  var given = 0;
-  want.forEach(function (w) {
-    w.cells = Math.floor((Math.max(0, Math.round(+w.cells) || 0) * total) / sum);
-    given += w.cells;
+/* The candidate crop's good-companion kinds, labels normalized via labelKind. */
+function goodKindsOf(v) {
+  var entry = v ? compByKind(cropKind(v)) : null;
+  if (!entry || !Array.isArray(entry.good)) return [];
+  var out = [];
+  entry.good.forEach(function (label) {
+    var kind = labelKind(label);
+    if (kind && out.indexOf(kind) < 0) out.push(kind);
   });
-  for (var i = 0; given < total; i = (i + 1) % want.length) {
-    want[i].cells++;
-    given++;
-  }
+  return out;
 }
-function wantPlan(bed, area) {
-  var existing = placed(bed), take = [], crops = [], cursor = 0, total = area.R * area.C;
-  want.forEach(function (w) {
+var BORDER_KINDS = ['squash', 'cucumber', 'melon', 'wintersquash'];
+/* Count-based best-setup placement (spec §5), deterministic: instances are
+ * placed largest-spacing first, then tallest, then in want-add order. Each
+ * instance scans cells row-major within the area x gridSlots(v), is rejected
+ * outright on any pairIssue against obstacles/already-placed plants, and is
+ * otherwise scored (+50 per good-kind plant within 24", +2 per same-kind plant
+ * within 24", north preference for tall crops, south for low crops, +5 border
+ * bonus for creeping squash/cucumber/melon kinds); ties keep the first scanned. */
+function arrangePlan(bed, area) {
+  var R = area.R, C = area.C;
+  var placedList = placed(bed).slice();
+  /* Placed kinds/positions precomputed once and appended as plants are
+   * placed, so scoring never re-derives them per candidate per neighbour. */
+  var placedKinds = placedList.map(function (p) { return kindOfPlant(p); });
+  var placedPos = placedList.map(function (p) { return posOf(p); });
+  var take = [], total = 0;
+  var crops = want.map(function (w) {
     var v = cropByKey(w.k);
-    if (!v) { crops.push(null); return; }
-    var cells = Math.max(0, Math.min(Math.round(+w.cells) || 0, total - cursor));
-    var info = { v: v, cells: cells, planted: 0, used: 0, blocked: 0, start: cursor, end: cursor + cells - 1 };
-    for (var i = 0; i < cells; i++) {
-      var idx = cursor + i, r = Math.floor(idx / area.C), c = idx % area.C, got = 0;
-      var all = existing.concat(take.map(function (x) { return x.p; }));
-      gridSlots(v).forEach(function (slot) {
-        var cand = { name: v.n, plotKey: v.k, emoji: v.e, plotCell: [c, r], plotSlot: slot, plotSpacing: +v.sp };
-        if (all.some(function (p) { return !!pairIssue(cand, p); })) return;
-        take.push({ p: cand, v: v });
-        all.push(cand);
-        info.planted++;
-        got++;
-      });
-      if (got) info.used++; else info.blocked++;
-    }
-    cursor += cells;
-    crops.push(info);
+    if (!v) return null;
+    var n = Math.max(0, Math.round(+w.n) || 0);
+    total += n;
+    return { v: v, total: n, placed: 0, missing: n };
   });
-  return { R: area.R, C: area.C, take: take, crops: crops, usedCells: cursor, total: total };
-}
-function spanText(info, C) {
-  if (!info || !info.cells || info.end < info.start) return 'no cells';
-  var r1 = Math.floor(info.start / C), c1 = info.start % C;
-  var r2 = Math.floor(info.end / C), c2 = info.end % C;
-  if (r1 === r2) return c1 === c2
-    ? 'row ' + (r1 + 1) + ', column ' + (c1 + 1)
-    : 'row ' + (r1 + 1) + ', columns ' + (c1 + 1) + '–' + (c2 + 1);
-  return 'row ' + (r1 + 1) + ', column ' + (c1 + 1) + ' to row ' + (r2 + 1) + ', column ' + (c2 + 1);
+  /* Per-variety scoring data computed once per crop (not per instance):
+   * kind, height from the kind table, good-kind set, slots, border flag. */
+  var meta = crops.map(function (info) {
+    if (!info) return null;
+    var kind = cropKind(info.v), goodSet = {};
+    goodKindsOf(info.v).forEach(function (k) { goodSet[k] = 1; });
+    return {
+      kind: kind, h: heightIn(info.v), goodSet: goodSet,
+      slots: gridSlots(info.v), border: BORDER_KINDS.indexOf(kind) >= 0
+    };
+  });
+  var instances = [];
+  want.forEach(function (w, i) {
+    var info = crops[i];
+    if (!info) return;
+    for (var j = 0; j < info.total; j++) instances.push({ v: info.v, info: info, meta: meta[i], order: i, seq: instances.length });
+  });
+  instances.sort(function (a, b) {
+    var sa = +a.v.sp || 0, sb = +b.v.sp || 0;
+    if (sb !== sa) return sb - sa;
+    if (b.meta.h !== a.meta.h) return b.meta.h - a.meta.h;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.seq - b.seq;
+  });
+  instances.forEach(function (inst) {
+    var v = inst.v, h = inst.meta.h, kind = inst.meta.kind, goodSet = inst.meta.goodSet, slots = inst.meta.slots;
+    var best = null, bestScore = -Infinity;
+    for (var r = 0; r < R; r++) {
+      for (var c = 0; c < C; c++) {
+        for (var s = 0; s < slots.length; s++) {
+          var cand = { name: v.n, plotKey: v.k, emoji: v.e, plotCell: [c, r], plotSlot: slots[s], plotSpacing: +v.sp };
+          var blocked = false;
+          for (var qi = 0; qi < placedList.length; qi++) {
+            if (pairIssue(cand, placedList[qi])) { blocked = true; break; }
+          }
+          if (blocked) continue;
+          var pc = posOf(cand), score = 0;
+          for (var pi = 0; pi < placedList.length; pi++) {
+            var pp = placedPos[pi], dx = pc.x - pp.x, dy = pc.y - pp.y;
+            if (Math.sqrt(dx * dx + dy * dy) <= 24) {
+              var pk = placedKinds[pi];
+              if (pk && goodSet[pk]) score += 50;
+              if (pk && kind && pk === kind) score += 2;
+            }
+          }
+          if (h >= 36) score += (R - 1 - r) * Math.min(10, h / 6);
+          if (h <= 12) score += r * 2;
+          if (inst.meta.border && (r === 0 || r === R - 1 || c === 0 || c === C - 1)) score += 5;
+          if (score > bestScore) { bestScore = score; best = { p: cand, v: v }; }
+        }
+      }
+    }
+    if (best) {
+      take.push(best);
+      placedList.push(best.p);
+      placedKinds.push(kind);
+      placedPos.push(posOf(best.p));
+      inst.info.placed++;
+    }
+  });
+  crops.forEach(function (info) { if (info) info.missing = info.total - info.placed; });
+  return { R: R, C: C, take: take, crops: crops, total: total };
 }
 function wantRowHtml(w, i, plan) {
   var v = cropByKey(w.k);
   if (!v) return '';
-  var info = plan.crops[i] || { planted: 0, cells: 0, used: 0, blocked: 0 };
-  return '<div class="gvp-wantrow"><span><b><span class="gvp-swatch" style="background:' + cropColor(v) + '"></span>' + esc(v.n) + '</b><br><small>' + info.planted + ' plant' +
-    (info.planted === 1 ? '' : 's') + ' · ' + spanText(info, plan.C) +
-    (info.blocked ? ' · ' + info.blocked + ' blocked' : '') + '</small></span>' +
-    '<span class="gvp-stepper"><button class="gxbtn" onclick="gv7WantStep(' + i + ',-1)" aria-label="One fewer cell">−</button>' +
-    '<b>' + info.cells + ' cell' + (info.cells === 1 ? '' : 's') + '</b>' +
-    '<button class="gxbtn" onclick="gv7WantStep(' + i + ',1)" aria-label="One more cell">+</button>' +
+  var info = plan.crops[i] || { v: v, total: Math.max(0, Math.round(+w.n) || 0), placed: 0, missing: Math.max(0, Math.round(+w.n) || 0) };
+  var missing = Math.max(0, info.missing || 0);
+  return '<div class="gvp-wantrow"><span><b><span class="gvp-swatch" style="background:' + cropColor(v) + '"></span>' + esc(v.n) + '</b><br><small><b>' + info.placed + '/' + info.total + ' plants</b>' +
+    (missing ? ' · missing ' + missing : '') + '</small></span>' +
+    '<span class="gvp-stepper"><button class="gxbtn" onclick="gv7WantStep(' + i + ',-1)" aria-label="One fewer plant">−</button>' +
+    '<b>' + info.total + ' plant' + (info.total === 1 ? '' : 's') + '</b>' +
+    '<button class="gxbtn" onclick="gv7WantStep(' + i + ',1)" aria-label="One more plant">+</button>' +
     '<button class="gxbtn danger" onclick="gv7WantDrop(' + i + ')" aria-label="Remove ' + esc(v.n) + '">✕</button></span></div>';
 }
 function syncWant(bed) {
@@ -508,16 +605,15 @@ function syncWant(bed) {
     if (closedCanvas) closedCanvas.innerHTML = svg(bed);
     return;
   }
-  var area = wantArea(bed), plan = wantPlan(bed, area);
+  var area = wantArea(bed), plan = arrangePlan(bed, area);
   ghost = plan.take.map(function (x) { return x.p; });
   ghostTint = [];
-  plan.crops.forEach(function (info) {
-    if (!info || !info.cells) return;
-    var col = cropColor(info.v);
-    for (var i = 0; i < info.cells && info.start + i < plan.total; i++) {
-      var idx = info.start + i;
-      ghostTint.push({ c: idx % plan.C, r: Math.floor(idx / plan.C), color: col });
-    }
+  var tintSeen = {};
+  plan.take.forEach(function (x) {
+    var col = cropColor(x.v), key = x.p.plotCell[0] + ',' + x.p.plotCell[1] + ',' + col;
+    if (tintSeen[key]) return;
+    tintSeen[key] = 1;
+    ghostTint.push({ c: x.p.plotCell[0], r: x.p.plotCell[1], color: col });
   });
   list.innerHTML = want.length
     ? want.map(function (w, i) { return wantRowHtml(w, i, plan); }).join('')
@@ -527,17 +623,16 @@ function syncWant(bed) {
   if (colsEl && document.activeElement !== colsEl) colsEl.value = String(area.C);
   var line = document.getElementById('gvp-want-line');
   if (line) {
+    var missingTotal = Math.max(0, plan.total - plan.take.length);
     line.textContent = !want.length
       ? 'Add the crops you want, then set how many rows and columns to fill.'
-      : plan.take.length
-        ? plan.take.length + ' plant' + (plan.take.length === 1 ? '' : 's') + ' in ' + plan.usedCells + ' of ' + plan.total +
-          ' cells · ' + area.R + ' row' + (area.R === 1 ? '' : 's') + ' × ' + area.C + ' column' + (area.C === 1 ? '' : 's') + ' from the top-left'
-        : 'No room for these crops in those rows and columns.';
+      : plan.take.length + ' of ' + plan.total + ' plants fit' +
+        (missingTotal ? ' · ' + missingTotal + ' couldn\'t fit' : '');
   }
   var btn = document.getElementById('gvp-want-btn');
   if (btn) {
     btn.disabled = !plan.take.length;
-    btn.textContent = plan.take.length ? 'Auto-fill ' + plan.take.length + ' plants' : 'Auto-fill';
+    btn.textContent = plan.take.length ? 'Auto-fill ' + plan.take.length + ' plant' + (plan.take.length === 1 ? '' : 's') : 'Auto-fill';
   }
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) canvas.innerHTML = svg(bed);
@@ -545,7 +640,7 @@ function syncWant(bed) {
 function wantPanel(bed) {
   var d = dims(bed);
   return '<div class="gvp-drawer" id="gvp-plan-drawer" hidden><b>Plant what I want</b>' +
-    '<p class="small">Pick a variety above and add it, give each crop a number of 12-inch cells, then choose the rows and columns to fill. The bed previews the planting before anything is saved.</p>' +
+    '<p class="small">Pick a variety above and add it, give each crop how many plants you want, then choose the rows and columns to fill. Best setup places the largest and tallest crops first and keeps good neighbours together. The bed previews the planting before anything is saved.</p>' +
     '<button class="gxbtn" onclick="gv7AddWant()">Add the picked variety</button>' +
     '<div class="gvp-want-list" id="gvp-want-list"></div>' +
     '<div class="gvp-gridline"><label class="small">Rows <input id="gvp-want-rows" type="number" inputmode="numeric" min="1" max="' + d.rows + '" value="' + d.rows + '" onchange="gv7WantGrid()"></label>' +
@@ -579,9 +674,23 @@ function selectCell(c, r, bed) {
       ? 'Adding ' + esc(pv.n) + ' · ' + pv.sp + '" in-row · ' + free.length + ' fit here'
       : 'No free spot for ' + esc(pv.n) + ' at ' + pv.sp + '" in this cell';
   }
+  /* Neighbour line per distinct kind shown in the cell (the panel aggregates
+   * ×n repeats of one variety, so one line per kind, not per record). */
+  var neighLine = '', seenKinds = [];
+  group.forEach(function (p) {
+    var kind = kindOfPlant(p);
+    if (!kind || seenKinds.indexOf(kind) >= 0) return;
+    seenKinds.push(kind);
+    var entry = compByKind(kind);
+    if (!entry) return;
+    neighLine += '<p class="small">Good beside: ' +
+      (entry.good || []).slice(0, 3).map(function (x) { return esc(x); }).join(', ') +
+      '. Keep apart: ' +
+      (entry.avoid || []).slice(0, 3).map(function (x) { return esc(x); }).join(', ') + '.</p>';
+  });
   box.innerHTML = '<div class="gvp-selcard"><div><b>' + label + '</b> <span class="small">cell ' + (c + 1) + ',' + (r + 1) +
     ' · ' + group.length + ' plant' + (group.length === 1 ? '' : 's') + ' · ' + stageText + '</span></div>' +
-    (addLine ? '<div class="small gvp-addline">' + addLine + '</div>' : '') +
+    (addLine ? '<div class="small gvp-addline">' + addLine + '</div>' : '') + neighLine +
     '<div class="gvp-actions">' +
     (free.length ? '<button class="gxbtn primary" onclick="gv7AddHere()">Add another</button>' : '') +
     (free.length > 1 ? '<button class="gxbtn" onclick="gv7AddHere(true)">Fill +' + free.length + '</button>' : '') +
@@ -968,24 +1077,20 @@ window.gv7AddWant = function () {
   var v = k.flat[pick];
   if (!v) return;
   if (want.some(function (w) { return w.k === v.k; })) { toast(v.n + ' is already in the mix'); return; }
-  want.push({ k: v.k, cells: 0 });
-  rebalance(bed);
+  var sp = +v.sp || 0;
+  want.push({ k: v.k, n: Math.max(1, sp >= 24 ? 4 : sp >= 12 ? 6 : 12) });
   syncWant(bed);
 };
 window.gv7WantDrop = function (i) {
   if (!want[i]) return;
   want.splice(i, 1);
-  rebalance(currentBed);
   syncWant(currentBed);
 };
 window.gv7WantStep = function (i, delta) {
   var bed = currentBed;
   if (!bed || !want[i]) return;
-  var area = wantArea(bed), total = area.R * area.C;
-  var used = want.reduce(function (a, w) { return a + (Math.round(+w.cells) || 0); }, 0);
-  var cur = Math.round(+want[i].cells) || 0, next = Math.max(0, cur + delta);
-  if (used - cur + next > total) { toast('Those rows and columns are full'); return; }
-  want[i].cells = next;
+  var cur = Math.round(+want[i].n) || 1;
+  want[i].n = Math.max(1, cur + (delta > 0 ? 1 : delta < 0 ? -1 : 0));
   syncWant(bed);
 };
 window.gv7WantGrid = function () {
@@ -993,31 +1098,25 @@ window.gv7WantGrid = function () {
   if (!bed) return;
   var d = dims(bed);
   var r = document.getElementById('gvp-want-rows'), c = document.getElementById('gvp-want-cols');
-  var nr = r ? clampInt(r.value, 1, d.rows) : wantRows;
-  var nc = c ? clampInt(c.value, 1, d.cols) : wantCols;
-  /* A repeated change event with the same numbers must not rescale the blocks
-   * and undo a cell added or taken with the stepper. */
-  if (nr === wantRows && nc === wantCols) { syncWant(bed); return; }
-  wantRows = nr;
-  wantCols = nc;
-  fitAllocs(bed);
+  wantRows = r ? clampInt(r.value, 1, d.rows) : wantRows;
+  wantCols = c ? clampInt(c.value, 1, d.cols) : wantCols;
   syncWant(bed);
 };
 window.gv7FillWant = function () {
   var bed = currentBed, s = S();
   if (!bed || !s) return;
-  var area = wantArea(bed), plan = wantPlan(bed, area);
+  var area = wantArea(bed), plan = arrangePlan(bed, area);
   if (!plan.take.length) { toast('No room for these crops in those rows and columns'); return; }
-  var n = plan.take.length;
-  plan.take.forEach(function (x, i) {
-    s.plants.push(recordFor(bed, x.v, x.p.plotCell[0], x.p.plotCell[1], i, x.p.plotSlot));
+  var n = plan.take.length, missing = Math.max(0, plan.total - n);
+  plan.take.forEach(function (x) {
+    s.plants.push(recordFor(bed, x.v, x.p.plotCell[0], x.p.plotCell[1], null, x.p.plotSlot));
   });
   want = [];
   ghost = [];
   ghostTint = [];
   saveH(); rer(); refresh(bed);
   togglePlan(false);
-  toast('Planted ' + n + ' plant' + (n === 1 ? '' : 's') + ' in ' + plan.usedCells + ' cells');
+  toast('Planted ' + n + ' plant' + (n === 1 ? '' : 's') + (missing ? ' · ' + missing + ' couldn\'t fit' : ''));
 };
 window.gv7AddHere = addHere;
 window.gv7PlantedCell = markCell;

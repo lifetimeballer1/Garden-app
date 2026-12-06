@@ -98,18 +98,28 @@ test('the plan drawer previews the planting and writes nothing until it is used'
 
   await pickVariety(page, /carrot/i);
   await page.getByRole('button', { name: 'Add the picked variety' }).click();
+  /* Carrot spacing is under 12 inches, so it defaults to 12 plants, and all
+   * 12 fit the whole bed (six per cell at 2-inch spacing in two cells). */
   const wholeBed = await ghosts.count();
-  expect(wholeBed).toBeGreaterThan(0);
+  expect(wholeBed).toBe(12);
+  await expect(page.locator('.gvp-wantrow')).toContainText('12/12 plants');
+  await expect(page.locator('#gvp-want-line')).toContainText('12 of 12 plants fit');
 
+  /* Restricting the area to one cell leaves room for only six of them. */
   await page.evaluate(() => {
     const rows = document.getElementById('gvp-want-rows');
-    rows.value = '2';
+    rows.value = '1';
     rows.dispatchEvent(new Event('change'));
+    const cols = document.getElementById('gvp-want-cols');
+    cols.value = '1';
+    cols.dispatchEvent(new Event('change'));
   });
-  const twoRows = await ghosts.count();
-  expect(twoRows).toBeGreaterThan(0);
-  expect(twoRows).toBeLessThan(wholeBed);
-  await expect(page.locator('#gvp-want-line')).toContainText('2 rows');
+  const oneCell = await ghosts.count();
+  expect(oneCell).toBe(6);
+  expect(oneCell).toBeLessThan(wholeBed);
+  await expect(page.locator('#gvp-want-line')).toContainText('6 of 12 plants fit');
+  await expect(page.locator('#gvp-want-line')).toContainText("couldn't fit");
+  await expect(page.locator('.gvp-wantrow')).toContainText('missing 6');
 
   await page.locator('#gvp-plan-btn').click();
   await expect(page.locator('#gvp-plan-drawer')).toBeHidden();
