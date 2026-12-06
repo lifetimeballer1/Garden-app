@@ -14,7 +14,7 @@ if (window.__gv7) return;
 window.__gv7 = true;
 
 var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
-var gvpOverlay = 'off', gvpShadeDate = '';
+var gvpOverlay = 'off', gvpShadeDate = '', gvpUndoStack = [];
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -23,6 +23,30 @@ function toast(x) { try { if (typeof window.toast === 'function') window.toast(x
 function saveH() { try { if (typeof window.save === 'function') window.save(); } catch (e) {} }
 function rer() { try { if (typeof window.render === 'function') window.render(); } catch (e) {} }
 function modal(h) { try { if (typeof window.openSheet === 'function') window.openSheet(h); } catch (e) {} }
+/* Session-only undo: each entry is a deep clone of S.plants taken BEFORE one
+ * user-level mutation, pushed once at that mutation's entry point only —
+ * shared helpers (recordFor, removeP, assignGroup) never push themselves. */
+function syncUndoBtn() {
+  var b = document.getElementById('gvp-undo-btn');
+  if (b) b.disabled = !gvpUndoStack.length;
+}
+function pushUndo() {
+  var s = S();
+  if (!s) return;
+  gvpUndoStack.push(JSON.parse(JSON.stringify(s.plants || [])));
+  if (gvpUndoStack.length > 20) gvpUndoStack.shift();
+  syncUndoBtn();
+}
+function undo() {
+  var s = S();
+  if (!s || !gvpUndoStack.length) return;
+  s.plants = gvpUndoStack.pop();
+  saveH(); rer();
+  if (moving) cancelMove(); else clearSel();
+  if (currentBed) refresh(currentBed);
+  syncUndoBtn();
+  toast('Undone');
+}
 function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function kit() { return window.GV6 || null; }
 
@@ -498,6 +522,7 @@ function refresh(bed) {
   var st = document.getElementById('gvp-stats');
   if (st) st.innerHTML = stats(bed);
   syncWant(bed);
+  syncUndoBtn();
 }
 
 /* Overlay legend line per mode (final strings, spec §§4-6). */
@@ -590,6 +615,7 @@ function place(bed, v, c, r) {
   if (!s) return;
   var free = freeSlotsIn(bed, c, r, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
+  pushUndo();
   s.plants.push(recordFor(bed, v, c, r, null, free[0]));
   saveH(); rer(); refresh(bed);
   var n = plantsInCell(bed, c, r).length;
@@ -1098,6 +1124,7 @@ function addHere(all) {
   var free = freeSlotsIn(bed, selC, selR, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
   var n = all ? free.length : 1;
+  pushUndo();
   for (var i = 0; i < n; i++) s.plants.push(recordFor(bed, v, selC, selR, null, free[i]));
   saveH(); rer(); refresh(bed);
   var now = plantsInCell(bed, selC, selR).length;
@@ -1108,9 +1135,11 @@ function markCell() {
   var bed = currentBed, group = bed ? plantsInCell(bed, selC, selR) : [], changed = 0;
   if (!group.length) return;
   group.forEach(function (p) {
-    if (!/^growing$/i.test(String(p.stage || '').trim())) { p.stage = 'Growing'; changed++; }
+    if (!/^growing$/i.test(String(p.stage || '').trim())) changed++;
   });
   if (!changed) return;
+  pushUndo();
+  group.forEach(function (p) { p.stage = 'Growing'; });
   saveH(); rer(); refresh(bed);
   toast(changed + ' plant' + (changed === 1 ? '' : 's') + ' marked as planted');
   selectCell(selC, selR, bed);
@@ -1122,6 +1151,7 @@ function removeOne() {
   if (!group.length) return;
   var p = group[group.length - 1];
   if (!confirm('Remove one ' + p.name + ' from ' + bed.name + '?')) return;
+  pushUndo();
   removeP(p.id, bed);
   clearSel();
 }
@@ -1134,6 +1164,7 @@ function removeAll() {
   if (!confirm('Remove all ' + what + ' from cell ' + (selC + 1) + ',' + (selR + 1) + '?')) return;
   var ids = {};
   group.forEach(function (p) { ids[p.id] = 1; });
+  pushUndo();
   s.plants = s.plants.filter(function (p) { return !ids[p.id]; });
   saveH(); rer(); clearSel(); refresh(bed);
   toast('Removed ' + group.length + ' plant' + (group.length === 1 ? '' : 's'));
@@ -1188,6 +1219,7 @@ function dropHere(c, r, bed) {
   if (moving.c === c && moving.r === r) { cancelMove(); return; }
   var plan = assignGroup(bed, src, c, r);
   if (!plan) { toast('Not enough room in that cell for every plant'); return; }
+  pushUndo();
   plan.forEach(function (x) { x.p.plotCell = [c, r]; x.p.plotSlot = x.slot; x.p.plotSlotV = 2; });
   var n = src.length;
   moving = null;
@@ -1245,7 +1277,8 @@ function openPlot(bed) {
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
     ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
-    '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button></div>';
+    '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button>' +
+    '<button class="gxbtn" id="gvp-undo-btn" onclick="gv7Undo()" disabled>Undo</button></div>';
   h += overlayControls();
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
@@ -1272,6 +1305,7 @@ function openPlot(bed) {
   }
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) canvas.addEventListener('click', function (e) { tap(e, bed); });
+  syncUndoBtn();
 }
 
 function bedList() {
@@ -1505,6 +1539,7 @@ window.gv7FillWant = function () {
   if (!bed || !s) return;
   var area = wantArea(bed), plan = arrangePlan(bed, area);
   if (!plan.take.length) { toast('No room for these crops in those rows and columns'); return; }
+  pushUndo();
   var n = plan.take.length, missing = Math.max(0, plan.total - n);
   plan.take.forEach(function (x) {
     s.plants.push(recordFor(bed, x.v, x.p.plotCell[0], x.p.plotCell[1], null, x.p.plotSlot));
@@ -1516,6 +1551,7 @@ window.gv7FillWant = function () {
   togglePlan(false);
   toast('Planted ' + n + ' plant' + (n === 1 ? '' : 's') + (missing ? ' · ' + missing + ' couldn\'t fit' : ''));
 };
+window.gv7Undo = undo;
 window.gv7AddHere = addHere;
 window.gv7PlantedCell = markCell;
 window.gv7RemoveOne = removeOne;
@@ -1544,11 +1580,14 @@ window.gv7ApplyPicks = function () {
   if (s.settings.plannedFix) return;
   var ids = {};
   document.querySelectorAll('#gv7-fix .gv7-pick:checked').forEach(function (c) { ids[c.value] = 1; });
-  var moved = 0, left = 0;
-  legacyPlans().forEach(function (p) {
+  var moved = 0, left = 0, pending = legacyPlans();
+  pending.forEach(function (p) { if (ids[p.id]) moved++; });
+  if (!moved) return;
+  pushUndo();
+  moved = 0;
+  pending.forEach(function (p) {
     if (ids[p.id]) { p.stage = 'Growing'; moved++; } else left++;
   });
-  if (!moved) return;
   s.settings.plannedFix = 'picked';
   fixPicks = {};
   saveH(); rer();

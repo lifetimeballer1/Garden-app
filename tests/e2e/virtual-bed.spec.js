@@ -50,6 +50,28 @@ async function stepWant(page, namePattern, label, times) {
   for (let i = 0; i < times; i++) await btn.click();
 }
 
+/* Screen point of a cell centre via the SVG CTM (same helper as plot-sheet.spec.js). */
+async function cellPoint(page, c, r) {
+  await page.locator('#gvp-canvas').scrollIntoViewIfNeeded();
+  const point = await page.evaluate(({ c, r }) => {
+    const svg = document.getElementById('gvp-svg');
+    const p = svg.createSVGPoint();
+    p.x = c * 12 + 6;
+    p.y = r * 12 + 6;
+    const screen = p.matrixTransform(svg.getScreenCTM());
+    return { x: screen.x, y: screen.y };
+  }, { c, r });
+  const barBottom = await page.evaluate(() => document.querySelector('.gvp-plantbar').getBoundingClientRect().bottom);
+  expect(point.y, 'the tapped cell should sit below the pinned picker').toBeGreaterThan(barBottom + 4);
+  return point;
+}
+
+/* The four tile numbers, with the cells tile flattened to "used/total". */
+async function tileValues(page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll('#gvp-stats .gvp-stat'))
+    .map(el => el.querySelector('b').textContent.replace(/\s+/g, '')));
+}
+
 test.use({ viewport: { width: 390, height: 844 } });
 
 test('a left north edge puts arranged tomatoes west of cabbage', async ({ page }) => {
@@ -311,4 +333,50 @@ test('harvest overlay rings ready, soon and growing plants, leaving planned and 
     harvestWins: 'soon', invalidFallsBack: 'ready', planned: 'planned', noDates: 'unknown',
     invalidPlanted: 'unknown', noVariety: 'unknown', scalarDtm: 'ready', missingDtm: 'unknown'
   });
+});
+
+test('undo removes a tap-placed plant and restores the empty-bed stats', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const undo = page.locator('#gvp-undo-btn');
+  await expect(undo).toBeDisabled();
+
+  await pickVariety(page, /tomato/i);
+  const point = await cellPoint(page, 1, 1);
+  await page.mouse.click(point.x, point.y);
+
+  expect(await page.evaluate(() => window.S.plants.length)).toBe(1);
+  expect(await tileValues(page)).toEqual(['0', '1', '1/32', '0']);
+  await expect(undo).toBeEnabled();
+
+  await undo.click();
+
+  expect(await page.evaluate(() => window.S.plants.length)).toBe(0);
+  expect(await tileValues(page)).toEqual(['0', '0', '0/32', '0']);
+  await expect(undo).toBeDisabled();
+});
+
+test('undo restores a removed plant in its original cell', async ({ page }) => {
+  await seed(page, [
+    plant('tom', 'Brandywine Pink Tomato', '🍅', 'tom-brandywine', [1, 1], 0, 30)
+  ]);
+  await openBed(page);
+  await expect(page.locator('#gvp-undo-btn')).toBeDisabled();
+  page.on('dialog', dialog => dialog.accept());
+
+  const point = await cellPoint(page, 1, 1);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('#gvp-sel')).toContainText('Brandywine Pink Tomato');
+  await page.locator('#gvp-sel').getByRole('button', { name: 'Remove one' }).click();
+
+  expect(await page.evaluate(() => window.S.plants.length)).toBe(0);
+  await expect(page.locator('#gvp-undo-btn')).toBeEnabled();
+
+  await page.locator('#gvp-undo-btn').click();
+
+  const restored = await page.evaluate(() => window.S.plants);
+  expect(restored).toHaveLength(1);
+  expect(restored[0]).toMatchObject({ id: 'tom', plotCell: [1, 1] });
+  await expect(page.locator('#gvp-undo-btn')).toBeDisabled();
 });
