@@ -1,0 +1,37 @@
+const { test, expect } = require('@playwright/test');
+
+const BED = { id: 'bed-1', name: 'North Bed', kind: 'Raised bed', l: 8, w: 4, area: 32 };
+const TOMATO = {
+  id: 'plot-tom-1', name: 'Brandywine Pink Tomato', emoji: '🍅', depth: 18, interval: 3,
+  sun: 'Full sun', stage: 'Planned', moisture: 55,
+  plantedDate: '2027-04-07', harvestDate: '2027-06-24',
+  plotBedId: 'bed-1', plotBed: 'North Bed', plotCell: [0, 0], plotSlot: 0, plotSlotV: 2,
+  plotKey: 'tom-brandywine', plotSpacing: 30, notes: 'test fixture'
+};
+const PEPPER = { ...TOMATO, id: 'plot-pep-1', name: 'Cal Wonder Bell Pepper', emoji: '🫑', plotKey: 'pep-calwonder', plotSpacing: 18, plotCell: [1, 0] };
+
+async function seedGarden(page, plants) {
+  await page.route('**/api.open-meteo.com/**', route => route.abort());
+  await page.goto('/');
+  await page.evaluate((data) => {
+    localStorage.setItem('garden-ai-v6', JSON.stringify(data.garden));
+    localStorage.setItem('garden-ai-soil-v1', JSON.stringify(data.soil));
+  }, {
+    garden: { settings: { city: 'Rogersville', zone: '7b/8a' }, plants, rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0 },
+    soil: { beds: [BED], tests: [], inputs: [], compost: [], manure: [], seasonChecks: {} }
+  });
+  await page.reload();
+}
+
+test.beforeEach(async ({ page }) => { await seedGarden(page, [TOMATO, PEPPER]); });
+
+test('existing single-bed plot opens with both seeded placements', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'Plan a bed' }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Plot · North Bed');
+  await expect(page.locator('#gvp-svg')).toBeVisible();
+  await page.reload();
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await expect.poll(() => page.evaluate(() => window.S.plants.filter(p => p.plotBedId === 'bed-1').length)).toBe(2);
+});
