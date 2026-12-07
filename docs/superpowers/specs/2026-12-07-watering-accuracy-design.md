@@ -21,7 +21,7 @@ The watering engine v2 (`garden-watering.js`, PR #12) already models soil type (
 `soilTypeFor(p)`:
 - Read `garden-ai-soil-v1` from localStorage (guarded parse; cached by raw string so per-render calls don't re-parse). Corrupt/absent → no beds.
 - Match bed: `p.plotBedId === bed.id`, else `p.plotBed === bed.name`; if no match and exactly one bed exists, use it; else none.
-- Map `bed.soil` text (lowercased): contains `clay` and not `sand` → `'clay'`; contains `sand` and not `loam` → `'sand'`; else `'loam'` (covers “Sandy loam”, empty, unknown). No matched bed → `'loam'`.
+- Map `bed.soil` text (lowercased): contains `clay` and not `sand` → `'clay'`; contains `sand` and not `clay` and not `loam` → `'sand'`; else `'loam'` (covers “Sandy loam”, empty, unknown). No matched bed → `'loam'`.
 
 `wateringPredict` passes `soilType: soilTypeFor(p)` in stateLike. Engine unchanged.
 

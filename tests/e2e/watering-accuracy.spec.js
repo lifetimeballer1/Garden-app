@@ -91,3 +91,83 @@ test('plant in a Container-kind bed inherits container drying; explicit ground c
   /* Inheritance is resolved on a clone: the stored plant gains no container field. */
   expect(pot.hasContainer).toBe(false);
 });
+
+test('clay sand soil predicts like loam for an identical plant watered 2 days ago', async ({ page }) => {
+  await seed(page,
+    [
+      bed('bed-mixed', 'Mixed bed', 'In-ground', 'Clay sand'),
+      bed('bed-loam', 'Loam bed', 'In-ground', 'Loam')
+    ],
+    [
+      plant('mixed-plant', 'Mixed Tomato', 'Mixed bed', 'bed-mixed'),
+      plant('loam-plant', 'Loam Tomato', 'Loam bed', 'bed-loam')
+    ]);
+
+  const [mixed, loam] = await predictedMoisture(page, ['mixed-plant', 'loam-plant']);
+  expect(mixed.moisturePct, 'mixed-soil plant should produce a prediction').not.toBeNull();
+  expect(loam.moisturePct, 'loam plant should produce a prediction').not.toBeNull();
+  /* Clay+sand without 'loam' lands in the loam middle (spec §3/§8), not sand. */
+  expect(mixed.moisturePct).toBeCloseTo(loam.moisturePct, 6);
+});
+
+test('plant form saves Growing in and Mulch choices; predictions reflect mulch and explicit ground', async ({ page }) => {
+  await seed(page,
+    [
+      bed('bed-ground', 'Ground bed', 'In-ground', 'Loam'),
+      bed('bed-pot', 'Pot bed', 'Container', 'Loam')
+    ],
+    [
+      plant('form-plant', 'Form Tomato', 'Ground bed', 'bed-ground'),
+      plant('container-twin', 'Container Tomato', 'Ground bed', 'bed-ground', { container: true }),
+      plant('ground-twin', 'Ground Tomato', 'Ground bed', 'bed-ground'),
+      plant('override-plant', 'Override Tomato', 'Pot bed', 'bed-pot')
+    ]);
+
+  await page.evaluate(id => window.plantModal(id), 'form-plant');
+  await expect(page.locator('#pcn')).toBeVisible();
+  await expect(page.locator('#pmu')).toBeVisible();
+  await expect(page.locator('#sheet')).toContainText('Growing in');
+  await expect(page.locator('#sheet')).toContainText('Mulch');
+  await expect(page.locator('#pcn')).toHaveValue('');
+  await expect(page.locator('#pmu')).toHaveValue('');
+  await page.locator('#pcn').selectOption('container');
+  await page.locator('#pmu').selectOption('yes');
+  await page.getByRole('button', { name: 'Save plant' }).click();
+
+  const storedForm = await page.evaluate(() => {
+    const p = window.S.plants.find(x => x.id === 'form-plant');
+    return { container: p.container, mulch: p.mulch };
+  });
+  expect(storedForm).toEqual({ container: true, mulch: true });
+
+  await page.evaluate(id => window.plantModal(id), 'form-plant');
+  await expect(page.locator('#pcn')).toHaveValue('container');
+  await expect(page.locator('#pmu')).toHaveValue('yes');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.evaluate(id => window.plantModal(id), 'override-plant');
+  await expect(page.locator('#pcn')).toBeVisible();
+  await page.locator('#pcn').selectOption('ground');
+  await page.getByRole('button', { name: 'Save plant' }).click();
+
+  const storedOverride = await page.evaluate(() => {
+    const p = window.S.plants.find(x => x.id === 'override-plant');
+    return p.container;
+  });
+  expect(storedOverride).toBe(false);
+
+  await page.evaluate(id => window.plantModal(id), 'override-plant');
+  await expect(page.locator('#pcn')).toHaveValue('ground');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  const [form, containerTwin, groundTwin, override] = await predictedMoisture(page,
+    ['form-plant', 'container-twin', 'ground-twin', 'override-plant']);
+  expect(form.moisturePct, 'form plant should produce a prediction').not.toBeNull();
+  expect(containerTwin.moisturePct, 'container twin should produce a prediction').not.toBeNull();
+  expect(groundTwin.moisturePct, 'ground twin should produce a prediction').not.toBeNull();
+  expect(override.moisturePct, 'override plant should produce a prediction').not.toBeNull();
+  /* Mulch (0.8x dry-down) makes the container plant wetter than its container-only twin. */
+  expect(form.moisturePct).toBeGreaterThan(containerTwin.moisturePct);
+  /* Explicit In ground via the form overrides the Container-kind bed. */
+  expect(override.moisturePct).toBeCloseTo(groundTwin.moisturePct, 6);
+});
