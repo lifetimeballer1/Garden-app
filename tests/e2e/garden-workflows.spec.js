@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+test.use({ serviceWorkers: 'block' });
 
 const garden = {
   settings: { city: 'Rogersville', zone: '7b/8a' },

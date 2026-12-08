@@ -1,4 +1,4 @@
-const CACHE = 'garden-ai-v64';
+const CACHE = 'garden-ai-v66';
 const SHELL = [
   './',
   './index.html',
