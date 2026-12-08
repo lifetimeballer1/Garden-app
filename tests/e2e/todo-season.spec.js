@@ -3,7 +3,9 @@ const { test, expect } = require('@playwright/test');
 test.use({ timezoneId: 'America/Chicago', viewport: { width: 390, height: 844 } });
 
 const settings = { city: 'Rogersville, Alabama', lat: 34.8265, lon: -87.2861, zone: '7b/8a' };
-const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+/* Dates are written in the garden's time zone, not the machine running the test (CI runs in UTC). */
+const chicago = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' });
+const iso = d => chicago.format(d);
 const DAY = 864e5;
 const B1 = { id: 'b1', name: 'Bed 1', l: 8, w: 4, north: 'top' };
 const B2 = { id: 'b2', name: 'Bed 2', l: 4, w: 4, north: 'top' };
