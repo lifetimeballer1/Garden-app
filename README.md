@@ -282,3 +282,14 @@ Manual checks: log a pest with tolerance "Some damage" and confirm the saved rec
 - Cache bumped to `garden-ai-v57`.
 
 Manual checks (soil tap): on Today, tap Dry for a growing crop and confirm the chip appears, survives a reload, and is stored with plant, time and level; confirm a planned crop has no row; with no taps and no watering history, confirm crops still show the existing check-soil prompts and no invented Water task; log a watering and confirm status follows the engine; restore a pre-soilChecks backup and confirm the garden loads normally.
+
+### Season- and location-aware to-do list
+
+- Today's task list is now built by `garden-todo.js` from three things: the season (your saved zone's average last and first frost dates, today's date, and the forecast when it is under 36 hours old), each crop's stage and dates, and the bed each crop sits in. The generic "Check soil moisture", "Inspect leaves" and "Harvest anything ready" tasks are gone.
+- Every task states its reason in its first sentence, shows its bed as a small chip, and is ranked: cold risk, watering, heat, harvest, sowing, soil checks, status questions, compost, planning, pest scouting. "Do this first" is the highest-ranked task not yet done, and its second button opens the screen the task is about.
+- Rules: protect crops before a forecast low at or below their tier (tender 36°F, semi-hardy 28°F, hardy 24°F; crop lists from the Purdue and South Dakota State extension frost-tolerance pages; crops not on either list get no frost task); hot-day check at a forecast high of 90°F or more; start indoors, set out or sow and hold-for-frost for Planned crops; harvest ready or coming within a week when a harvest date or planting date plus days to maturity exists; one grouped soil check per bed for crops with no watering history; pest scouting only while a crop is growing in season.
+- A crop marked Growing that the season or its dates contradict (a frost-tender crop long after first frost, a planting date in the future, a harvest window that ended) is asked about in one "Is it still growing?" task. The app never changes a crop's stage; the gardener does that from the crop profile.
+- Unverified, app rules rather than extension numbers: the season window for frost-tender crops (6 weeks before last frost to 2 weeks after first frost), for perennials such as strawberries (3 weeks before to 4 weeks after), the 6 am cutoff for tonight's low, and the 90°F hot-day line.
+- No new storage. Cache bumped to `garden-ai-v64` and `garden-todo.js` is precached.
+
+Manual checks: on a real iPhone, open Today in December with the starter crops and confirm the status question leads; add a bed with crops and confirm tasks show the bed; set a frost-range forecast for tomorrow and confirm "Protect … tonight" leads; turn on airplane mode and reload to confirm the list still builds offline.
