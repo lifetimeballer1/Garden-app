@@ -16,6 +16,18 @@ const summerWeather = {
   hourly: {}
 };
 
+/* A fresh install starts with an empty garden (the five starter crops are no
+ * longer seeded), so the tests that talk about summer crops seed them here. The
+ * notes differ from the old demo records on purpose: load() removes a stored crop
+ * that is still byte-identical to the demo seed, and these are test crops. */
+const starterCrops = [
+  { id: 'tomato', name: 'Tomatoes', emoji: '🍅', depth: 18, interval: 2, sun: 'Full sun', stage: 'Growing', moisture: 62, notes: 'Seeded by today-reliability.spec.js' },
+  { id: 'pepper', name: 'Peppers', emoji: '🫑', depth: 12, interval: 3, sun: 'Full sun', stage: 'Growing', moisture: 58, notes: 'Seeded by today-reliability.spec.js' },
+  { id: 'cucumber', name: 'Cucumbers', emoji: '🥒', depth: 12, interval: 2, sun: 'Full sun', stage: 'Growing', moisture: 55, notes: 'Seeded by today-reliability.spec.js' },
+  { id: 'watermelon', name: 'Watermelons', emoji: '🍉', depth: 18, interval: 3, sun: 'Full sun', stage: 'Growing', moisture: 50, notes: 'Seeded by today-reliability.spec.js' },
+  { id: 'strawberry', name: 'Strawberries', emoji: '🍓', depth: 8, interval: 2, sun: 'Full sun', stage: 'Growing', moisture: 60, notes: 'Seeded by today-reliability.spec.js' }
+];
+
 test('Today sections and Garden Advisor are stable with fresh cached weather', async ({ page }) => {
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.goto('/');
@@ -41,12 +53,13 @@ test('missing watering history asks for a soil check and never invents a Water t
   await page.clock.setFixedTime(JULY);
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.goto('/');
-  await page.evaluate(weather => {
+  await page.evaluate(([weather, crops]) => {
     window.S.water = [];
+    window.S.plants = crops;
     window.S.weather = weather;
     window.S.lastWeather = Date.now();
     window.save();
-  }, summerWeather);
+  }, [summerWeather, starterCrops]);
   await page.reload();
   await expect(page.locator('#today')).toContainText('No watering is logged for Tomatoes');
   await page.locator('#tasklist > summary').click();
@@ -63,13 +76,14 @@ test('malformed soil tap with no watering history keeps the no-history soil chec
   await page.clock.setFixedTime(JULY);
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.goto('/');
-  await page.evaluate(weather => {
+  await page.evaluate(([weather, crops]) => {
     window.S.water = [];
+    window.S.plants = crops;
     window.S.soilChecks = [{ plantId: 'tomato', ts: null, level: 'bogus' }];
     window.S.weather = weather;
     window.S.lastWeather = Date.now();
     window.save();
-  }, summerWeather);
+  }, [summerWeather, starterCrops]);
   await page.reload();
   await expect(page.locator('#today')).toContainText('No watering is logged for Tomatoes');
   await page.locator('#tasklist > summary').click();

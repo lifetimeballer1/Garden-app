@@ -95,6 +95,63 @@
     return out;
   }
 
+  /* ---------- advice the rest of the app already computes ----------
+   * The Garden Advisor (garden-intelligence.js), the watering engine and the
+   * seasonal soil checklist keep their own rules. On Today an insight is never a
+   * second card: it becomes the evidence behind the task it belongs to, or one
+   * review task when no task covers it. Storage and weather gaps stay in the
+   * Advisor card, where the refresh button is. */
+  var INSIGHT_TAGS = {
+    'crop-moisture-low': ['CHECK', 'WATER'],
+    'rain-forecast-hold': ['CHECK', 'WATER', 'HEAT'],
+    'heat-water-demand': ['HEAT', 'WATER', 'CHECK'],
+    'weather-refresh': ['COLD', 'HEAT', 'WATER', 'CHECK', 'SOW', 'SOIL'],
+    'soil-test-aging': ['SOIL', 'COMPOST'],
+    'soil-phosphorus-high': ['SOIL', 'COMPOST'],
+    'compost-finished-review': ['COMPOST', 'SOIL'],
+    'wood-chip-use-review': ['COMPOST', 'SOIL'],
+    'manure-record-review': ['COMPOST', 'SOIL'],
+    'harvest-log-review': ['HARVEST'],
+    'pest-log-review': ['PEST'],
+    'sowing-window-open': ['SOW'],
+    'seasonal-focus': ['SOIL']
+  };
+  var INSIGHT_PREFIX = [[/^wood-pile-/, ['COMPOST', 'SOIL']]];
+  function tagsFor(id) {
+    if (Object.prototype.hasOwnProperty.call(INSIGHT_TAGS, id)) return INSIGHT_TAGS[id];
+    for (var i = 0; i < INSIGHT_PREFIX.length; i++) if (INSIGHT_PREFIX[i][0].test(id)) return INSIGHT_PREFIX[i][1];
+    return [];
+  }
+  /* {label, value} pairs, the shape Today renders under "Why / based on what". */
+  function evidenceOf(insight) {
+    var lines = [];
+    if (typeof insight.reasoning === 'string' && insight.reasoning.trim()) lines.push({ label: 'Why', value: insight.reasoning.trim() });
+    (Array.isArray(insight.evidence) ? insight.evidence : []).slice(0, 4).forEach(function (item) {
+      if (!item || typeof item !== 'object') return;
+      var label = String(item.label || item.field || 'Saved record');
+      var value = item.value == null || item.value === '' ? '' : String(item.value);
+      lines.push({ label: label, value: value });
+    });
+    return lines;
+  }
+
+  /* ---------- what was already logged today ----------
+   * A job that was just done is not asked for again: watering and soil taps use
+   * the local calendar day, harvests the last two days. */
+  function dayKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function stampDay(value) {
+    var n = Number(value);
+    return Number.isFinite(n) && n > 0 ? dayOf(new Date(n)) : parseISO(value);
+  }
+  /* A logged harvest names the crop as the gardener typed it ("Cucumber"), which
+   * may be shorter than the plant record ("Marketmore Cucumber"). */
+  function harvestLogged(logged, name) {
+    if (!name) return false;
+    if (logged[name]) return true;
+    for (var key in logged) if (key && (name.indexOf(key) >= 0 || key.indexOf(name) >= 0)) return true;
+    return false;
+  }
+
   /* Which frost tier a crop belongs to, from its name (and seed-kit record when known). */
   function classify(text) {
     var t = String(text || '').toLowerCase();
@@ -213,7 +270,35 @@
     var base = Array.isArray(ctx.baseTasks) ? ctx.baseTasks : [];
     var out = [];
 
-    function add(t) { t.where = t.where || ''; t.lines = t.lines || []; out.push(t); }
+    /* What was already logged today, so the same job is not offered twice. */
+    var todayKey = dayKey(today), wateredToday = {}, tappedToday = {}, harvestedRecently = {};
+    (Array.isArray(ctx.water) ? ctx.water : []).forEach(function (w) {
+      var id = w && (w.plantId != null ? w.plantId : w.id);
+      var day = w && stampDay(w.ts);
+      if (id != null && day && dayKey(day) === todayKey) wateredToday[id] = true;
+    });
+    (Array.isArray(ctx.soilChecks) ? ctx.soilChecks : []).forEach(function (c) {
+      var level = String(c && c.level || '').toLowerCase();
+      var day = c && stampDay(c.ts);
+      if (c && c.plantId != null && day && dayKey(day) === todayKey && ['dry', 'good', 'wet'].indexOf(level) >= 0) tappedToday[c.plantId] = true;
+    });
+    (Array.isArray(ctx.harvest) ? ctx.harvest : []).forEach(function (h) {
+      var name = String((h && (h.crop || h.a)) || '').trim().toLowerCase();
+      var day = h && (stampDay(h.date) || stampDay(h.ts));
+      if (!name || !day) return;
+      var age = daysBetween(day, today);
+      if (age >= 0 && age <= 2) harvestedRecently[name] = true;
+    });
+
+    function add(t) {
+      /* Always a copy: a task gains evidence and grouping fields here, and the
+       * caller's plants, base tasks and records are never changed. */
+      var copy = {};
+      for (var k in t) if (Object.prototype.hasOwnProperty.call(t, k)) copy[k] = t[k];
+      copy.where = copy.where || '';
+      copy.lines = copy.lines || [];
+      out.push(copy);
+    }
 
     /* Classify every crop: stage, frost tier, bed. */
     var items = (Array.isArray(ctx.plants) ? ctx.plants : []).filter(function (p) { return p && p.id != null; }).map(function (p) {
@@ -367,6 +452,8 @@
     active.forEach(function (it) {
       var hw = harvestWindow(it);
       if (!hw.start) return;
+      /* A harvest logged for this crop in the last two days quiets the task. */
+      if (harvestLogged(harvestedRecently, String(it.p.name || '').trim().toLowerCase())) return;
       it.hw = hw;
       var toStart = daysBetween(today, hw.start);
       if (toStart <= 0 && (!hw.end || today <= hw.end)) ready.push(it);
@@ -423,6 +510,9 @@
       var it = m ? byId[m[2]] : null;
       if (it) {
         if (!it.active) return;
+        /* Watered or tapped today: the same job is not asked for twice. */
+        if (m[1] === 'water' && wateredToday[it.p.id]) return;
+        if (m[1] === 'check' && tappedToday[it.p.id]) return;
         baseOf[it.p.id + '|' + m[1]] = t;
         (t.kind === 'no-history' ? queues.none : m[1] === 'water' ? queues.water : queues.check).push(it);
         return;
@@ -484,13 +574,62 @@
       });
     }
 
+    /* 8. The seasonal soil checklist, grouped into one job. Several checklist
+     *    rows would crowd out crop care, so Today names the first open job and
+     *    the rest wait in the Soil plan. Only when there is a bed or a growing
+     *    crop: an empty garden has nothing to prepare. */
+    var season = ctx.season && typeof ctx.season === 'object' ? ctx.season : null;
+    var hasBeds = (Array.isArray(ctx.beds) ? ctx.beds : []).some(function (b) { return b && b.id != null; });
+    if (season && season.phase && (hasBeds || active.length)) {
+      var checks = ctx.seasonDone && typeof ctx.seasonDone === 'object' ? ctx.seasonDone : {};
+      var open = (Array.isArray(season.tasks) ? season.tasks : []).filter(function (job) {
+        return Array.isArray(job) && job.length >= 3 && String(job[1]).trim() && String(job[2]).trim() && !checks[job[0]];
+      });
+      if (open.length) {
+        var first = open[0], place = [season.city, season.zone].filter(Boolean).join(' · ');
+        add({
+          id: 'seasonal-soil', tag: 'SOIL', rank: RANK.compost, plantIds: [],
+          n: 'Soil job this month: ' + String(first[1]).trim(),
+          note: String(first[2]).trim() + ' One job is listed here; the rest of the ' + String(season.phase).toLowerCase() + ' checklist waits in the Soil plan.',
+          lines: open.slice(1, 4).map(function (job) { return String(job[1]).trim(); }),
+          go: { tab: 'soil', label: 'Open soil plan' },
+          evidence: place
+            ? [{ label: 'Season', value: String(season.phase) }, { label: 'Garden', value: place }]
+            : [{ label: 'Season', value: String(season.phase) }]
+        });
+      }
+    }
+
+    /* 9. The Garden Advisor's insights become the evidence behind these tasks,
+     *    so one list carries the advice and its reason. An insight that fits no
+     *    task stays as one review task instead of disappearing. */
+    (Array.isArray(ctx.insights) ? ctx.insights : []).forEach(function (insight) {
+      if (!insight || typeof insight.id !== 'string' || typeof insight.title !== 'string') return;
+      var tags = tagsFor(insight.id);
+      if (!tags.length) return;
+      var targets = out.filter(function (t) { return tags.indexOf(String(t.tag || '').toUpperCase()) >= 0; });
+      if (targets.length) {
+        targets.forEach(function (t) {
+          t.evidence = (Array.isArray(t.evidence) ? t.evidence : []).concat(evidenceOf(insight));
+        });
+        return;
+      }
+      if (/^(data-|weather-refresh$)/.test(insight.id)) return;
+      add({
+        id: 'advice-' + slug(insight.id), tag: 'REVIEW', rank: RANK.status, plantIds: [],
+        n: insight.title,
+        note: typeof insight.recommendation === 'string' && insight.recommendation.trim() ? insight.recommendation : insight.title,
+        lines: [], go: { tab: 'soil', label: 'Open soil & compost' }, evidence: evidenceOf(insight)
+      });
+    });
+
     /* Stable order: most urgent first, then as added. */
     return out.map(function (t, i) { return { t: t, i: i }; })
       .sort(function (a, b) { return (a.t.rank - b.t.rank) || (a.i - b.i); })
       .map(function (x) { return x.t; });
   }
 
-  var api = { build: build, classify: classify, profileFor: profileFor, TIERS: TIERS, WINDOWS: WINDOWS, RANK: RANK, HOT_DAY: HOT_DAY };
+  var api = { build: build, classify: classify, profileFor: profileFor, tagsFor: tagsFor, TIERS: TIERS, WINDOWS: WINDOWS, RANK: RANK, HOT_DAY: HOT_DAY };
 
   /* ---------- browser wiring ---------- */
   if (typeof window !== 'undefined' && typeof window.tasks === 'function' && !window.__gardenTodo) {
@@ -539,9 +678,33 @@
         var zone = S.settings && S.settings.zone;
         var frost = window.GV4 && typeof window.GV4.frostFor === 'function' ? window.GV4.frostFor(zone) : null;
         var fresh = typeof window.forecastFresh === 'function' ? !!window.forecastFresh() : false;
+        /* The other modules stay the owners of their rules; Today only reads
+         * their results, so it never invents advice of its own. */
+        var soil = null;
+        try { soil = JSON.parse(window.localStorage.getItem('garden-ai-soil-v1') || 'null'); } catch (e) { soil = null; }
+        var season = null;
+        try {
+          season = window.GardenSeasonProfile && typeof window.GardenSeasonProfile.read === 'function'
+            ? window.GardenSeasonProfile.read() : null;
+        } catch (e) { season = null; }
+        var insights = [];
+        try {
+          var context = window.GardenContext && typeof window.GardenContext.read === 'function' ? window.GardenContext.read() : null;
+          if (context && window.GardenIntelligence && typeof window.GardenIntelligence.analyze === 'function') {
+            insights = window.GardenIntelligence.analyze(context, { season: season, calendar: [] }).insights || [];
+          }
+        } catch (e) { insights = []; }
+        var harvest = [];
+        try {
+          var enhancements = JSON.parse(window.localStorage.getItem('garden-ai-enhancements-v1') || 'null');
+          harvest = enhancements && Array.isArray(enhancements.harvest) ? enhancements.harvest : [];
+        } catch (e) { harvest = []; }
         return build({
           now: new Date(), plants: S.plants, beds: readBeds(), frost: frost, lookup: cropFor, baseTasks: baseTasks,
-          weather: { fresh: fresh, daily: S.weather && S.weather.daily }
+          weather: { fresh: fresh, daily: S.weather && S.weather.daily },
+          water: S.water, soilChecks: S.soilChecks, harvest: harvest, insights: insights,
+          season: season,
+          seasonDone: soil && soil.seasonChecks && season && season.key ? soil.seasonChecks[season.key] : {}
         });
       } catch (e) {
         if (typeof console !== 'undefined' && console.error) console.error('Garden to-do engine failed; showing the basic list', e);

@@ -258,3 +258,57 @@ test('bad or missing inputs never throw', () => {
   assert.deepEqual(T.build(), []);
   assert.deepEqual(T.build({ plants: [null, { id: 'x' }, { name: 'no id' }], weather: { fresh: true, daily: { time: ['bad', null], lo: [null, 'x'] } }, now: at(2026, 7, 1) }).map(t => t.id), ['pests']);
 });
+
+test('an Advisor insight becomes the evidence of the task it belongs to, never a second list', () => {
+  const now = at(2026, 12, 6);
+  const base = [{ id: 'check-k', n: 'Check soil for Kale', note: 'No watering has been logged.', tag: 'CHECK' }];
+  const insights = [{
+    id: 'crop-moisture-low', title: '1 active crop recorded below 40% moisture', recommendation: 'Check the root zone.',
+    reasoning: 'Active crops are below 40% moisture.', evidence: [{ label: 'Saved moisture for Kale', field: 'moisture', value: 25, recordId: 'k' }]
+  }];
+  const tasks = run({ now, plants: [plant({ id: 'k', name: 'Kale' })], baseTasks: base, insights });
+  const check = tasks.find(t => t.id === 'check-k');
+  assert.ok(check, 'the task keeps its own row');
+  assert.ok(check.evidence.some(e => e.label === 'Why' && /below 40% moisture/.test(e.value)), 'the reason is kept');
+  assert.ok(check.evidence.some(e => e.label === 'Saved moisture for Kale' && e.value === '25'), 'the saved record is cited');
+  assert.ok(!ids(tasks).some(id => id.indexOf('advice-') === 0), 'an attached insight is not repeated as a task');
+});
+
+test('an insight that fits no task stays as one review task', () => {
+  const tasks = run({
+    now: at(2026, 12, 6),
+    insights: [{
+      id: 'soil-phosphorus-high', title: 'A saved lab result rated phosphorus high',
+      recommendation: 'Avoid adding phosphorus-rich inputs automatically.', reasoning: 'A saved record reports it.',
+      evidence: [{ label: 'Saved laboratory phosphorus rating', value: 'High' }]
+    }]
+  });
+  assert.deepEqual(ids(tasks), ['advice-soil-phosphorus-high']);
+  assert.equal(tasks[0].tag, 'REVIEW');
+  assert.equal(tasks[0].rank, T.RANK.status);
+  assert.ok(tasks[0].evidence.some(e => e.label === 'Saved laboratory phosphorus rating' && e.value === 'High'));
+  /* A storage or weather gap belongs to the Advisor card, not to the work list. */
+  assert.deepEqual(ids(run({ now: at(2026, 12, 6), insights: [{ id: 'weather-refresh', title: 'Weather data is stale', reasoning: 'Old.', evidence: [] }] })), []);
+});
+
+test('a job already logged today is not asked for again', () => {
+  const now = at(2026, 7, 14);
+  const p = plant({ id: 'c', name: 'Marketmore Cucumber', plantedDate: '2026-06-01', harvestDate: '2026-07-12', ...inBed(B1) });
+  const base = [
+    { id: 'water-c', n: 'Water Marketmore Cucumber', note: 'Last watering was logged 3 days ago.', tag: 'WATER' },
+    { id: 'check-c', n: 'Check Marketmore Cucumber', note: 'Moisture suggests a closer look.', tag: 'CHECK' }
+  ];
+  const at8 = d => new Date(2026, 6, d, 8).getTime();
+  const watered = run({ now, plants: [p], baseTasks: base, water: [{ id: 'c', ts: at8(14) }], lookup: () => CUKE });
+  assert.ok(!ids(watered).includes('water-c'), 'watering logged today quiets the water task');
+  assert.ok(ids(watered).includes('check-c'), 'it says nothing about a soil check');
+  const tapped = run({ now, plants: [p], baseTasks: base, soilChecks: [{ plantId: 'c', ts: at8(14), level: 'good' }], lookup: () => CUKE });
+  assert.ok(!ids(tapped).includes('check-c'), 'a soil check logged today quiets the check task');
+  assert.ok(ids(run({ now, plants: [p], baseTasks: base, water: [{ id: 'c', ts: at8(13) }], lookup: () => CUKE })).includes('water-c'), 'yesterday does not count as today');
+  const harvestTask = run({ now, plants: [p], lookup: () => CUKE });
+  assert.ok(ids(harvestTask).some(id => id.indexOf('harvest-') === 0), 'the harvest is ready');
+  const logged = run({ now, plants: [p], lookup: () => CUKE, harvest: [{ crop: 'Marketmore Cucumber', date: '2026-07-12' }] });
+  assert.ok(!ids(logged).some(id => id.indexOf('harvest-') === 0), 'a harvest logged two days ago quiets the task');
+  const older = run({ now, plants: [p], lookup: () => CUKE, harvest: [{ crop: 'Cucumber', date: '2026-06-20' }] });
+  assert.ok(ids(older).some(id => id.indexOf('harvest-') === 0), 'an older harvest does not');
+});

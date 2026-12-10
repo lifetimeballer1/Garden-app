@@ -170,13 +170,35 @@ function bedPlanner(){
   return '<div class="card"><div class="row"><div><b>'+esc(b.name)+'</b><div class="gs-muted">'+esc(b.kind)+' · '+n(b.area,0).toFixed(1)+' sq ft</div></div><span class="gs-chip">'+(test?'Lab record available':'Observation-based plan')+'</span></div><p class="gs-muted">'+latest+'</p><p class="gs-muted"><b>Crop rotation:</b> '+cropRotation(b).entries.map(function(x){return x.year+': '+esc(cropName(x.v));}).join(' · ')+'</p>'+(cropRotation(b).warnings.length?'<div class="gs-note">'+cropRotation(b).warnings.map(function(w){return esc(w);}).join(' · ')+'</div>':'')+(b.crops?'<p class="gs-muted"><b>Crop notes:</b> '+esc(b.crops)+'</p>':'')+(inputList?'<p class="gs-muted"><b>Recent inputs:</b> '+inputList+'</p>':'<p class="gs-muted">No organic inputs logged for this bed or whole garden in the last 120 days.</p>')+(warnings.length?'<div class="gs-note">'+warnings.map(function(w){return esc(w);}).join(' · ')+'</div>':'<div class="gs-note gs-good">No immediate record-based caution. Keep observing crop growth, drainage and soil structure; follow product labels for any inputs.</div>')+'<div class="gs-actions">'+btn('Edit bed','gsBedForm('+state.beds.indexOf(b)+')')+btn('Log input','gsInputForm()')+'</div></div>';
  }).join('')+'</div>';
 }
+/* One glance per bed — workable, covered, fed, compost, manure — from the saved
+ * records only. The rules live in garden-bed-verdict.js; this only renders them. */
+function verdictPanel(){
+ if(!window.GardenBedVerdict||typeof window.GardenBedVerdict.build!=='function')return '';
+ var host=typeof S!=='undefined'?S:null,stamp=host&&host.lastWeather?Number(host.lastWeather):NaN;
+ var age=Number.isFinite(stamp)&&stamp>0?Date.now()-stamp:null;
+ var stale=age===null||age>36*60*60*1000;
+ var report;
+ try{
+  report=window.GardenBedVerdict.build({
+   soil:{beds:state.beds,tests:state.tests,inputs:state.inputs,compostRecords:state.compost,manureRecords:state.manure},
+   garden:{rain:arr(host&&host.rain),weather:host&&host.weather?{payload:host.weather,stale:stale}:null,weatherAgeMs:age}
+  },{now:new Date()});
+ }catch(e){return '';}
+ if(!report||!Array.isArray(report.beds))return '';
+ if(!report.beds.length)return '<div class="section">Bed verdicts</div><div class="gs-empty">Add a bed profile to see a one-glance verdict for it.</div>';
+ return '<div class="section">Bed verdicts</div><div class="card"><p class="gs-muted">One glance per bed from your saved records only. Missing records stay unknown, and rain alone never proves a bed is workable.</p><div class="gs-list">'+report.beds.map(function(v){
+  return '<div><div class="row"><b>'+esc(v.name)+'</b><span class="gs-chip">'+esc(v.headline)+'</span></div>'+v.lines.map(function(l){
+   return '<div class="gs-muted"><b class="'+(l.status==='watch'?'gs-warn':l.status==='ok'?'gs-good':'')+'">'+esc(l.label)+'</b> '+esc(l.text)+'</div>';
+  }).join('')+'</div>';
+ }).join('')+'</div><div class="gs-actions">'+btn('Garden bed profiles','gsBeds()')+'</div></div>';
+}
 function render(){
  styles();
  var screen=el('soil');if(!screen)return;
  var t=totals();
  screen.innerHTML=seasonPanel()+'<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Use observations, crop history and saved inputs to guide soil care. Lab reports are optional; the plan does not depend on having one.</p></div>'+
  '<div class="gsgrid"><div class="gsstat"><span class="label">Garden beds</span><b>'+state.beds.length+'</b><span class="gs-muted">'+t.area.toFixed(0)+' sq ft recorded</span></div><div class="gsstat"><span class="label">Compost batches</span><b>'+t.active+'</b><span class="gs-muted">in progress</span></div><div class="gsstat"><span class="label">Input records</span><b>'+state.inputs.length+'</b><span class="gs-muted">amendments & feeds</span></div></div>'+
- '<div class="section">Bed-by-bed soil planner</div>'+bedPlanner()+'<div class="section">Manage your soil</div><div class="card"><p class="gs-muted">Start with bed profiles, crop history and observations. The calculator estimates material volume only; use product analysis, crop needs and reliable local guidance before applying nutrients.</p><div class="gs-actions">'+btn('Bed profiles','gsBeds()',true)+btn('Amendment calculator','gsCalc()')+'</div></div><div class="section">Compost & organic inputs</div><div class="card"><p class="gs-muted">Track what goes into each bed, how compost is developing and any raw-manure safety intervals.</p><div class="gs-actions">'+btn('Compost manager','gsCompost()')+btn('Organic input log','gsInputs()')+btn('Manure safety tracker','gsManure()')+'</div></div><details class="gs-guidance"><summary>Latest soil intelligence</summary>'+insights()+'</details><details class="gs-guidance"><summary>Recent activity</summary><div class="card"><div class="gs-list">'+recent()+'</div></div></details>'+
+ verdictPanel()+'<div class="section">Bed-by-bed soil planner</div>'+bedPlanner()+'<div class="section">Manage your soil</div><div class="card"><p class="gs-muted">Start with bed profiles, crop history and observations. The calculator estimates material volume only; use product analysis, crop needs and reliable local guidance before applying nutrients.</p><div class="gs-actions">'+btn('Bed profiles','gsBeds()',true)+btn('Amendment calculator','gsCalc()')+'</div></div><div class="section">Compost & organic inputs</div><div class="card"><p class="gs-muted">Track what goes into each bed, how compost is developing and any raw-manure safety intervals.</p><div class="gs-actions">'+btn('Compost manager','gsCompost()')+btn('Organic input log','gsInputs()')+btn('Manure safety tracker','gsManure()')+'</div></div><details class="gs-guidance"><summary>Latest soil intelligence</summary>'+insights()+'</details><details class="gs-guidance"><summary>Recent activity</summary><div class="card"><div class="gs-list">'+recent()+'</div></div></details>'+
  '<div class="gs-note"><b>Important:</b> Organic does not automatically mean harmless or balanced. Compost and manure can add phosphorus and salts; fish products can supply nutrients quickly. Review material analysis, crop response, application history and product labels; avoid pH-changing amendments when pH is unknown.</div><div class="card"><div class="row"><div><b>Keep a copy of your soil records</b><div class="gs-muted">Export beds, compost, inputs and any historical soil-test records.</div></div>'+btn('Export records','gsExport()')+'</div></div>';
 }
 function insights(){
