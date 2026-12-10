@@ -588,7 +588,16 @@ window.gxExport = function () {
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    try {
+      var host = S();
+      if (host && host.settings) {
+        host.settings.lastBackupAt = Date.now();
+        delete host.settings.backupNudgeDismissedAt;
+        if (typeof window.save === 'function') window.save();
+      }
+    } catch (e) { /* the file still downloaded; the stamp is a nicety */ }
     toastMsg('Full garden backup exported');
+    rerender();
   } catch (e) { toastMsg('Backup export failed. Check storage access and try again.'); }
 };
 
@@ -625,6 +634,45 @@ function normalizeBackupSoil(source) {
   out.seasonChecks = isObj(source.seasonChecks) ? source.seasonChecks : {};
   return out;
 }
+function downloadText(name, text, type) {
+  var blob = new Blob([text], { type: type });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+window.gxCsv = function (kind) {
+  try {
+    if (!window.GardenBackup) throw new Error('backup helpers unavailable');
+    if (kind === 'harvest') {
+      downloadText('garden-harvest-' + todayStr() + '.csv', window.GardenBackup.harvestCsv(X.harvest), 'text/csv');
+      toastMsg('Harvest CSV exported');
+    } else {
+      var host = S();
+      var notes = (host && Array.isArray(host.journal) ? host.journal : []).concat(arr(X.journal));
+      downloadText('garden-journal-' + todayStr() + '.csv', window.GardenBackup.journalCsv(notes), 'text/csv');
+      toastMsg('Journal CSV exported');
+    }
+  } catch (e) { toastMsg('CSV export failed. Check storage access and try again.'); }
+};
+window.gxBackupNudgeDismiss = function () {
+  try {
+    var host = S();
+    if (host && host.settings) {
+      host.settings.backupNudgeDismissedAt = Date.now();
+      if (typeof window.save === 'function') window.save();
+    }
+  } catch (e) { /* dismissal is best-effort */ }
+  rerender();
+};
+window.gxRestoreConfirm = function () {
+  var run = window.__gxRestorePending;
+  window.__gxRestorePending = null;
+  if (typeof window.gardenModalClose === 'function') window.gardenModalClose();
+  if (run) run();
+};
 window.gxImport = function () {
   var i = document.createElement('input');
   i.type = 'file';
@@ -656,7 +704,35 @@ window.gxImport = function () {
         toastMsg('Invalid garden data: plant records are not in the expected format.');
         return;
       }
-      if (!window.confirm('Restore the data contained in this backup? Matching Garden AI records will be replaced. Export your current data first if you want a safety copy.')) return;
+      var previewHtml = '';
+      try {
+        var B = window.GardenBackup;
+        var soilNow = null;
+        try { soilNow = JSON.parse(localStorage.getItem('garden-ai-soil-v1') || 'null'); } catch (e) { soilNow = null; }
+        var incoming = B ? B.summarize(j) : null;
+        var current = B ? B.summarize({ garden: S(), enhancements: X, soil: soilNow }) : null;
+        var labels = { plants: 'crops', journal: 'journal notes', rain: 'rain records', watering: 'watering records', soilChecks: 'soil checks', harvest: 'harvest records', pests: 'pest records', seeds: 'seed inventory', fertilizer: 'fertilizer records', amendments: 'amendment records', photos: 'photos', beds: 'beds', tests: 'soil tests', inputs: 'soil inputs', compost: 'compost batches', manure: 'manure records' };
+        var rows = '';
+        ['garden', 'enhancements', 'soil'].forEach(function (section) {
+          if (!incoming || !incoming[section]) return;
+          Object.keys(incoming[section]).forEach(function (field) {
+            var nowCount = current && current[section] ? current[section][field] : 0;
+            rows += '<div class="tableline"><span>' + labels[field] + '</span><b class="small">' +
+              nowCount + ' now \u2192 ' + incoming[section][field] + ' in backup</b></div>';
+          });
+        });
+        var exported = incoming && incoming.exported ? new Date(incoming.exported) : null;
+        previewHtml = '<h3>Restore this backup?</h3><p class="small">' +
+          (exported && !isNaN(exported) ? 'Exported ' + exported.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) + '. ' : '') +
+          'Sections in the file replace what is on this device; sections the file does not contain are left alone. Export your current data first if you want a safety copy.</p>' +
+          rows +
+          '<div class="actions" style="margin-top:12px"><button class="gxbtn primary" onclick="gxRestoreConfirm()">Restore backup</button>' +
+          '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>';
+      } catch (e) { previewHtml = ''; }
+      if (!previewHtml) {
+        if (!window.confirm('Restore the data contained in this backup? Matching Garden AI records will be replaced. Export your current data first if you want a safety copy.')) return;
+      }
+      window.__gxRestorePending = function () {
 
       var changes = [];
       try {
@@ -690,6 +766,9 @@ window.gxImport = function () {
       } catch (e) {
         toastMsg('Restore failed. Existing records were kept where storage allowed.');
       }
+      };
+      if (previewHtml) { modal(previewHtml); return; }
+      window.__gxRestorePending();
     }).catch(function () { toastMsg('Could not read the selected backup file.'); });
   };
   i.click();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Backup safety: More shows when the last backup was exported and gently nudges (dismissible for 30 days) when records exist but no recent backup does. Importing shows a preview first — exported date and counts per store, current vs backup — before anything is replaced. Harvest and journal also export as CSV for spreadsheet gardeners. Backup format unchanged; service worker cache: garden-ai-v83.
+
 - Friendly location: setup and Settings accept a town or ZIP code (Open-Meteo geocoding, only when you tap Find) or device location; exact coordinates moved under Advanced. USDA zone is a dropdown, and both frost dates are yours to set — planting windows, the calendar, soil season and winter plan all follow your dates instead of the zone estimate. One-tap "last frost passed" / "first frost happened" logging suggests next year's date. Service worker cache: garden-ai-v82.
 
 - Watering, wired together: logged rain now counts in the moisture estimate day by day (rain on the day you watered or tapped the soil is not double-counted, and logged rain still counts when the forecast is stale). Beds have a mulch setting, grow bags dry like containers, and each Water row and watering task says why — soil tap, last watering, logged/forecast rain, estimated moisture vs threshold, and the soil/container/mulch factors used. Service worker cache: garden-ai-v81.

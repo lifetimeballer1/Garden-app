@@ -49,6 +49,7 @@ assert(html.includes('rain:Array.isArray(S.rain)?S.rain:[]') && html.includes('f
 assert(html.includes("bed.kind==='Grow bag'") && html.includes('function effectiveMulch(p,bed)'), 'grow bags and bed mulch must feed the watering estimate');
 assert(html.includes('./garden-location.js') && html.includes('function placeSearch(') && html.includes('id="placeQuery"'), 'friendly place lookup must load and render in Settings');
 assert(html.includes('id="frostLastInput"') && html.includes('frostLogToday'), 'editable frost dates and actual-frost logging must render in Settings');
+assert(html.includes('./garden-backup.js') && html.includes('id="last-backup"') && html.includes("gxCsv(\\'harvest\\')"), 'backup safety surface must load and render');
 assert(html.includes("if(growingPlants().length)a.push({id:'soil'"), 'a garden with nothing in the ground must not ask for a soil check');
 assert(html.includes("if(isPlanned(p))return['Not planted','']"), 'a planned crop is not in the ground and must not ask for a soil check');
 assert(!html.includes("plants:[{id:'tomato'") && html.includes('function isDemoPlant(p)'), 'a fresh install must start with an empty garden, and stored demo crops must be recognised and removed');
