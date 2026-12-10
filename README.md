@@ -13,6 +13,10 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
   ```
 - Weather uses [Open-Meteo](https://open-meteo.com/) — no API key needed. It refreshes on open/return and when its cache is older than 30 minutes; the last forecast stays available offline.
 
+## Release plan
+
+The work still needed before release (CI gating, functional gaps, accessibility, store metadata, privacy note and the release checklist) is in [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md).
+
 ## PWA / offline notes
 
 - `manifest.json` — app name, theme (`#11180f`), standalone display, `icon-192.png` / `icon-512.png` (maskable) + `icon.svg`.

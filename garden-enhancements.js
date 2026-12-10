@@ -661,7 +661,7 @@ function inject() {
       healthBox.innerHTML = '<div class="row"><div><div class="label">Garden health</div>' +
         '<div class="gxscore">' + health() + '/100</div>' +
         '<div class="small">Based on recorded moisture, care activity and garden records.</div></div>' +
-        '<button class="gxbtn" onclick="gxCenter()">Open center</button></div>';
+        '<button class="gxbtn" onclick="gxCenter()" style="white-space:nowrap">Open center</button></div>';
       var command = document.getElementById('gx-command');
       if (command && command.parentNode === more) more.insertBefore(healthBox, command.nextSibling);
       else more.appendChild(healthBox);
