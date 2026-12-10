@@ -227,7 +227,10 @@
   function build(context, options) {
     options = obj(options) ? options : {};
     context = obj(context) ? context : {};
-    var now = options.now instanceof Date ? new Date(options.now.getTime()) : (options.now ? new Date(options.now) : new Date());
+    /* `now` may sit in the read context or in the call options, so a fixed date
+     * can be injected and the rules tested without the DOM. */
+    var when = options.now != null ? options.now : context.now;
+    var now = when instanceof Date ? new Date(when.getTime()) : (when ? new Date(when) : new Date());
     if (!Number.isFinite(now.getTime())) now = new Date();
     var today = dayOf(now);
     var soil = obj(context.soil) ? context.soil : {};
