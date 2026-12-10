@@ -632,3 +632,26 @@ test('every bed control meets the 44px touch floor at 375px', async ({ page }) =
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+
+
+test('a bed that fits on a phone is shown whole, so the far rows are on screen', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const fit = await page.evaluate(() => {
+    const svg = document.getElementById('gvp-svg');
+    const box = svg.getBoundingClientRect();
+    return { h: Math.round(box.height), vh: window.innerHeight, cls: svg.getAttribute('class') || '' };
+  });
+  expect(fit.cls, 'a 4x8 bed should get the one-screen cap').toContain('gvp-svgsmall');
+  expect(fit.h, 'the whole bed should fit within one screen height').toBeLessThanOrEqual(Math.round(fit.vh * 0.6));
+
+  /* The pinned sheet header carries the bed name rather than empty space. */
+  await expect(page.locator('.sheet-head .sheet-title')).toHaveText('Plot · Plot test bed');
+
+  /* The last row is reachable without hunting: its cell centre is on screen. */
+  const lastRow = await cellPoint(page, 1, 7);
+  expect(lastRow.y).toBeGreaterThan(0);
+  expect(lastRow.y).toBeLessThan(fit.vh);
+});

@@ -366,8 +366,10 @@ function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
   var flag = {};
   conf.forEach(function (c) { [c.a.id, c.b.id].forEach(function (id) { if (flag[id] !== 'space') flag[id] = c.kind; }); });
-  var out = '<svg id="gvp-svg" viewBox="' + viewBoxOf(bed) +
-    '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
+  /* Beds a phone can show whole get a height cap, so the far rows are on
+   * screen without hunting; wider beds keep the full-width scale. */
+  var out = '<svg id="gvp-svg"' + (d.cols <= 6 && d.rows <= 10 ? ' class="gvp-svgsmall"' : '') +
+    ' viewBox="' + viewBoxOf(bed) + '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
     '<pattern id="gvp-furrow" width="12" height="3" patternUnits="userSpaceOnUse">' +
@@ -607,9 +609,9 @@ function options() {
   if (!k) return '';
   return k.groups.map(function (g) {
     return '<optgroup label="' + esc(g.name) + '">' + g.crops.map(function (x) {
-      var cap = capFor(x), per = cap.cols * cap.rows;
-      return '<option value="' + k.flat.indexOf(x) + '">' + esc(x.n) + ' · ' + x.sp + '" in-row' +
-        (per > 1 ? ' · ' + per + ' per cell' : '') + '</option>';
+      /* Name first: the collapsed select shows the picked option's own text, so
+       * keep that text short enough to read on a phone. */
+      return '<option value="' + k.flat.indexOf(x) + '">' + esc(x.n) + ' · ' + x.sp + '"</option>';
     }).join('') + '</optgroup>';
   }).join('');
 }
@@ -1671,7 +1673,7 @@ function openPlot(bed) {
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
   h += '<p class="small gvp-overlay-legend" id="gvp-overlay-legend"' + (overlayLegend() ? '' : ' hidden') + '>' + esc(overlayLegend()) + '</p>';
-  h += '<div id="gvp-sel"></div>';
+  h += '<div id="gvp-sel" aria-live="polite"></div>';
   h += '<p class="small gvp-legend">' +
     '<span class="gvp-key"><span class="gvp-dot ok"></span> growing</span>' +
     '<span class="gvp-key"><span class="gvp-dot plan"></span> planned</span>' +
@@ -1679,7 +1681,7 @@ function openPlot(bed) {
     '<span class="gvp-key"><span class="gvp-dot keep"></span> keep apart</span>' +
     '<span>Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count.</span>' +
     '<span>Spacing and neighbour notes are planning hints, not guarantees. Undo lasts until you close this bed.</span></p>';
-  h += '<div id="gvp-report">' + report(bed) + '</div>';
+  h += '<div id="gvp-report" aria-live="polite">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
   currentBed = bed;
@@ -1807,6 +1809,10 @@ function css() {
   s.textContent =
     '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
+    '.gvp-canvas svg.gvp-svgsmall{width:auto;height:min(58dvh,560px);max-width:100%;margin:0 auto}' +
+    '.gvp-plantbar select{font-size:14px}' +
+    /* Narrow phones: the buttons give up padding so the variety name fits. */
+    '@media (max-width:400px){.gvp-plantbar{gap:6px}.gvp-plantbar .gxbtn{padding:9px 10px}}' +
     '.gvp-frame{fill:none}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
     '.gvp-grid{stroke:rgba(240,234,216,.22);stroke-width:.12}' +
@@ -1871,6 +1877,7 @@ function css() {
     '.gvp-overlay-legend[hidden]{display:none}' +
     '.gvp-shadedate{display:flex;align-items:center;gap:8px;flex:1 1 100%;min-height:44px}' +
     '.gvp-shadedate[hidden]{display:none}' +
+    '.gvp-shadedate .small{font-size:12px;color:var(--text-soft)}' +
     '.gvp-shadedate input{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-sunk);color:inherit;font-size:15px}' +
     '.gvp-ring-spacing{fill:none;stroke:rgba(240,234,216,.75);stroke-width:.35;stroke-dasharray:1.8 1.2}' +
     '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +

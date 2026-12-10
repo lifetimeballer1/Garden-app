@@ -12,4 +12,11 @@
 - More: removed the duplicate "Soil-first organic growing" card (the Soil workspace row remains).
 - Settings: Appearance applies immediately, location and zone need Save. Privacy and unencrypted-backup notes added.
 - CI: the static job now checks every root script parses and runs the unit tests.
-- Service worker cache: garden-ai-v70.
+- Service worker cache: garden-ai-v72.
+- Virtual bed: the plant planner (rows, columns, Auto-fill) sits directly above the bed, so its preview stays on screen while you set it up.
+- Virtual bed: the checks area has a heading and a preview line saying nothing is saved until Auto-fill.
+- Virtual bed: planned marks are hollow, dashed and crop-coloured, matching the legend.
+- Virtual bed: legend markers keep their labels on one line; the crop row shows its count once and separates the remove control.
+- Virtual bed: clearer cell grid, softer rulers and furrows, and every control at least 44px tall.
+- Virtual bed: a 4x8 bed is shown whole on a phone, with the Shade date on its own row.
+- Sheet header: the pinned bar shows the sheet title instead of empty space.
