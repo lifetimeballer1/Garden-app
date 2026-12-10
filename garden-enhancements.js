@@ -237,8 +237,10 @@ function harvestBeds() {
   return ['Whole garden'].concat(arr(beds)).filter(function (v, i, a) { return a.indexOf(v) === i; });
 }
 function harvestUnits() { return ['lb', 'oz', 'g', 'kg', 'count', 'baskets']; }
-function harvestForm(record) {
-  var h = record || {}, bedOptions = harvestBeds(), units = harvestUnits();
+function harvestForm(record, prefill) {
+  /* prefill only applies when there is no stored record: the crop and bed of a
+   * crop that has never been harvested, so the one-tap task can open the form. */
+  var h = record || (isObj(prefill) ? prefill : {}), bedOptions = harvestBeds(), units = harvestUnits();
   if (h.bed && bedOptions.indexOf(h.bed) < 0) bedOptions.push(h.bed);
   var crop = h.crop || h.a || '';
   var amount = h.amount != null ? h.amount : '';
@@ -359,6 +361,62 @@ window.gxRenameBedRecords = function (oldName, newName) {
 window.gxEditHarvest = function (index) {
   if (index < 0 || !X.harvest[index]) return;
   harvestForm(X.harvest[index]);
+};
+/* ---------- one-tap capture from a Today task ----------
+ * These write into the same harvest and pest records the forms write, so the
+ * records stay in one place and tomorrow's advice reads them. */
+function sameCrop(record, crop) {
+  return String((record && (record.crop || record.a)) || '').trim().toLowerCase() === String(crop || '').trim().toLowerCase();
+}
+function logDayLabel(value) {
+  var day = /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))
+    ? new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)), 12)
+    : new Date(num(value, Date.now()));
+  return isNaN(day.getTime()) ? 'on a saved date' : 'on ' + day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+window.gxLastHarvest = function (crop) {
+  var list = arr(X.harvest).filter(function (record) {
+    return sameCrop(record, crop) && Number.isFinite(Number(record.amount)) && !!record.unit;
+  }).sort(function (a, b) { return num(b.ts) - num(a.ts); });
+  return list[0] || null;
+};
+window.gxQuickHarvest = function (entry) {
+  entry = isObj(entry) ? entry : {};
+  var crop = String(entry.crop || '').trim();
+  var amount = Number(entry.amount), unit = String(entry.unit || '');
+  if (!crop || !Number.isFinite(amount) || amount <= 0 || harvestUnits().indexOf(unit) < 0) return false;
+  var notes = String(entry.notes || '').slice(0, 2000), bed = String(entry.bed || 'Whole garden');
+  X.harvest.push({
+    id: 'harvest-' + Date.now(), ts: Date.now(), date: todayStr(),
+    a: crop, b: String(amount) + ' ' + unit, c: notes,
+    crop: crop, bed: bed, amount: amount, unit: unit, notes: notes
+  });
+  saveX();
+  return true;
+};
+window.gxQuickHarvestForm = function (crop, bed) {
+  harvestForm(null, { crop: String(crop || ''), bed: String(bed || 'Whole garden') });
+};
+window.gxQuickPestForm = function () {
+  logForm('pests');
+};
+/* Harvest records are per crop; pest records carry the observation, not a crop,
+ * so the pest line is the garden-wide log and says so. */
+window.gxRecentFor = function (crop) {
+  var name = String(crop || '').trim().toLowerCase();
+  var harvests = arr(X.harvest).filter(function (record) { return sameCrop(record, name); })
+    .sort(function (a, b) { return num(b.ts) - num(a.ts); });
+  var pests = arr(X.pests).filter(function (record) {
+    var ts = num(record && record.ts, 0);
+    return ts > 0 && Date.now() - ts <= 14 * 864e5;
+  }).sort(function (a, b) { return num(b.ts) - num(a.ts); });
+  var h = harvests[0], p = pests[0];
+  return {
+    crop: crop,
+    harvestCount: harvests.length,
+    lastHarvest: h ? { dateLabel: logDayLabel(h.date || h.ts), amount: h.amount, unit: h.unit, bed: h.bed || '' } : null,
+    lastPest: p ? { dateLabel: logDayLabel(p.date || p.ts), detail: p.a || '' } : null
+  };
 };
 window.gxForm = function (k) {
   if (typeof window.closeSheet === 'function') window.gardenModalClose();

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Today is the one advice surface: the Garden Advisor card keeps only what the advice is missing, and every task carries its own "Why / based on what" evidence (see [docs/ADVICE_AUDIT.md](docs/ADVICE_AUDIT.md)).
+- Today tasks log in one tap: Watered, Checked: fine, Dry, Harvested and Log damage write into the existing watering, soil-check, harvest and pest records.
+- Soil: a Bed verdicts card summarises workable, covered, fed, compost and manure per bed, and says unknown when a record is missing instead of guessing.
+- Today stops re-asking: a watering, soil check or harvest already logged today (harvests: last two days) quiets its task.
+- The month's soil checklist arrives as one grouped "Soil job this month" task instead of competing rows.
+- Crop profile: a "Recent actions" strip names the last harvest and the recent garden pest log, without diagnosing anything.
+- Service worker cache: garden-ai-v77.
 - Release-readiness pass (see [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md)).
 - Today: soil-check buttons show which level was tapped in the last 24 hours. The Soil check heading is shorter.
 - Plant profile: the watering signal shows an em dash when there is no watering history, never "null".
