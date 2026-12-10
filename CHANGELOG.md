@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Friendly location: setup and Settings accept a town or ZIP code (Open-Meteo geocoding, only when you tap Find) or device location; exact coordinates moved under Advanced. USDA zone is a dropdown, and both frost dates are yours to set — planting windows, the calendar, soil season and winter plan all follow your dates instead of the zone estimate. One-tap "last frost passed" / "first frost happened" logging suggests next year's date. Service worker cache: garden-ai-v82.
+
 - Watering, wired together: logged rain now counts in the moisture estimate day by day (rain on the day you watered or tapped the soil is not double-counted, and logged rain still counts when the forecast is stale). Beds have a mulch setting, grow bags dry like containers, and each Water row and watering task says why — soil tap, last watering, logged/forecast rain, estimated moisture vs threshold, and the soil/container/mulch factors used. Service worker cache: garden-ai-v81.
 
 - Your garden, your features: More → Settings → Your garden has on/off switches for compost, the seed kit and the field journal. Turning compost off hides its piles, batches, reminders, bed-verdict line and advice everywhere; saved compost records (both trackers) are kept untouched and return when it is switched back on. Existing gardens default to everything on.
