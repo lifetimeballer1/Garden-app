@@ -562,3 +562,156 @@ test('a two-pointer pinch zooms the plot in', async ({ page }) => {
   });
   expect(await viewBoxWidth(page), 'pinching outward should shrink the viewBox width').toBeLessThan(fitW);
 });
+
+
+
+test('the plan drawer sits above the bed so its preview stays in view', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+  await page.locator('#gvp-plan-btn').click();
+  await addWant(page, /carrot/i);
+
+  const tops = await page.evaluate(() => {
+    const top = selector => document.querySelector(selector).getBoundingClientRect().top;
+    return { bar: top('.gvp-plantbar'), drawer: top('#gvp-plan-drawer'), stats: top('#gvp-stats'), canvas: top('#gvp-canvas') };
+  });
+  expect(tops.bar).toBeLessThan(tops.drawer);
+  expect(tops.drawer, 'the planner should sit above the stat tiles').toBeLessThan(tops.stats);
+  expect(tops.stats).toBeLessThan(tops.canvas);
+});
+
+test('planned marks are hollow and the checks area says nothing is saved', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+  await page.locator('#gvp-plan-btn').click();
+  await addWant(page, /carrot/i);
+
+  /* A ghost is a plan: dashed outline in the crop colour, like the legend says. */
+  const ghost = await page.locator('#gvp-svg .gvp-ghost').first().evaluate(el => ({
+    dash: getComputedStyle(el).strokeDasharray, stroke: el.getAttribute('stroke'), fill: el.getAttribute('fill')
+  }));
+  expect(ghost.stroke).toBeTruthy();
+  expect(ghost.stroke).toBe(ghost.fill);
+  expect(ghost.dash).toBeTruthy();
+
+  await expect(page.locator('#gvp-report')).toContainText('Preview:');
+  await expect(page.locator('#gvp-report')).toContainText('Nothing is saved until you press Auto-fill');
+  await expect(page.locator('#gvp-report')).toContainText('Checks');
+
+  /* Closing the planner drops the preview line but keeps the checks text. */
+  await page.locator('#gvp-plan-btn').click();
+  await expect(page.locator('#gvp-report')).not.toContainText('Preview:');
+  await expect(page.locator('#gvp-report')).toContainText('Checks');
+});
+
+test('every bed control meets the 44px touch floor at 375px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await seed(page, []);
+  await openBed(page);
+  await page.locator('#gvp-plan-btn').click();
+  await addWant(page, /carrot/i);
+
+  const small = await page.evaluate(() => {
+    const ids = ['#gvp-overlay-off', '#gvp-overlay-spacing', '#gvp-overlay-shade', '#gvp-overlay-harvest',
+      '#gvp-zoom-in', '#gvp-zoom-out', '#gvp-zoom-reset', '#gvp-plan-btn', '#gvp-undo-btn',
+      '.gvp-wantrow .gxbtn', '.gvp-plantbar select'];
+    const out = [];
+    ids.forEach(id => {
+      const els = Array.from(document.querySelectorAll(id));
+      els.forEach(el => {
+        const box = el.getBoundingClientRect();
+        if (box.width && box.height && (box.height < 43.5 || box.width < 43.5)) {
+          out.push({ id: id, w: Math.round(box.width), h: Math.round(box.height) });
+        }
+      });
+    });
+    return out;
+  });
+  expect(small, 'controls below the 44px touch floor').toEqual([]);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+
+
+test('a bed that fits on a phone is shown whole, so the far rows are on screen', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+
+  const fit = await page.evaluate(() => {
+    const svg = document.getElementById('gvp-svg');
+    const box = svg.getBoundingClientRect();
+    return { h: Math.round(box.height), vh: window.innerHeight, cls: svg.getAttribute('class') || '' };
+  });
+  expect(fit.cls, 'a 4x8 bed should get the one-screen cap').toContain('gvp-svgsmall');
+  expect(fit.h, 'the whole bed should fit within one screen height').toBeLessThanOrEqual(Math.round(fit.vh * 0.6));
+
+  /* The pinned sheet header carries the bed name rather than empty space. */
+  await expect(page.locator('.sheet-head .sheet-title')).toHaveText('Plot · Plot test bed');
+
+  /* The last row is reachable without hunting: its cell centre is on screen. */
+  const lastRow = await cellPoint(page, 1, 7);
+  expect(lastRow.y).toBeGreaterThan(0);
+  expect(lastRow.y).toBeLessThan(fit.vh);
+});
+
+
+
+test('an empty bed names the next tap, and Auto-fill invalidates the cached preview', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+  await expect(page.locator('#gvp-svg .gvp-emptyhint')).toHaveText(/Tap a cell to plant/);
+
+  await page.locator('#gvp-plan-btn').click();
+  await addWant(page, /carrot/i);
+  /* One cell holds six carrots at 2-inch spacing. */
+  await page.evaluate(() => {
+    const rows = document.getElementById('gvp-want-rows');
+    rows.value = '1';
+    rows.dispatchEvent(new Event('change'));
+    const cols = document.getElementById('gvp-want-cols');
+    cols.value = '1';
+    cols.dispatchEvent(new Event('change'));
+  });
+  await expect(page.locator('#gvp-svg .gvp-ghost')).toHaveCount(6);
+  await page.locator('#gvp-want-btn').click();
+  await expect(page.locator('#gvp-svg .gvp-ghost')).toHaveCount(0);
+  await expect(page.locator('#gvp-svg .gvp-emptyhint')).toHaveCount(0);
+
+  /* The written plants must invalidate the plan the preview was built from:
+   * the same one cell now has no room for six more carrots. */
+  await page.locator('#gvp-plan-btn').click();
+  await addWant(page, /carrot/i);
+  await page.evaluate(() => {
+    const rows = document.getElementById('gvp-want-rows');
+    rows.value = '1';
+    rows.dispatchEvent(new Event('change'));
+    const cols = document.getElementById('gvp-want-cols');
+    cols.value = '1';
+    cols.dispatchEvent(new Event('change'));
+  });
+  await expect(page.locator('#gvp-svg .gvp-ghost')).toHaveCount(0);
+  await expect(page.locator('#gvp-want-line')).toContainText("couldn't fit");
+});
+
+
+
+test('the open cell card marks its cell on the bed and Close clears it', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+  await pickVariety(page, /tomato/i);
+  const point = await cellPoint(page, 2, 1);
+  await page.mouse.click(point.x, point.y);      /* plant */
+  await page.mouse.click(point.x, point.y);      /* then open the cell card */
+
+  const marked = await page.locator('#gvp-svg .gvp-selcell').evaluate(el => ({
+    x: +el.getAttribute('x'), y: +el.getAttribute('y')
+  }));
+  expect(marked.x).toBeCloseTo(2 * 12 + 0.4, 2);
+  expect(marked.y).toBeCloseTo(1 * 12 + 0.4, 2);
+
+  await page.locator('#gvp-sel').getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('#gvp-svg .gvp-selcell')).toHaveCount(0);
+  await expect(page.locator('#gvp-sel')).toBeEmpty();
+});

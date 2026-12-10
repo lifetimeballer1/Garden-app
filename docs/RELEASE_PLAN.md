@@ -6,7 +6,7 @@ Audience: an engineering agent who will finish this app. The repo is `Garden-app
 
 - Keep the existing architecture. The app is one `index.html` with inline logic, plus feature modules (`garden-*.js`, `plant-picker.js`) that register into the host through `window.GardenSections`, `window.gardenModalOpen`, `window.goTab` and similar hooks. Do not add a framework, a bundler or a dependency unless a step below says so.
 - Storage keys are a contract with existing users' data. Never rename `garden-ai-v6`, `garden-ai-soil-v1`, `garden-ai-enhancements-v1` or any field in them. Add fields only, and default missing ones.
-- Every change that touches `sw.js` bumps `CACHE` (currently `garden-ai-v69`). Any new file the app loads must be added to `SHELL` in `sw.js`.
+- Every change that touches `sw.js` bumps `CACHE` (currently `garden-ai-v76`). Any new file the app loads must be added to `SHELL` in `sw.js`.
 - Dialogs use `open()` / `closeSheet()`. Never call `window.open`, `window.close`, or inline `onclick="closeSheet()"` in a module (`tests/smoke-checks.js` enforces this).
 - Do not edit generated or vendored output (`fonts/` binaries, icons, `test-results/`).
 - Each step has a verify line. Run it before moving on. If the step's checks fail, fix the cause in the same step.
@@ -74,6 +74,15 @@ Each item is a bug or a gap found in the audit. Fix them one at a time, with the
 ### 3i. Sheets
 - Reduce the empty band above the title in every sheet (the 46px close button sits in a header row that is taller than needed).
 - Save and Cancel in form sheets should be the same width, pinned, and at least 44px tall.
+
+### 3j. Virtual bed (Plot sheet)
+
+Done (PR #24; `tests/e2e/virtual-bed.spec.js` covers each): the planner sits above the bed so its preview stays on screen; the checks area has a heading and a preview line; planned marks are hollow and dashed; the legend keeps markers with labels; the crop row shows its count once; controls meet the 44px floor; the grid is clearer than the furrows; a 4x8 bed is shown whole; the open cell is outlined on the bed; an empty bed says what a tap will plant; the planner is cached per bed state.
+
+Remaining:
+- Sticky column ruler: on beds taller than one screen the column numbers scroll away while the row numbers stay. Either keep a column ruler in the pinned picker row or accept it and rely on the cell card's `cell c,r` label. Pick one and record it.
+- Preview spacing problems: the planner hard-rejects spacing and keep-apart conflicts, so the preview never lists them. If that changes, the checks line must say it too.
+- Large-bed timing: seed a 12x20 ft bed with 40 plants and 6 wanted crops, and record how long a tap takes with the cached planner. If it is over 100 ms, cache the SVG string too.
 
 Verify for each: the named test passes, and the screen fits at 375 and 390px in both themes (`tests/e2e/visual-screens.spec.js` already checks for horizontal overflow).
 
