@@ -311,11 +311,8 @@ function exportData(){
  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='garden-soil-backup-'+today()+'.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
 }
 function attach(){
- var more=el('more');
- if(more&&!el('gs-entry')){
-  var card=document.createElement('div');card.id='gs-entry';card.className='card';
-  card.innerHTML='<div class="label">Soil-first organic growing</div><p class="gs-muted">Soil tests, compost batches, manure timing and organic input records.</p><div class="gs-actions">'+btn('Open Soil Workspace','gsOpen()',true)+'</div>';more.appendChild(card);
- }
+ /* The "Soil-first organic growing" card that used to sit at the foot of More
+  * repeated the Soil workspace row, so it is no longer added. */
 }
 window.gsOpen=function(){
  if(typeof window.goTab==='function')window.goTab('soil');
