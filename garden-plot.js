@@ -392,6 +392,12 @@ function svg(bed) {
     out += '<rect class="gvp-cell" x="' + (cell.c * CELL + 0.6) + '" y="' + (cell.r * CELL + 0.6) +
       '" width="' + (CELL - 1.2) + '" height="' + (CELL - 1.2) + '" rx="1.4"/>';
   });
+  /* The cell whose card is open stays marked, so the actions below the bed
+   * always say which cell they act on. */
+  if (selC != null && selR != null) {
+    out += '<rect class="gvp-selcell" x="' + (selC * CELL + 0.4) + '" y="' + (selR * CELL + 0.4) +
+      '" width="' + (CELL - 0.8) + '" height="' + (CELL - 0.8) + '" rx="1.6"/>';
+  }
   /* Drag-drop target highlight (hidden until a long-press lift moves it). */
   out += '<rect class="gvp-dropcell" x="0" y="0" width="' + CELL + '" height="' + CELL + '" style="display:none"/>';
   var cellCount = {}, labels = '';
@@ -1162,8 +1168,17 @@ function selectCell(c, r, bed) {
     '<button class="gxbtn danger" onclick="gv7RemoveOne()">Remove one</button>' +
     '<button class="gxbtn danger" onclick="gv7RemoveCell()">Remove' + (group.length > 1 ? ' all ' + group.length : '') + '</button>' +
     '<button class="gxbtn" onclick="gv7ClearSel()">Close</button></div></div>';
+  /* The card acts on one cell: mark that cell on the bed straight away. */
+  var selCanvas = document.getElementById('gvp-canvas');
+  if (selCanvas) selCanvas.innerHTML = svg(bed);
 }
-function clearSel() { var box = document.getElementById('gvp-sel'); if (box) box.innerHTML = ''; }
+function clearSel() {
+  selC = null; selR = null;
+  var box = document.getElementById('gvp-sel');
+  if (box) box.innerHTML = '';
+  var c = document.getElementById('gvp-canvas');
+  if (c && currentBed) c.innerHTML = svg(currentBed);
+}
 function plantById(id) {
   var s = S();
   if (!s) return null;
@@ -1845,6 +1860,7 @@ function css() {
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
     '.gvp-grid{stroke:rgba(240,234,216,.22);stroke-width:.12}' +
     '.gvp-cell{fill:transparent;stroke:var(--map-cell-border);stroke-width:.12}' +
+    '.gvp-selcell{fill:none;stroke:var(--gold);stroke-width:.7;pointer-events:none}' +
     '.gvp-tint{opacity:.55;stroke:none}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
     '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +

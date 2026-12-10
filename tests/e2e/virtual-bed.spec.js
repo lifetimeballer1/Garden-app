@@ -694,3 +694,24 @@ test('an empty bed names the next tap, and Auto-fill invalidates the cached prev
   await expect(page.locator('#gvp-svg .gvp-ghost')).toHaveCount(0);
   await expect(page.locator('#gvp-want-line')).toContainText("couldn't fit");
 });
+
+
+
+test('the open cell card marks its cell on the bed and Close clears it', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+  await pickVariety(page, /tomato/i);
+  const point = await cellPoint(page, 2, 1);
+  await page.mouse.click(point.x, point.y);      /* plant */
+  await page.mouse.click(point.x, point.y);      /* then open the cell card */
+
+  const marked = await page.locator('#gvp-svg .gvp-selcell').evaluate(el => ({
+    x: +el.getAttribute('x'), y: +el.getAttribute('y')
+  }));
+  expect(marked.x).toBeCloseTo(2 * 12 + 0.4, 2);
+  expect(marked.y).toBeCloseTo(1 * 12 + 0.4, 2);
+
+  await page.locator('#gvp-sel').getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('#gvp-svg .gvp-selcell')).toHaveCount(0);
+  await expect(page.locator('#gvp-sel')).toBeEmpty();
+});
