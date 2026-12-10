@@ -425,14 +425,26 @@ input,select,textarea{font-size:16px}
 <script src="./garden-watering.js"></script>
 <script>
 const KEY='garden-ai-v6';
-const defaults={settings:{city:'Rogersville, Alabama',lat:34.8265,lon:-87.2861,zone:'7b/8a'},plants:[
+/* The five crops this app used to seed for you were demo data, so the app asked
+ * to check soil for plants nobody had put in the ground. A fresh install now
+ * starts empty, and load() removes a stored starter crop that is still exactly
+ * the demo record and was never placed in a bed. */
+const DEMO_PLANTS=[
 {id:'tomato',name:'Tomatoes',emoji:'🍅',depth:18,interval:2,sun:'Full sun',stage:'Growing',moisture:62,notes:'Remove suckers below the first flower cluster. Deep, consistent watering is better than frequent shallow watering.'},
 {id:'pepper',name:'Peppers',emoji:'🫑',depth:12,interval:3,sun:'Full sun',stage:'Growing',moisture:58,notes:'Keep plants well-branched and avoid large swings between dry and saturated soil.'},
 {id:'cucumber',name:'Cucumbers',emoji:'🥒',depth:12,interval:2,sun:'Full sun',stage:'Growing',moisture:55,notes:'Consistent moisture matters most during flowering and fruit set.'},
 {id:'watermelon',name:'Watermelons',emoji:'🍉',depth:18,interval:3,sun:'Full sun',stage:'Growing',moisture:50,notes:'Water deeply and give vines room to run.'},
-{id:'strawberry',name:'Strawberries',emoji:'🍓',depth:8,interval:2,sun:'Full sun',stage:'Growing',moisture:60,notes:'Keep the root zone evenly moist without keeping crowns wet.'}],rain:[],water:[],journal:[],soilChecks:[],done:{},weather:null,lastWeather:0};
+{id:'strawberry',name:'Strawberries',emoji:'🍓',depth:8,interval:2,sun:'Full sun',stage:'Growing',moisture:60,notes:'Keep the root zone evenly moist without keeping crowns wet.'}];
+function isDemoPlant(p){
+ if(!p||typeof p!=='object')return false;
+ const seed=DEMO_PLANTS.filter(d=>d.id===p.id)[0];
+ if(!seed)return false;
+ if(p.plotKey||p.plotBed||p.plotBedId)return false;
+ return p.name===seed.name&&p.emoji===seed.emoji&&p.depth===seed.depth&&p.interval===seed.interval&&p.sun===seed.sun&&p.stage===seed.stage&&Number(p.moisture)===seed.moisture&&String(p.notes||'')===seed.notes;
+}
+const defaults={settings:{city:'Rogersville, Alabama',lat:34.8265,lon:-87.2861,zone:'7b/8a'},plants:[],rain:[],water:[],journal:[],soilChecks:[],done:{},weather:null,lastWeather:0};
 let S=load(),busy=false;window.S=S;
-function load(){const legacyKeys=['garden-ai-v1','garden-ai-v2','garden-ai-v3','garden-ai-v4','garden-ai-v5'];try{const raw=localStorage.getItem(KEY);let parsed=raw?JSON.parse(raw):null;if(!parsed||typeof parsed!=='object'){for(const k of legacyKeys){try{const lv=JSON.parse(localStorage.getItem(k)||'null');if(lv&&typeof lv==='object'){parsed=lv;break}}catch{}}if(!parsed||typeof parsed!=='object')parsed={}}return sanitizeState(deepMerge(defaults,parsed))}catch{try{return structuredClone(defaults)}catch{return JSON.parse(JSON.stringify(defaults))}}}
+function load(){const legacyKeys=['garden-ai-v1','garden-ai-v2','garden-ai-v3','garden-ai-v4','garden-ai-v5'];try{const raw=localStorage.getItem(KEY);let parsed=raw?JSON.parse(raw):null;if(!parsed||typeof parsed!=='object'){for(const k of legacyKeys){try{const lv=JSON.parse(localStorage.getItem(k)||'null');if(lv&&typeof lv==='object'){parsed=lv;break}}catch{}}if(!parsed||typeof parsed!=='object')parsed={}}const state=sanitizeState(deepMerge(defaults,parsed));if(state.plants.some(isDemoPlant)){state.plants=state.plants.filter(p=>!isDemoPlant(p));try{localStorage.setItem(KEY,JSON.stringify(state))}catch{}}return state}catch{try{return structuredClone(defaults)}catch{return JSON.parse(JSON.stringify(defaults))}}}
 function clampNum(x,min,max,fb){const n=Number(x);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fb}
 function finNum(x,fb,min,max,strictMin){if(x==null||x==='')return fb;const n=Number(x);if(!Number.isFinite(n))return fb;if(strictMin&&n<min)return fb;return Math.max(min,Math.min(max,n))}
 function num(x,fb=0){const n=Number(x);return Number.isFinite(n)?n:(fb===undefined?0:fb)}

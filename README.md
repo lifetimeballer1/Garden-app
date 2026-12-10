@@ -297,4 +297,4 @@ Manual checks (soil tap): on Today, tap Dry for a growing crop and confirm the c
 - Unverified, app rules rather than extension numbers: the season window for frost-tender crops (6 weeks before last frost to 2 weeks after first frost), for perennials such as strawberries (3 weeks before to 4 weeks after), the 6 am cutoff for tonight's low, and the 90°F hot-day line.
 - No new storage. Cache bumped to `garden-ai-v64` and `garden-todo.js` is precached.
 
-Manual checks: on a real iPhone, open Today in December with the starter crops and confirm the status question leads; add a bed with crops and confirm tasks show the bed; set a frost-range forecast for tomorrow and confirm "Protect … tonight" leads; turn on airplane mode and reload to confirm the list still builds offline.
+Manual checks: on a real iPhone, open Today in December with summer crops saved as Growing and confirm the status question leads; add a bed with crops and confirm tasks show the bed; set a frost-range forecast for tomorrow and confirm "Protect … tonight" leads; turn on airplane mode and reload to confirm the list still builds offline.

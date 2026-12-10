@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A fresh install starts with an empty garden: the five demo crops are no longer seeded, and a stored crop that is still exactly the demo record is removed on load, so the app stops asking for soil checks and water on plants you never planted. Watering history stays saved.
 - An empty garden is quiet: the generic "Check soil moisture" task needs a growing crop, a planned crop shows "Not planted" instead of a soil check, and Today says "Nothing in the ground yet" rather than asking for a soil check.
 - Today is the one advice surface: the Garden Advisor card keeps only what the advice is missing, and every task carries its own "Why / based on what" evidence (see [docs/ADVICE_AUDIT.md](docs/ADVICE_AUDIT.md)).
 - Today tasks log in one tap: Watered, Checked: fine, Dry, Harvested and Log damage write into the existing watering, soil-check, harvest and pest records.
