@@ -101,7 +101,9 @@ test('a forecast saved 30 hours ago does not turn yesterday’s frost into a tas
     ...forecast(now, { lo: [27, 50, 50, 50], startOffset: -1, ageHours: 30 })
   }), [B1]);
   await page.locator('#tasklist > summary').click();
-  await expect(page.locator('#tasklist')).not.toContainText('Protect');
+  /* The month's soil job may mention protecting unused soil, so this checks the
+   * frost task itself rather than the word. */
+  await expect(page.locator('#tasklist')).not.toContainText('Protect Peppers');
   await expect(page.locator('#do-first')).not.toContainText('Protect');
 });
 
