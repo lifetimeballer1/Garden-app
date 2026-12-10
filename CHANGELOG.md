@@ -10,7 +10,7 @@
 - Today stops re-asking: a watering, soil check or harvest already logged today (harvests: last two days) quiets its task.
 - The month's soil checklist arrives as one grouped "Soil job this month" task instead of competing rows.
 - Crop profile: a "Recent actions" strip names the last harvest and the recent garden pest log, without diagnosing anything.
-- Service worker cache: garden-ai-v77.
+- Release gates: `node tests/smoke-checks.js`, `node --test tests/unit/*.test.js` and `npm run test:e2e`; service worker cache: garden-ai-v79.
 - Release-readiness pass (see [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md)).
 - Today: soil-check buttons show which level was tapped in the last 24 hours. The Soil check heading is shorter.
 - Plant profile: the watering signal shows an em dash when there is no watering history, never "null".
