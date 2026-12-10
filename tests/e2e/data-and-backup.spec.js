@@ -8,7 +8,9 @@ const garden = {
   rain: [], water: [], journal: [], done: {}, weather: null, lastWeather: 0
 };
 const enhancements = {
-  fertilizer: [], amendments: [], pests: [], harvest: [], seeds: [], reminders: [],
+  fertilizer: [], amendments: [], pests: [],
+  harvest: [{ id: 'harvest-roundtrip', crop: 'Tomato', amount: 2, unit: 'lb', bed: 'North bed' }],
+  seeds: [], reminders: [],
   photos: [], journal: [], plantsMeta: {}
 };
 const soil = {
@@ -48,7 +50,7 @@ test('full backup export includes garden, enhancements and soil stores', async (
   const payload = JSON.parse(await fs.readFile(target, 'utf8'));
   expect(payload.version).toBe(5);
   expect(payload.garden.plants[0].id).toBe('tomato-roundtrip');
-  expect(payload.enhancements.harvest).toEqual([]);
+  expect(payload.enhancements.harvest[0].id).toBe('harvest-roundtrip');
   expect(payload.soil.beds[0].id).toBe('bed-roundtrip');
   expect(payload.soil.compost[0].id).toBe('soil-compost-roundtrip');
 });
@@ -80,6 +82,7 @@ test('full backup import restores all stores and reloads the app', async ({ page
     soil: JSON.parse(localStorage.getItem('garden-ai-soil-v1') || 'null')
   }));
   expect(stores.enhancement).not.toBeNull();
+  expect(stores.enhancement.harvest[0].id).toBe('harvest-roundtrip');
   expect(stores.soil.beds[0].id).toBe('bed-roundtrip');
   expect(stores.soil.compost[0].id).toBe('soil-compost-roundtrip');
 });
@@ -145,6 +148,7 @@ test('cancelling reset preserves every garden data store', async ({ page }) => {
   }));
   expect(saved.garden.plants[0].id).toBe('tomato-roundtrip');
   expect(saved.enhancements).not.toBeNull();
+  expect(saved.enhancements.harvest[0].id).toBe('harvest-roundtrip');
   expect(saved.soil.beds[0].id).toBe('bed-roundtrip');
 });
 
