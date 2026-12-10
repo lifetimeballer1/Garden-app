@@ -45,6 +45,8 @@ assert(html.includes('function hasWaterHistory(p)') && html.includes('if(!p||isP
 assert(html.includes('No watering has been logged for this crop'), 'missing watering history must produce a soil-check task, not a guessed watering task');
 assert(html.includes('if(forecastFresh()&&fr>=.75)') && html.includes('rainAhead=wateringRainAhead()'), 'stale forecast data must not drive watering advice or queue status');
 assert(html.includes('No watering history is recorded. Check soil at root depth'), 'watering queue must explain missing history');
+assert(html.includes('rain:Array.isArray(S.rain)?S.rain:[]') && html.includes('function wateringWhy(p,pred)'), 'watering estimate must use logged rain and explain itself');
+assert(html.includes("bed.kind==='Grow bag'") && html.includes('function effectiveMulch(p,bed)'), 'grow bags and bed mulch must feed the watering estimate');
 assert(html.includes("if(growingPlants().length)a.push({id:'soil'"), 'a garden with nothing in the ground must not ask for a soil check');
 assert(html.includes("if(isPlanned(p))return['Not planted','']"), 'a planned crop is not in the ground and must not ask for a soil check');
 assert(!html.includes("plants:[{id:'tomato'") && html.includes('function isDemoPlant(p)'), 'a fresh install must start with an empty garden, and stored demo crops must be recognised and removed');

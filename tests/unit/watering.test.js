@@ -274,3 +274,76 @@ test('fruitset Dry is exempt from rain downgrade (thirst-sensitive)', () => {
   assert.strictEqual(r.why.threshold, 53);
   assert.strictEqual(r.action, 'WATER');
 });
+
+function dateKeyOffset(days) {
+  const d = new Date(NOW + days * 86400e3);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+test('logged rain folds into decay day by day and is reported in why', () => {
+  const s = clone(base);
+  s.soilChecks = [];
+  s.water = [{ id: 't1', ts: NOW - 3 * 86400e3 }];
+  s.rain = [{ date: dateKeyOffset(-1), amount: 1 }];
+  const r = load().predict(s, { ...plant, stage: 'Growing' }, NOW);
+  // loss 15/day; yesterday's 1in adds 18: 80 -> 65 -> 68 -> 53
+  assert.ok(near(r.moisturePct, 53), `moisture ${r.moisturePct}`);
+  assert.strictEqual(r.why.loggedRainIn, 1);
+  // Without a rain log the legacy expected-rain gain applies instead.
+  const legacy = clone(s); delete legacy.rain;
+  assert.ok(load().predict(legacy, { ...plant, stage: 'Growing' }, NOW).moisturePct < 40);
+});
+
+test('rain logged on the anchor date is not double-counted', () => {
+  const s = clone(base);
+  s.soilChecks = [];
+  s.water = [{ id: 't1', ts: NOW - 2 * 86400e3 }];
+  s.rain = [{ date: dateKeyOffset(-2), amount: 2 }];
+  const r = load().predict(s, { ...plant, stage: 'Growing' }, NOW);
+  assert.ok(near(r.moisturePct, 80 - 30), `moisture ${r.moisturePct}`);
+  assert.strictEqual(r.why.loggedRainIn, 0);
+});
+
+test('logged rain still counts when the forecast is stale', () => {
+  const s = clone(base);
+  s.forecastFresh = false;
+  s.soilChecks[0].level = 'wet';
+  s.soilChecks[0].ts = NOW - 2 * 86400e3;
+  s.rain = [{ date: dateKeyOffset(-1), amount: 0.5 }];
+  const r = load().predict(s, plant, NOW);
+  assert.strictEqual(r.why.et0, 0); // forecast suppressed
+  assert.ok(near(r.moisturePct, 89), `moisture ${r.moisturePct}`); // 80 + 0.5*18
+  assert.strictEqual(r.why.loggedRainIn, 0.5);
+});
+
+test('invalid rain rows are ignored and duplicate dates add up', () => {
+  const s = clone(base);
+  s.soilChecks = [];
+  s.water = [{ id: 't1', ts: NOW - 86400e3 }];
+  s.rain = [
+    { date: dateKeyOffset(0), amount: 0.25 },
+    { date: dateKeyOffset(0), amount: 0.25 },
+    { date: 'not-a-date', amount: 5 },
+    { date: dateKeyOffset(0), amount: -3 },
+    { date: dateKeyOffset(0), amount: 'lots' },
+    null,
+  ];
+  const r = load().predict(s, { ...plant, stage: 'Growing' }, NOW);
+  assert.strictEqual(r.why.loggedRainIn, 0.5);
+  assert.ok(near(r.moisturePct, 80 - 15 + 9), `moisture ${r.moisturePct}`);
+});
+
+test('why reports the soil, container and mulch factors used', () => {
+  const s = clone(base);
+  s.soilType = 'clay';
+  const r = load().predict(s, { ...plant, container: true, mulch: true }, NOW);
+  assert.strictEqual(r.why.soilType, 'clay');
+  assert.strictEqual(r.why.container, true);
+  assert.strictEqual(r.why.mulch, true);
+  const d = load().predict(clone(base), plant, NOW);
+  assert.strictEqual(d.why.soilType, 'loam');
+  assert.strictEqual(d.why.container, false);
+  assert.strictEqual(d.why.mulch, false);
+});
