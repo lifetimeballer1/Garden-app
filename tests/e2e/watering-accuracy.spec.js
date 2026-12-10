@@ -2,14 +2,12 @@ const { test, expect } = require('@playwright/test');
 
 const DAY = 86400000;
 
-/* No DOM surface exposes the engine's predicted moisturePct: renderWater shows
- * recorded moisture + a plantScore-based reason, plantProfile shows recorded
- * moisture + plantScore, and wateringStatus only surfaces the engine action as
- * text. So these tests assert on wateringPredict(...).moisturePct evaluated in
- * the page against the seeded plant objects. */
+/* The Water screen shows the engine's why in words, but not the raw
+ * moisturePct number, so most tests assert on wateringPredict(...).moisturePct
+ * evaluated in the page against the seeded plant objects. */
 
-function bed(id, name, kind, soil) {
-  return { id, name, kind, soil, l: 8, w: 4, area: 32, notes: '' };
+function bed(id, name, kind, soil, extra) {
+  return Object.assign({ id, name, kind, soil, l: 8, w: 4, area: 32, notes: '' }, extra || {});
 }
 
 function plant(id, name, plotBed, plotBedId, extra) {
@@ -17,11 +15,11 @@ function plant(id, name, plotBed, plotBedId, extra) {
   return Object.assign(p, extra || {});
 }
 
-async function seed(page, beds, plants) {
+async function seed(page, beds, plants, rain) {
   const twoDaysAgo = Date.now() - 2 * DAY;
   const garden = {
     settings: {},
-    rain: [],
+    rain: rain || [],
     water: plants.map(p => ({ id: p.id, ts: twoDaysAgo })),
     journal: [],
     soilChecks: [],
@@ -170,4 +168,45 @@ test('plant form saves Growing in and Mulch choices; predictions reflect mulch a
   expect(form.moisturePct).toBeGreaterThan(containerTwin.moisturePct);
   /* Explicit In ground via the form overrides the Container-kind bed. */
   expect(override.moisturePct).toBeCloseTo(groundTwin.moisturePct, 6);
+});
+
+test('logged rain, bed mulch and grow bags feed the estimate; Water screen shows why', async ({ page }) => {
+  const yesterday = new Date(Date.now() - DAY);
+  const mm = String(yesterday.getMonth() + 1).padStart(2, '0');
+  const dd = String(yesterday.getDate()).padStart(2, '0');
+  const rainDate = `${yesterday.getFullYear()}-${mm}-${dd}`;
+  await seed(page,
+    [
+      bed('bed-mulch', 'Mulched bed', 'In-ground', 'Loam', { mulch: true }),
+      bed('bed-bare', 'Bare bed', 'In-ground', 'Loam'),
+      bed('bed-bag', 'Grow bag', 'Grow bag', 'Loam')
+    ],
+    [
+      plant('mulch-plant', 'Mulched Tomato', 'Mulched bed', 'bed-mulch'),
+      plant('bare-plant', 'Bare Tomato', 'Bare bed', 'bed-bare'),
+      plant('bag-plant', 'Bag Tomato', 'Grow bag', 'bed-bag'),
+      plant('override-mulch', 'Override Tomato', 'Mulched bed', 'bed-mulch', { mulch: false })
+    ],
+    [{ date: rainDate, amount: 1 }]);
+
+  const [mulch, bare, bag, override] = await predictedMoisture(page,
+    ['mulch-plant', 'bare-plant', 'bag-plant', 'override-mulch']);
+  expect(mulch.moisturePct).not.toBeNull();
+  /* Bed-level mulch slows dry-down; a plant-level No overrides it. */
+  expect(mulch.moisturePct).toBeGreaterThan(bare.moisturePct);
+  expect(override.moisturePct).toBeCloseTo(bare.moisturePct, 6);
+  /* Grow bags dry like containers. */
+  expect(bag.moisturePct).toBeLessThan(bare.moisturePct);
+
+  const why = await page.evaluate(() => {
+    const p = window.S.plants.find(x => x.id === 'mulch-plant');
+    return window.wateringPredict(p).why;
+  });
+  expect(why.loggedRainIn).toBe(1);
+  expect(why.mulch).toBe(true);
+  expect(why.soilType).toBe('loam');
+
+  await page.evaluate(() => window.goTab('water'));
+  await expect(page.locator('#water')).toContainText('logged rain since then');
+  await expect(page.locator('#water')).toContainText('mulched');
 });

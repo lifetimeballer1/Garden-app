@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The bed looks like a bed: warm topsoil instead of a near-black slab (the furrow texture is now a soft overlay, not an opaque fill), lighter wood frame with corner posts, theme-aware grid and rulers, solid cream-rimmed plant markers, and a readable empty-bed hint. Service worker cache: garden-ai-v84.
+
+- Backup safety: More shows when the last backup was exported and gently nudges (dismissible for 30 days) when records exist but no recent backup does. Importing shows a preview first — exported date and counts per store, current vs backup — before anything is replaced. Harvest and journal also export as CSV for spreadsheet gardeners. Backup format unchanged; service worker cache: garden-ai-v83.
+
+- Friendly location: setup and Settings accept a town or ZIP code (Open-Meteo geocoding, only when you tap Find) or device location; exact coordinates moved under Advanced. USDA zone is a dropdown, and both frost dates are yours to set — planting windows, the calendar, soil season and winter plan all follow your dates instead of the zone estimate. One-tap "last frost passed" / "first frost happened" logging suggests next year's date. Service worker cache: garden-ai-v82.
+
+- Watering, wired together: logged rain now counts in the moisture estimate day by day (rain on the day you watered or tapped the soil is not double-counted, and logged rain still counts when the forecast is stale). Beds have a mulch setting, grow bags dry like containers, and each Water row and watering task says why — soil tap, last watering, logged/forecast rain, estimated moisture vs threshold, and the soil/container/mulch factors used. Service worker cache: garden-ai-v81.
+
 - Your garden, your features: More → Settings → Your garden has on/off switches for compost, the seed kit and the field journal. Turning compost off hides its piles, batches, reminders, bed-verdict line and advice everywhere; saved compost records (both trackers) are kept untouched and return when it is switched back on. Existing gardens default to everything on.
 - First run: a fresh install gets a short setup card on Today (location/zone, do you compost, add a first crop) that can be skipped and never shows to existing gardens.
 - Accessibility: dialog close, back-to-More, secondary buttons and the task "Why" row are at least 44px; bottom-navigation labels are larger. Fixed a duplicated soil icon in Today's quick actions.

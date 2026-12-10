@@ -45,6 +45,11 @@ assert(html.includes('function hasWaterHistory(p)') && html.includes('if(!p||isP
 assert(html.includes('No watering has been logged for this crop'), 'missing watering history must produce a soil-check task, not a guessed watering task');
 assert(html.includes('if(forecastFresh()&&fr>=.75)') && html.includes('rainAhead=wateringRainAhead()'), 'stale forecast data must not drive watering advice or queue status');
 assert(html.includes('No watering history is recorded. Check soil at root depth'), 'watering queue must explain missing history');
+assert(html.includes('rain:Array.isArray(S.rain)?S.rain:[]') && html.includes('function wateringWhy(p,pred)'), 'watering estimate must use logged rain and explain itself');
+assert(html.includes("bed.kind==='Grow bag'") && html.includes('function effectiveMulch(p,bed)'), 'grow bags and bed mulch must feed the watering estimate');
+assert(html.includes('./garden-location.js') && html.includes('function placeSearch(') && html.includes('id="placeQuery"'), 'friendly place lookup must load and render in Settings');
+assert(html.includes('id="frostLastInput"') && html.includes('frostLogToday'), 'editable frost dates and actual-frost logging must render in Settings');
+assert(html.includes('./garden-backup.js') && html.includes('id="last-backup"') && html.includes("gxCsv(\\'harvest\\')"), 'backup safety surface must load and render');
 assert(html.includes("if(growingPlants().length)a.push({id:'soil'"), 'a garden with nothing in the ground must not ask for a soil check');
 assert(html.includes("if(isPlanned(p))return['Not planted','']"), 'a planned crop is not in the ground and must not ask for a soil check');
 assert(!html.includes("plants:[{id:'tomato'") && html.includes('function isDemoPlant(p)'), 'a fresh install must start with an empty garden, and stored demo crops must be recognised and removed');
@@ -253,6 +258,7 @@ assert(read('sw.js').includes('./garden-bed-verdict.js'),'offline shell must pre
 assert(read('garden-enhancements.js').includes('window.gxQuickHarvest')&&read('garden-enhancements.js').includes('window.gxRecentFor'),'one-tap capture must write into and read the existing harvest and pest records');
 const plotSource = read('garden-plot.js');
 assert(plotSource.includes('stop-color="var(--map-soil-top)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens');
+assert(!plotSource.includes('fill="#2f2418"') && plotSource.includes('gvp-post'), 'bed furrows must stay a soft overlay and the frame keeps its corner posts');
 
 
 /* Optional-feature switches and first-run setup. */

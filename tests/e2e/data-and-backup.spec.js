@@ -67,12 +67,14 @@ test('full backup import restores all stores and reloads the app', async ({ page
   const chooserPromise = page.waitForEvent('filechooser');
   await page.evaluate(() => window.gxImport());
   const chooser = await chooserPromise;
-  page.once('dialog', dialog => dialog.accept());
   await chooser.setFiles({
     name: 'garden-backup.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(payload))
   });
+  await expect(page.getByText('Restore this backup?')).toBeVisible();
+  await expect(page.getByText('0 now \u2192 1 in backup').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Restore backup' }).click();
   await page.waitForLoadState('load');
   await expect.poll(() => page.evaluate(() => window.S && window.S.plants?.[0]?.id)).toBe('restored-tomato');
   const stores = await page.evaluate(() => ({
@@ -156,7 +158,6 @@ test('confirmed reset clears primary, soil and enhancement stores', async ({ pag
   }, { garden, enhancements, soil });
   await page.reload();
   await page.locator('.nav button[data-tab="more"]').click();
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Reset local data' }).click();
 
   await expect.poll(() => page.evaluate(() => ({
@@ -188,12 +189,12 @@ test('legacy garden-only backup restores without changing its saved records', as
   const chooserPromise = page.waitForEvent('filechooser');
   await page.evaluate(() => window.gxImport());
   const chooser = await chooserPromise;
-  page.once('dialog', dialog => dialog.accept());
   await chooser.setFiles({
     name: 'garden-v2-backup.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(legacy))
   });
+  await page.getByRole('button', { name: 'Restore backup' }).click();
   await page.waitForLoadState('load');
   await expect.poll(() => page.evaluate(() => window.S && window.S.plants?.[0]?.id)).toBe('legacy-tomato');
   const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-v6') || 'null'));
@@ -213,12 +214,12 @@ test('legacy toolkit alias and older enhancement fields are normalized on import
   const chooserPromise = page.waitForEvent('filechooser');
   await page.evaluate(() => window.gxImport());
   const chooser = await chooserPromise;
-  page.once('dialog', dialog => dialog.accept());
   await chooser.setFiles({
     name: 'garden-v3-toolkit-backup.json',
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(legacy))
   });
+  await page.getByRole('button', { name: 'Restore backup' }).click();
   await page.waitForLoadState('load');
   const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-enhancements-v1') || 'null'));
   expect(restored).not.toBeNull();
