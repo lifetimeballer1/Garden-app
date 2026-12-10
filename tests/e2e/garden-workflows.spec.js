@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+test.use({ serviceWorkers: 'block' });
 
 const garden = {
   settings: { city: 'Rogersville', zone: '7b/8a' },
@@ -151,4 +152,44 @@ test('Garden leads with the visual planner and keeps crop cards compact', async 
   await expect(page.locator('#garden .crop-card.compact button')).toHaveCount(1);
   await expect(page.locator('#garden .gsgrid')).toHaveCount(0);
   await expect(page.locator('#garden .garden-timeline')).toHaveCount(0);
+});
+
+
+
+test('plant with no watering history shows an em dash, never null', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'View profile' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Workflow tomato' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText('null');
+  await expect(dialog).toContainText('—');
+});
+
+test('saving a day with an automatic rain reading replaces it, and manual readings are kept', async ({ page }) => {
+  await page.evaluate(() => {
+    const today = key();
+    S.rain = [{ date: today, amount: 0.3, auto: true }, { date: '2026-11-01', amount: 0.9 }];
+    save();
+  });
+  await page.locator('.nav button[data-tab="water"]').click();
+  await page.getByRole('button', { name: /Log rain/ }).click();
+  await page.locator('#ra').fill('0.5');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const rain = await page.evaluate(() => window.S.rain);
+  expect(rain.filter(x => x.auto)).toHaveLength(0);
+  expect(rain.find(x => x.date === '2026-11-01')).toMatchObject({ amount: 0.9 });
+});
+
+test('out-of-range rainfall explains the accepted range', async ({ page }) => {
+  await page.locator('.nav button[data-tab="water"]').click();
+  await page.getByRole('button', { name: /Log rain/ }).click();
+  await page.locator('#ra').fill('25');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('#toast')).toContainText('between 0 and 20 inches');
+});
+
+test('More no longer shows the duplicate Soil-first card', async ({ page }) => {
+  await page.locator('.nav button[data-tab="more"]').click();
+  await expect(page.locator('#gs-entry')).toHaveCount(0);
+  await expect(page.locator('#more')).not.toContainText('Soil-first organic growing');
 });

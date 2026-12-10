@@ -16,6 +16,16 @@ jobs:
           node-version: 20
       - name: Run static regression checks
         run: node tests/smoke-checks.js
+      - name: Check every root script parses
+        run: for f in *.js; do node --check "$f" || exit 1; done
+      - name: Run unit tests
+        run: |
+          set +e
+          node --test tests/unit/*.test.js > /tmp/unit-tests.log 2>&1
+          status=$?
+          grep -A12 '^not ok' /tmp/unit-tests.log | head -150
+          tail -8 /tmp/unit-tests.log
+          exit "$status"
 
   browser-tests:
     runs-on: ubuntu-24.04

@@ -14,6 +14,9 @@ if (window.__gv7) return;
 window.__gv7 = true;
 
 var SOIL_KEY = 'garden-ai-soil-v1', CELL = 12, pick = 0, currentBed = null, fixPicks = {}, moving = null, selC = null, selR = null;
+var gvpOverlay = 'off', gvpShadeDate = '', gvpUndoStack = [];
+var gvpDrag = null, gvpSuppressTap = false;
+var gvpZoom = null;
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -22,6 +25,31 @@ function toast(x) { try { if (typeof window.toast === 'function') window.toast(x
 function saveH() { try { if (typeof window.save === 'function') window.save(); } catch (e) {} }
 function rer() { try { if (typeof window.render === 'function') window.render(); } catch (e) {} }
 function modal(h) { try { if (typeof window.openSheet === 'function') window.openSheet(h); } catch (e) {} }
+/* Session-only undo: each entry is a deep clone of S.plants taken BEFORE one
+ * user-level mutation, pushed once at that mutation's entry point only —
+ * shared helpers (recordFor, removeP, assignGroup) never push themselves. */
+function syncUndoBtn() {
+  var b = document.getElementById('gvp-undo-btn');
+  if (b) b.disabled = !gvpUndoStack.length;
+}
+function pushUndo() {
+  var s = S();
+  if (!s) return;
+  gvpUndoStack.push(JSON.parse(JSON.stringify(s.plants || [])));
+  if (gvpUndoStack.length > 20) gvpUndoStack.shift();
+  syncUndoBtn();
+}
+function undo() {
+  var s = S();
+  if (!s || !gvpUndoStack.length) return;
+  s.plants = gvpUndoStack.pop();
+  saveH(); rer();
+  cleanupDrag();
+  if (moving) cancelMove(); else clearSel();
+  if (currentBed) refresh(currentBed);
+  syncUndoBtn();
+  toast('Undone');
+}
 function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function kit() { return window.GV6 || null; }
 
@@ -35,6 +63,21 @@ function beds() {
 /* One cell is 12 in. Width runs across the screen, length runs down it. */
 function dims(b) {
   return { cols: Math.max(1, Math.round((+b.w * 12) / CELL)), rows: Math.max(1, Math.round((+b.l * 12) / CELL)) };
+}
+/* Which bed edge faces north (default top). vec is the north direction and
+ * east the east direction in plot coordinates (x right, y down). */
+function northOf(bed) {
+  var edge = bed && ['top', 'bottom', 'left', 'right'].indexOf(bed.north) >= 0 ? bed.north : 'top';
+  var vec = edge === 'bottom' ? { x: 0, y: 1 } : edge === 'left' ? { x: -1, y: 0 } :
+    edge === 'right' ? { x: 1, y: 0 } : { x: 0, y: -1 };
+  return { edge: edge, vec: vec, east: { x: -vec.y, y: vec.x } };
+}
+/* Distance from the north edge, in cells, for the placer. */
+function northDist(r, c, area, edge) {
+  if (edge === 'bottom') return r;
+  if (edge === 'left') return area.C - 1 - c;
+  if (edge === 'right') return c;
+  return area.R - 1 - r;
 }
 /* Beds are matched by their stable id. Older placements only carry the bed
  * name, so they still resolve until claim() stamps them with the id. */
@@ -169,6 +212,48 @@ function migrateSlots(bed) {
   if (changed) saveH();
 }
 
+/* Kind-normalized companion matching: the kit's avoid lists are written in
+ * labels ("Cabbage family", "Beans") while a variety's c is a specific crop
+ * ("Kale", "Bush Bean"), so compare kinds instead of raw labels. Plants with
+ * no kit variety (custom names) still get a kind from their own name. */
+function kindOfPlant(p) {
+  var v = varietyOf(p);
+  var kind = v ? cropKind(v) : '';
+  return kind || cropKind({ n: p.name });
+}
+function labelKind(label) {
+  return cropKind({ c: label });
+}
+/* Memoized by entry object: kit comp entries are long-lived, and pairIssue
+ * would otherwise re-derive the same label kinds on every pair check. */
+var avoidKindsCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+function avoidKinds(entry) {
+  if (!entry || !Array.isArray(entry.avoid)) return [];
+  if (avoidKindsCache) {
+    var hit = avoidKindsCache.get(entry);
+    if (hit) return hit;
+  }
+  var out = [];
+  entry.avoid.forEach(function (label) {
+    var kind = labelKind(label);
+    if (kind && out.indexOf(kind) < 0) out.push(kind);
+  });
+  if (avoidKindsCache) avoidKindsCache.set(entry, out);
+  return out;
+}
+/* Memoized by kind: without this every pair check rescans kit.flat. */
+var compCache = {};
+function compByKind(kind) {
+  if (!kind) return null;
+  if (Object.prototype.hasOwnProperty.call(compCache, kind)) return compCache[kind];
+  var k = kit();
+  if (!k || !Array.isArray(k.flat)) return null;
+  var v = k.flat.filter(function (x) { return cropKind(x) === kind; })[0];
+  var entry = v ? k.comp(v) : null;
+  compCache[kind] = entry;
+  return entry;
+}
+
 /* One pair: too close for the wider in-row spacing at their real positions, or
  * on the kit's keep-apart list and within three feet. Null when the pair is fine. */
 function pairIssue(a, b) {
@@ -178,10 +263,11 @@ function pairIssue(a, b) {
   var need = Math.max(spOf(a), spOf(b));
   if (dist < need) return { kind: 'space', dist: dist, need: need,
     text: 'Too tight: ' + a.name + ' and ' + b.name + ' are ' + dist + '" apart; the wider one needs ' + need + '".' };
-  var k = kit(), va = varietyOf(a), vb = varietyOf(b);
-  if (k && va && vb) {
-    var A = k.comp(va), B = k.comp(vb);
-    var apart = (A && A.avoid.indexOf(vb.c) >= 0) || (B && B.avoid.indexOf(va.c) >= 0);
+  var k = kit();
+  if (k) {
+    var ka = kindOfPlant(a), kb = kindOfPlant(b);
+    var ca = compByKind(ka), cb = compByKind(kb);
+    var apart = avoidKinds(ca).indexOf(kb) >= 0 || avoidKinds(cb).indexOf(ka) >= 0;
     if (apart && dist < 36) return { kind: 'keep', dist: dist, need: 36,
       text: 'Keep apart: ' + a.name + ' and ' + b.name + ' (' + dist + '" apart).' };
   }
@@ -243,18 +329,58 @@ function cropColor(v) {
   return CROP_FALLBACK[h % CROP_FALLBACK.length];
 }
 
+/* Harvest timing (spec §6): a valid harvestDate wins, else plantedDate plus
+ * the variety dtm midpoint (defensive read: array -> mean of its finite
+ * bounds, scalar -> itself, missing -> null). Planned plants never ring. */
+function isoDayMs(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null;
+  var p = String(s).split('-'), y = +p[0], m = +p[1], d = +p[2];
+  var t = Date.UTC(y, m - 1, d), dt = new Date(t);
+  return (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) ? t : null;
+}
+function dtmMidOf(p) {
+  var v = varietyOf(p);
+  if (!v) return null;
+  var vals = (Array.isArray(v.dtm) ? v.dtm : [v.dtm])
+    .filter(function (n) { return n !== null && n !== '' && isFinite(+n); })
+    .map(function (n) { return +n; });
+  if (!vals.length) return null;
+  return Math.round(vals.reduce(function (a, n) { return a + n; }, 0) / vals.length);
+}
+function harvestBucket(p, today) {
+  if (!p) return 'unknown';
+  if (/^planned$/i.test(String(p.stage || '').trim())) return 'planned';
+  var target = isoDayMs(p.harvestDate);
+  if (target == null) {
+    var planted = isoDayMs(p.plantedDate), mid = dtmMidOf(p);
+    if (planted == null || mid == null) return 'unknown';
+    target = planted + mid * 86400000;
+  }
+  var now = isoDayMs(typeof today === 'string' ? today : today instanceof Date ? iso(today) : '');
+  if (now == null) now = isoDayMs(iso(new Date()));
+  var left = Math.round((target - now) / 86400000);
+  return left <= 0 ? 'ready' : left <= 7 ? 'soon' : 'growing';
+}
+
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
-  var PAD = 4.5; /* inches of margin for the row and column rulers */
   var flag = {};
   conf.forEach(function (c) { [c.a.id, c.b.id].forEach(function (id) { if (flag[id] !== 'space') flag[id] = c.kind; }); });
-  var out = '<svg id="gvp-svg" viewBox="' + (-PAD) + ' ' + (-PAD) + ' ' + (W + PAD + 1.5) + ' ' + (H + PAD + 1.5) +
-    '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
+  /* Beds a phone can show whole get a height cap, so the far rows are on
+   * screen without hunting; wider beds keep the full-width scale. */
+  var out = '<svg id="gvp-svg"' + (d.cols <= 6 && d.rows <= 10 ? ' class="gvp-svgsmall"' : '') +
+    ' viewBox="' + viewBoxOf(bed) + '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
-    '<clipPath id="gvp-clip"><rect x="0" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
-  out += '<rect class="gvp-frame" x="-1.7" y="-1.7" width="' + (W + 3.4) + '" height="' + (H + 3.4) + '" rx="2.6"/>';
+    '<pattern id="gvp-furrow" width="12" height="3" patternUnits="userSpaceOnUse">' +
+    '<rect width="12" height="3" fill="#2f2418"/><rect y="1.4" width="12" height="1.6" fill="#2c2116"/><rect y="2.75" width="12" height="0.25" fill="#291f14"/></pattern>' +
+    '<linearGradient id="gvp-wood" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#7d5a36"/><stop offset=".5" stop-color="#5d4126"/><stop offset="1" stop-color="#6e4f2e"/></linearGradient>' +
+    '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath></defs>';
+  out += '<rect class="gvp-frame" x="-3.2" y="-3.2" width="' + (W + 6.4) + '" height="' + (H + 6.4) + '" rx="3" fill="none" stroke="url(#gvp-wood)" stroke-width="2.8"/>';
+  out += '<rect x="-1.6" y="-1.6" width="' + (W + 3.2) + '" height="' + (H + 3.2) + '" rx="1.6" fill="none" stroke="#3a2a16" stroke-width=".5"/>';
   out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
+  out += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-furrow)"/>';
   for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
   for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
   out += '<g clip-path="url(#gvp-clip)">';
@@ -266,47 +392,103 @@ function svg(bed) {
     out += '<rect class="gvp-cell" x="' + (cell.c * CELL + 0.6) + '" y="' + (cell.r * CELL + 0.6) +
       '" width="' + (CELL - 1.2) + '" height="' + (CELL - 1.2) + '" rx="1.4"/>';
   });
+  /* The cell whose card is open stays marked, so the actions below the bed
+   * always say which cell they act on. */
+  if (selC != null && selR != null) {
+    out += '<rect class="gvp-selcell" x="' + (selC * CELL + 0.4) + '" y="' + (selR * CELL + 0.4) +
+      '" width="' + (CELL - 0.8) + '" height="' + (CELL - 0.8) + '" rx="1.6"/>';
+  }
+  /* Drag-drop target highlight (hidden until a long-press lift moves it). */
+  out += '<rect class="gvp-dropcell" x="0" y="0" width="' + CELL + '" height="' + CELL + '" style="display:none"/>';
   var cellCount = {}, labels = '';
   items.forEach(function (p) { var key = p.plotCell.join(','); cellCount[key] = (cellCount[key] || 0) + 1; });
+  var cellLists = {};
+  items.forEach(function (p) { var k2 = p.plotCell.join(','); (cellLists[k2] = cellLists[k2] || []).push(p); });
+  /* Display position: plants sit inside their cell (centred by count),
+   * not on their stored slot point, which is often the cell corner. */
+  function disp(p) {
+    var list = cellLists[p.plotCell.join(',')] || [p], i = list.indexOf(p), n = list.length;
+    if (i < 0) i = 0;
+    var c = p.plotCell[0] * CELL, r = p.plotCell[1] * CELL;
+    if (n === 1) return { x: c + 6, y: r + 6, n: n };
+    if (n === 2) return { x: c + (i ? 8.6 : 3.4), y: r + 6, n: n };
+    if (n === 3) return { x: c + [6, 3.2, 8.8][i], y: r + [3.4, 8.6, 8.6][i], n: n };
+    var sp = posOf(p); return { x: sp.x, y: sp.y, n: n };
+  }
+  /* Shade overlay: quad hull + translated disc per plant per evaluation,
+   * drawn under the plant discs (overlaps darken). */
+  if (gvpOverlay === 'shade') {
+    out += '<g class="gvp-shade-group">';
+    shadeZones(bed, items, currentShadeDate(), function (p) { return disp(p); }).forEach(function (z) {
+      var pts = z.points.map(function (q) { return q.x.toFixed(2) + ',' + q.y.toFixed(2); }).join(' ');
+      out += '<polygon class="gvp-shade" points="' + pts + '" fill="rgb(10,16,28)" fill-opacity="' + z.op + '"/>';
+      out += '<circle class="gvp-shade" cx="' + z.cx.toFixed(2) + '" cy="' + z.cy.toFixed(2) + '" r="' + z.r.toFixed(2) +
+        '" fill="rgb(10,16,28)" fill-opacity="' + z.op + '"/>';
+    });
+    out += '</g>';
+  }
   items.forEach(function (p) {
     var key = p.plotCell.join(','), many = (cellCount[key] || 1) > 3;
-    var pos = posOf(p), col = cropColor(p);
+    var dp = disp(p), pos = dp, col = cropColor(p);
     var state = flag[p.id] === 'keep' ? 'gvp-keep' : flag[p.id] === 'space' ? 'gvp-space' : '';
     /* Marks are compact, not full footprints: a 30" tomato would otherwise
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
-    var rad = many ? 0.62 : Math.min(5, Math.max(2.2, spOf(p) / 2));
-    var fillOp = planOnly ? (many ? 0.3 : 0.14) : (many ? 0.95 : 0.26);
-    /* A plan is hollow and faded so a bed of plans never looks planted.
-     * Dense dots are too small for a dash, so they become an open ring. */
+    var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2), dp.n === 2 ? 3.1 : dp.n === 3 ? 2.7 : 5.6);
+    var fillOp = planOnly ? (many ? .5 : .3) : (many ? .95 : .5);
+    /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
+     * so a bed of plans never looks planted. */
     var planStroke = planOnly
-      ? ' stroke="' + col + '" stroke-width="' + (many ? 0.32 : 0.4) + '"' + (many ? '' : ' stroke-dasharray="1 .8"')
-      : '';
-    out += '<circle class="gvp-mark ' + state + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
+      ? ' stroke="' + col + '" stroke-width=".5" stroke-dasharray="1.6 1.1"'
+      : ' stroke="' + col + '" stroke-width=".45"';
+    if (gvpOverlay === 'spacing' && !many) {
+      out += '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
+        '" fill="none" stroke="rgba(240,234,216,.75)" stroke-width=".35" stroke-dasharray="1.8 1.2"/>';
+    }
+    if (gvpOverlay === 'harvest') {
+      var hb = harvestBucket(p);
+      var hcls = hb === 'ready' ? 'gvp-hready' : hb === 'soon' ? 'gvp-hsoon' : hb === 'growing' ? 'gvp-hgrow' : '';
+      if (hcls) {
+        var hstroke = hb === 'ready' ? 'stroke="#ffb020" stroke-width=".8"' :
+          hb === 'soon' ? 'stroke="#8fd694" stroke-width=".5" stroke-dasharray="1.8 1.2"' :
+          'stroke="rgba(240,234,216,.35)" stroke-width=".35"';
+        out += '<circle class="' + hcls + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 0.9).toFixed(2) +
+          '" fill="none" ' + hstroke + '/>';
+      }
+    }
+    out += '<circle class="gvp-mark ' + state + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
+      '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
     if (!many) {
-      /* Glyphs stay unclipped so an edge plant is not cut in half, and scale to
-       * the in-row spacing so neighbours in the same cell never overlap. */
-      var fs = Math.min(2.6, spOf(p) * 0.85, rad * 0.95);
-      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px" x="' + pos.x + '" y="' + pos.y + '">' +
-        esc(p.emoji || '🌱') + '</text>';
+      /* Glyphs stay unclipped so an edge plant is not cut in half. */
+      var fs = Math.min(6.8, rad * (dp.n > 1 ? 1.45 : 1.25));
+      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px"' + (planOnly ? ' opacity=".65"' : '') +
+        ' x="' + pos.x + '" y="' + pos.y + '">' + esc(p.emoji || '🌱') + '</text>';
+      if (flag[p.id]) labels += '<text class="gvp-conflict" x="' + (pos.x + rad*0.72).toFixed(2) + '" y="' + (pos.y - rad*0.72).toFixed(2) + '" text-anchor="middle" dominant-baseline="central">⚠</text>';
     }
   });
   /* Above three plants a cell drops the emoji for coloured dots and a count. */
   Object.keys(cellCount).forEach(function (key) {
     if (cellCount[key] <= 3) return;
     var xy = key.split(','), c = +xy[0], r = +xy[1];
-    var bx = c * CELL + CELL - 3.4, by = r * CELL + 0.8;
-    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="2.6" height="2.6" rx=".8"/>';
-    out += '<text class="gvp-count" x="' + (bx + 1.3) + '" y="' + (by + 1.32) + '" text-anchor="middle" dominant-baseline="central">' +
+    var bx = c * CELL + CELL - 4.2, by = r * CELL + 0.8;
+    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="3.4" height="3.4" rx=".8"/>';
+    out += '<text class="gvp-count" x="' + (bx + 1.7) + '" y="' + (by + 1.7) + '" text-anchor="middle" dominant-baseline="central">' +
       cellCount[key] + '</text>';
   });
   (ghost || []).forEach(function (p) {
-    var pos = posOf(p);
+    var gs = (ghost || []).filter(function (q) { return q.plotCell && p.plotCell && q.plotCell[0] === p.plotCell[0] && q.plotCell[1] === p.plotCell[1]; });
+    var gi = Math.max(0, gs.indexOf(p)), gn = gs.length, gc = p.plotCell[0] * CELL, gr = p.plotCell[1] * CELL;
+    var pos = gn === 1 ? { x: gc + 6, y: gr + 6 } : gn === 2 ? { x: gc + (gi ? 8.6 : 3.4), y: gr + 6 } : gn === 3 ? { x: gc + [6, 3.2, 8.8][gi], y: gr + [3.4, 8.6, 8.6][gi] } : posOf(p);
     out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + Math.max(0.62, Math.min(spOf(p) / 2, 4.6)).toFixed(2) +
-      '" fill="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
+      '" fill="' + cropColor(p) + '" stroke="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
   });
+  /* An empty bed says what to do next, so the first tap is not a guess. */
+  if (!items.length && !(ghost && ghost.length)) {
+    out += '<text class="gvp-emptyhint" x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" dominant-baseline="central">' +
+      esc('Tap a cell to plant ' + ((kit() && kit().flat[pick] && kit().flat[pick].n) || 'your crop')) + '</text>';
+  }
   out += '</g>';
   out += labels;
   for (var rc = 0; rc < d.cols; rc++) out += '<text class="gvp-ruler" x="' + (rc * CELL + 6) + '" y="-2.2" text-anchor="middle">' + (rc + 1) + '</text>';
@@ -328,11 +510,36 @@ function stats(bed) {
 }
 
 function report(bed) {
-  var conf = conflicts(bed);
-  if (!conf.length) return '<p class="small gvp-okline">No spacing or neighbour conflicts in this bed.</p>';
-  var h = '<p class="small"><b>' + conf.length + '</b> conflict' + (conf.length === 1 ? '' : 's') + ' to look at:</p><ul class="gvp-conflicts">';
-  conf.forEach(function (c) { h += '<li class="' + c.kind + '">' + esc(c.text) + '</li>'; });
-  return h + '</ul>';
+  var conf = conflicts(bed), h = '';
+  /* The preview is a plan, not a record: say what it would write and leave the
+   * conflict list to real plants, so a ghost never reads as a saved problem. */
+  if (ghost && ghost.length) {
+    var cells = {};
+    ghost.forEach(function (p) { if (p && p.plotCell) cells[p.plotCell.join(',')] = 1; });
+    h += '<p class="small gvp-previewline">Preview: ' + ghost.length + ' planned plant' + (ghost.length === 1 ? '' : 's') +
+      ' in ' + Object.keys(cells).length + ' cell' + (Object.keys(cells).length === 1 ? '' : 's') +
+      '. Nothing is saved until you press Auto-fill.</p>';
+  }
+  h += '<div class="label gvp-reporthead">Checks</div>';
+  if (conf.length) {
+    h += '<p class="small"><b>' + conf.length + '</b> conflict' + (conf.length === 1 ? '' : 's') + ' to look at:</p><ul class="gvp-conflicts">';
+    conf.forEach(function (c) { h += '<li class="' + c.kind + '">' + esc(c.text) + '</li>'; });
+    h += '</ul>';
+  } else {
+    h += '<p class="small gvp-okline">No spacing or neighbour conflicts in this bed.</p>';
+  }
+  /* Shade section after the pair conflicts; the stats tile count stays
+   * pair-conflicts only (spec §5). */
+  var shade = shadeWarnings(bed);
+  if (shade.length) {
+    h += '<p class="small"><b>' + shade.length + '</b> shade warning' + (shade.length === 1 ? '' : 's') + ':</p><ul class="gvp-conflicts">';
+    shade.forEach(function (w) {
+      h += '<li class="shade">Shade: ' + esc(w.plant.name) + ' is mostly shaded ' + esc(w.date) +
+        ' — tall neighbours may be crowding its sun.</li>';
+    });
+    h += '</ul>';
+  }
+  return h;
 }
 
 function refresh(bed) {
@@ -343,6 +550,69 @@ function refresh(bed) {
   var st = document.getElementById('gvp-stats');
   if (st) st.innerHTML = stats(bed);
   syncWant(bed);
+  syncUndoBtn();
+}
+
+/* Overlay legend line per mode (final strings, spec §§4-6). */
+function overlayLegend(mode) {
+  var m = mode == null ? gvpOverlay : mode;
+  if (m === 'spacing') return 'Dashed circle = spacing the plant needs.';
+  if (m === 'shade') return 'Dark area = shade from taller plants (10:00 darkest, 15:00 lighter).';
+  if (m === 'harvest') return 'Gold ring = ready · green dash = within a week · faint = growing';
+  return '';
+}
+function syncOverlayChrome() {
+  ['off', 'spacing', 'shade', 'harvest'].forEach(function (x) {
+    var b = document.getElementById('gvp-overlay-' + x);
+    if (b) b.setAttribute('aria-pressed', String(gvpOverlay === x));
+  });
+  var legend = document.getElementById('gvp-overlay-legend');
+  if (legend) {
+    var t = overlayLegend();
+    legend.textContent = t;
+    if (t) legend.removeAttribute('hidden'); else legend.setAttribute('hidden', '');
+  }
+  var wrap = document.getElementById('gvp-shade-date-wrap');
+  if (wrap) {
+    if (gvpOverlay === 'shade') wrap.removeAttribute('hidden'); else wrap.setAttribute('hidden', '');
+    var din = document.getElementById('gvp-shade-date');
+    if (din && document.activeElement !== din) din.value = currentShadeDate();
+  }
+}
+function setOverlayMode(m) {
+  if (['off', 'spacing', 'shade', 'harvest'].indexOf(m) < 0) return;
+  gvpOverlay = m;
+  syncOverlayChrome();
+  if (currentBed) {
+    var c = document.getElementById('gvp-canvas');
+    if (c) c.innerHTML = svg(currentBed);
+  }
+}
+window.gv7OverlayMode = setOverlayMode;
+window.gv7OverlayLegend = function (m) { return overlayLegend(m); };
+window.gv7ShadeDateChange = function (el) {
+  var v = el && el.value;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) gvpShadeDate = v;
+  if (currentBed) refresh(currentBed);
+  syncOverlayChrome();
+};
+window.gv7HarvestBucket = harvestBucket;
+window.gv7SunAt = sunAt;
+window.gv7SunVectors = sunVectors;
+window.gv7ShadeZones = shadeZones;
+window.gv7NorthOf = northOf;
+function overlayControls() {
+  return '<div class="gvp-overlayrow" role="group" aria-label="Overlay">' +
+    [['off', 'Off'], ['spacing', 'Spacing'], ['shade', 'Shade'], ['harvest', 'Harvest']].map(function (o) {
+      return '<button type="button" class="gxbtn gvp-overlaybtn" id="gvp-overlay-' + o[0] +
+        '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(\'' + o[0] + '\')">' + o[1] + '</button>';
+    }).join('') +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-out" onclick="gv7ZoomStep(0.8)" aria-label="Zoom out">−</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-in" onclick="gv7ZoomStep(1.25)" aria-label="Zoom in">+</button>' +
+    '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-reset" onclick="gv7ZoomReset()" aria-label="Fit the whole bed">Reset</button>' +
+    '<span id="gvp-shade-date-wrap" class="gvp-shadedate"' + (gvpOverlay === 'shade' ? '' : ' hidden') + '>' +
+    '<label class="small" for="gvp-shade-date">Shade date</label>' +
+    '<input id="gvp-shade-date" type="date" value="' + esc(currentShadeDate()) + '" onchange="gv7ShadeDateChange(this)"></span></div>';
 }
 
 function options() {
@@ -350,9 +620,9 @@ function options() {
   if (!k) return '';
   return k.groups.map(function (g) {
     return '<optgroup label="' + esc(g.name) + '">' + g.crops.map(function (x) {
-      var cap = capFor(x), per = cap.cols * cap.rows;
-      return '<option value="' + k.flat.indexOf(x) + '">' + esc(x.n) + ' · ' + x.sp + '" in-row' +
-        (per > 1 ? ' · ' + per + ' per cell' : '') + '</option>';
+      /* Name first: the collapsed select shows the picked option's own text, so
+       * keep that text short enough to read on a phone. */
+      return '<option value="' + k.flat.indexOf(x) + '">' + esc(x.n) + ' · ' + x.sp + '"</option>';
     }).join('') + '</optgroup>';
   }).join('');
 }
@@ -376,6 +646,7 @@ function place(bed, v, c, r) {
   if (!s) return;
   var free = freeSlotsIn(bed, c, r, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
+  pushUndo();
   s.plants.push(recordFor(bed, v, c, r, null, free[0]));
   saveH(); rer(); refresh(bed);
   var n = plantsInCell(bed, c, r).length;
@@ -383,10 +654,11 @@ function place(bed, v, c, r) {
 }
 
 /* ---- Plant what I want ---------------------------------------------------
- * The grower adds the crops they want, gives each a number of 12-inch cells,
+ * The grower adds the crops they want, gives each a number of plants,
  * chooses how many rows and columns to fill, and sees the planting ghosted on
- * the bed before anything is written. Blocks are laid down in the order the
- * crops were added, each cell packed to its spacing capacity. */
+ * the bed before anything is written. arrangePlan places the largest-spacing
+ * (then tallest) crops first, hard-rejecting spacing/keep-apart conflicts, so
+ * tall crops land to the north and good companions cluster together. */
 var want = [], wantRows = null, wantCols = null, ghost = [], ghostTint = [];
 
 function cropByKey(key) {
@@ -405,75 +677,383 @@ function wantArea(bed) {
   wantCols = clampInt(wantCols == null ? d.cols : wantCols, 1, d.cols);
   return { R: wantRows, C: wantCols };
 }
-/* Share the chosen area out between the crops when the list changes. */
-function rebalance(bed) {
-  var area = wantArea(bed), total = area.R * area.C;
-  if (!want.length) return;
-  var each = Math.floor(total / want.length), extra = total % want.length;
-  want.forEach(function (w, i) { w.cells = each + (i < extra ? 1 : 0); });
+/* Height in inches by crop kind, for ordering/scoring only. (The kit's `hw`
+ * field is harvest-window weeks, not height, so heights come from this table
+ * keyed by cropKind; unknown kinds default to 18.) */
+var KIND_HEIGHTS = {
+  tomato: 72, pepper: 30, eggplant: 36, brassica: 24, bokchoy: 12, lettuce: 8,
+  spinach: 8, arugula: 6, chard: 14, celery: 20, carrot: 8, beet: 10,
+  turnip: 10, radish: 6, onion: 18, pea: 60, bean: 72, okra: 60, squash: 18,
+  cucumber: 72, melon: 12, wintersquash: 18, corn: 96, basil: 18, oregano: 20,
+  thyme: 12, cilantro: 14
+};
+function heightIn(v) {
+  var h = KIND_HEIGHTS[cropKind(v)];
+  return h == null ? 18 : h;
 }
-/* Resize the crop blocks to the chosen area, keeping their proportions. */
-function fitAllocs(bed) {
-  var area = wantArea(bed), total = area.R * area.C;
-  if (!want.length) return;
-  var sum = want.reduce(function (a, w) { return a + Math.max(0, Math.round(+w.cells) || 0); }, 0);
-  if (!sum) { rebalance(bed); return; }
-  if (sum === total) return;
-  var given = 0;
-  want.forEach(function (w) {
-    w.cells = Math.floor((Math.max(0, Math.round(+w.cells) || 0) * total) / sum);
-    given += w.cells;
+/* The candidate crop's good-companion kinds, labels normalized via labelKind. */
+function goodKindsOf(v) {
+  var entry = v ? compByKind(cropKind(v)) : null;
+  if (!entry || !Array.isArray(entry.good)) return [];
+  var out = [];
+  entry.good.forEach(function (label) {
+    var kind = labelKind(label);
+    if (kind && out.indexOf(kind) < 0) out.push(kind);
   });
-  for (var i = 0; given < total; i = (i + 1) % want.length) {
-    want[i].cells++;
-    given++;
-  }
+  return out;
 }
-function wantPlan(bed, area) {
-  var existing = placed(bed), take = [], crops = [], cursor = 0, total = area.R * area.C;
-  want.forEach(function (w) {
-    var v = cropByKey(w.k);
-    if (!v) { crops.push(null); return; }
-    var cells = Math.max(0, Math.min(Math.round(+w.cells) || 0, total - cursor));
-    var info = { v: v, cells: cells, planted: 0, used: 0, blocked: 0, start: cursor, end: cursor + cells - 1 };
-    for (var i = 0; i < cells; i++) {
-      var idx = cursor + i, r = Math.floor(idx / area.C), c = idx % area.C, got = 0;
-      var all = existing.concat(take.map(function (x) { return x.p; }));
-      gridSlots(v).forEach(function (slot) {
-        var cand = { name: v.n, plotKey: v.k, emoji: v.e, plotCell: [c, r], plotSlot: slot, plotSpacing: +v.sp };
-        if (all.some(function (p) { return !!pairIssue(cand, p); })) return;
-        take.push({ p: cand, v: v });
-        all.push(cand);
-        info.planted++;
-        got++;
+var BORDER_KINDS = ['squash', 'cucumber', 'melon', 'wintersquash'];
+var TRAP_KINDS_A = ['squash', 'wintersquash'], TRAP_KINDS_B = ['cucumber', 'melon'];
+var TRIO_KINDS = ['corn', 'bean', 'squash'];
+var SHADE_KINDS = ['lettuce', 'spinach', 'arugula', 'chard', 'cilantro', 'bokchoy'];
+var SLOW_KINDS = ['tomato', 'corn', 'pepper'];
+function kindHeight(kind) {
+  var h = KIND_HEIGHTS[kind];
+  return h == null ? 18 : h;
+}
+
+/* ---- Sun & shade (spec §5) -------------------------------------------------
+ * Documented approximation: shadow zones are evaluated at 10:00 and 15:00 solar
+ * time from the declination / hour-angle sun position at the garden latitude.
+ * Each plant casts the quad hull between its canopy disc and that disc
+ * translated by the shadow vector, plus the translated disc itself; no terrain,
+ * fences or neighbouring canopies beyond kind-table heights are modelled. */
+var SUN_LOVER_KINDS = ['tomato', 'pepper', 'eggplant', 'cucumber', 'squash', 'melon', 'wintersquash', 'corn', 'okra'];
+function shadeLat() {
+  var s = S(), lat = s && s.settings ? +s.settings.lat : NaN;
+  return isFinite(lat) && lat >= -90 && lat <= 90 ? lat : 34.83;
+}
+function currentShadeDate() {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(gvpShadeDate || '')) gvpShadeDate = iso(new Date());
+  return gvpShadeDate;
+}
+function dayOfYear(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return null;
+  var p = dateStr.split('-'), y = +p[0], m = +p[1], d = +p[2];
+  var t = Date.UTC(y, m - 1, d), dt = new Date(t);
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return Math.floor((t - Date.UTC(y, 0, 0)) / 86400000);
+}
+/* Stage height factors (spec §5): a plan still casts its future shade. */
+function stageFactorOf(p) {
+  var s = String((p && p.stage) || '').trim().toLowerCase();
+  if (!s) return .8;
+  if (s.indexOf('planned') >= 0) return .6;
+  if (s.indexOf('seedling') >= 0) return .25;
+  if (s.indexOf('transplant') >= 0) return .4;
+  if (s.indexOf('flower') >= 0 || s.indexOf('fruitset') >= 0 || s.indexOf('fruit set') >= 0 || s.indexOf('fruiting') >= 0) return 1;
+  if (s.indexOf('harvest') >= 0) return .9;
+  if (s.indexOf('vegetative') >= 0 || s.indexOf('growing') >= 0) return .65;
+  return .8;
+}
+/* Canopy disc radius from the normal mark sizing (never below the spec's 2"). */
+function shadeDiscRadius(p) {
+  return Math.min(5.6, Math.max(4.2, spOf(p) / 2));
+}
+/* Sun position for one hour angle. vec is the shadow direction as an absolute
+ * compass unit {x: east, y: north}; lenFactor is shadow inches per inch of
+ * height (1/tan altitude), 0 when the sun is at or below 2°. */
+function sunAt(dateStr, latDeg, hourAngleDeg) {
+  var zero = { vec: { x: 0, y: 0 }, lenFactor: 0, alt: 0 };
+  var doy = dayOfYear(dateStr);
+  var lat = isFinite(+latDeg) && +latDeg >= -90 && +latDeg <= 90 ? +latDeg : shadeLat();
+  if (doy == null) return zero;
+  var phi = lat * Math.PI / 180;
+  var dec = -23.44 * Math.PI / 180 * Math.cos(2 * Math.PI / 365 * (doy + 10));
+  var H = (+hourAngleDeg || 0) * Math.PI / 180;
+  var sinAlt = Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H);
+  sinAlt = Math.max(-1, Math.min(1, sinAlt));
+  var alt = Math.asin(sinAlt), altDeg = alt * 180 / Math.PI;
+  if (altDeg <= 2) return { vec: { x: 0, y: 0 }, lenFactor: 0, alt: altDeg };
+  var sunE = -Math.cos(dec) * Math.sin(H);
+  var sunN = Math.sin(dec) * Math.cos(phi) - Math.cos(dec) * Math.cos(H) * Math.sin(phi);
+  var mag = Math.sqrt(sunE * sunE + sunN * sunN);
+  if (mag < 1e-9) return { vec: { x: 0, y: 0 }, lenFactor: 0, alt: altDeg };
+  return { vec: { x: -sunE / mag, y: -sunN / mag }, lenFactor: 1 / Math.tan(alt), alt: altDeg };
+}
+/* Shadow vectors at 10:00 (hour angle -30°) and 15:00 (+30°) solar time. */
+function sunVectors(dateStr, lat) {
+  return [sunAt(dateStr, lat, -30), sunAt(dateStr, lat, 30)].map(function (s) {
+    return { vec: s.vec, lenFactor: s.lenFactor };
+  });
+}
+/* One zone per plant per evaluation: quad-hull points plus the translated
+ * disc centre/radius, in plot inches. posFn defaults to posOf; the SVG passes
+ * its display positions so shade emanates from the drawn discs. */
+function shadeZones(bed, plants, dateStr, posFn) {
+  var basis = northOf(bed);
+  var date = (typeof dateStr === 'string' && dateStr) ? dateStr : currentShadeDate();
+  var lat = shadeLat();
+  var evals = [{ s: sunAt(date, lat, -30), op: .32 }, { s: sunAt(date, lat, 30), op: .22 }];
+  var zones = [];
+  (plants || []).forEach(function (p, i) {
+    if (!p) return;
+    var h = kindHeight(kindOfPlant(p)) * stageFactorOf(p);
+    if (!(h > 0)) return;
+    var r = shadeDiscRadius(p);
+    var c = posFn ? posFn(p) : posOf(p);
+    if (!c || !isFinite(c.x) || !isFinite(c.y)) return;
+    evals.forEach(function (ev) {
+      if (!(ev.s.lenFactor > 0)) return;
+      var L = h * ev.s.lenFactor;
+      var dx = (basis.east.x * ev.s.vec.x + basis.vec.x * ev.s.vec.y) * L;
+      var dy = (basis.east.y * ev.s.vec.x + basis.vec.y * ev.s.vec.y) * L;
+      var len = Math.sqrt(dx * dx + dy * dy);
+      if (len < 1e-9) return;
+      var ux = dx / len, uy = dy / len, px = -uy, py = ux;
+      var c2 = { x: c.x + dx, y: c.y + dy };
+      zones.push({
+        points: [
+          { x: c.x + px * r, y: c.y + py * r }, { x: c2.x + px * r, y: c2.y + py * r },
+          { x: c2.x - px * r, y: c2.y - py * r }, { x: c.x - px * r, y: c.y - py * r }
+        ],
+        cx: c2.x, cy: c2.y, r: r, op: ev.op, src: i, id: p.id || null
       });
-      if (got) info.used++; else info.blocked++;
-    }
-    cursor += cells;
-    crops.push(info);
+    });
   });
-  return { R: area.R, C: area.C, take: take, crops: crops, usedCells: cursor, total: total };
+  return zones;
 }
-function spanText(info, C) {
-  if (!info || !info.cells || info.end < info.start) return 'no cells';
-  var r1 = Math.floor(info.start / C), c1 = info.start % C;
-  var r2 = Math.floor(info.end / C), c2 = info.end % C;
-  if (r1 === r2) return c1 === c2
-    ? 'row ' + (r1 + 1) + ', column ' + (c1 + 1)
-    : 'row ' + (r1 + 1) + ', columns ' + (c1 + 1) + '–' + (c2 + 1);
-  return 'row ' + (r1 + 1) + ', column ' + (c1 + 1) + ' to row ' + (r2 + 1) + ', column ' + (c2 + 1);
+function pointOnSegment(pt, a, b) {
+  var dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+  var t = len2 ? ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  var ex = pt.x - (a.x + t * dx), ey = pt.y - (a.y + t * dy);
+  return ex * ex + ey * ey <= 1e-12;
 }
+function pointInPolygon(pt, poly) {
+  var i, j, inside = false;
+  for (i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    if (pointOnSegment(pt, poly[j], poly[i])) return true;
+    var xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+    if ((yi > pt.y) !== (yj > pt.y) && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function pointInShadeZone(pt, z) {
+  if (!pt || !z) return false;
+  var dx = pt.x - z.cx, dy = pt.y - z.cy;
+  if (dx * dx + dy * dy <= z.r * z.r) return true;
+  return pointInPolygon(pt, z.points);
+}
+/* Sun-lovers whose centre + 4 offsets (at r/2) are at least half covered by
+ * other plants' zones — the union of the 10:00 and 15:00 shadows stands in
+ * for the 13:00-equivalent shade (spec §5). */
+function shadeWarnings(bed, dateStr) {
+  var items = placed(bed);
+  if (items.length < 2) return [];
+  var date = (typeof dateStr === 'string' && dateStr) ? dateStr : currentShadeDate();
+  var zones = shadeZones(bed, items, date);
+  var out = [];
+  items.forEach(function (p, i) {
+    if (SUN_LOVER_KINDS.indexOf(kindOfPlant(p)) < 0) return;
+    var c = posOf(p), off = shadeDiscRadius(p) / 2;
+    var pts = [
+      { x: c.x, y: c.y }, { x: c.x + off, y: c.y }, { x: c.x - off, y: c.y },
+      { x: c.x, y: c.y + off }, { x: c.x, y: c.y - off }
+    ];
+    var hits = 0;
+    pts.forEach(function (pt) {
+      if (zones.some(function (z) { return z.src !== i && pointInShadeZone(pt, z); })) hits++;
+    });
+    if (hits * 2 >= pts.length) out.push({ plant: p, hits: hits, total: pts.length, date: date });
+  });
+  return out;
+}
+/* Root depth in inches: the variety's `d`, falling back to the plant record's
+ * depth, then 12. */
+function rootDepthOf(p) {
+  var v = varietyOf(p);
+  if (v && isFinite(+v.d)) return +v.d;
+  return isFinite(+p.depth) ? +p.depth : 12;
+}
+/* A radish or lettuce variety that finishes in 60 days or less. `dtm` is an
+ * array on most kit varieties and a scalar on some, read defensively. */
+function quickVariety() {
+  var k = kit();
+  if (!k || !Array.isArray(k.flat)) return false;
+  return k.flat.some(function (x) {
+    var kind = cropKind(x);
+    if (kind !== 'radish' && kind !== 'lettuce') return false;
+    var n = +(Array.isArray(x.dtm) ? x.dtm[1] : x.dtm);
+    return isFinite(n) && n <= 60;
+  });
+}
+/* Count-based best-setup placement (spec §5), deterministic: instances are
+ * placed largest-spacing first, then tallest, then in want-add order. Each
+ * instance scans cells row-major within the area x gridSlots(v), is rejected
+ * outright on any pairIssue against obstacles/already-placed plants, and is
+ * otherwise scored by the evidence terms in the loop below (good companions,
+ * diversity, trap crops, Three Sisters, root complementarity, shade
+ * understory, plus the tall-north / low-south and creeping-border terms);
+ * ties keep the first scanned. */
+function arrangePlan(bed, area) {
+  var R = area.R, C = area.C;
+  var northEdge = northOf(bed).edge;
+  var maxNorthDist = (northEdge === 'left' || northEdge === 'right') ? C - 1 : R - 1;
+  var placedList = placed(bed).slice();
+  /* Placed kinds/positions precomputed once and appended as plants are
+   * placed, so scoring never re-derives them per candidate per neighbour. */
+  var placedKinds = placedList.map(function (p) { return kindOfPlant(p); });
+  var placedPos = placedList.map(function (p) { return posOf(p); });
+  var placedHeights = placedList.map(function (p, i) { return kindHeight(placedKinds[i]); });
+  var placedDepths = placedList.map(function (p) { return rootDepthOf(p); });
+  var obstacleCount = placedList.length;
+  /* Obstacle shade zones precomputed once per plan (spec §5): only plants
+   * already in the bed cast shade for candidates — not takes placed during
+   * this plan — to bound the cost. */
+  var obstacleShade = shadeZones(bed, placedList.slice(0, obstacleCount), currentShadeDate());
+  var take = [], total = 0;
+  var crops = want.map(function (w) {
+    var v = cropByKey(w.k);
+    if (!v) return null;
+    var n = Math.max(0, Math.round(+w.n) || 0);
+    total += n;
+    return { v: v, total: n, placed: 0, missing: n };
+  });
+  /* Per-variety scoring data computed once per crop (not per instance):
+   * kind, height from the kind table, good-kind set, slots, border flag. */
+  var meta = crops.map(function (info) {
+    if (!info) return null;
+    var kind = cropKind(info.v), goodSet = {};
+    goodKindsOf(info.v).forEach(function (k) { goodSet[k] = 1; });
+    return {
+      kind: kind, h: heightIn(info.v), goodSet: goodSet,
+      d: isFinite(+info.v.d) ? +info.v.d : 12,
+      slots: gridSlots(info.v), border: BORDER_KINDS.indexOf(kind) >= 0
+    };
+  });
+  var instances = [];
+  want.forEach(function (w, i) {
+    var info = crops[i];
+    if (!info) return;
+    for (var j = 0; j < info.total; j++) instances.push({ v: info.v, info: info, meta: meta[i], order: i, seq: instances.length });
+  });
+  instances.sort(function (a, b) {
+    var sa = +a.v.sp || 0, sb = +b.v.sp || 0;
+    if (sb !== sa) return sb - sa;
+    if (b.meta.h !== a.meta.h) return b.meta.h - a.meta.h;
+    if (a.order !== b.order) return a.order - b.order;
+    return a.seq - b.seq;
+  });
+  instances.forEach(function (inst) {
+    var v = inst.v, h = inst.meta.h, kind = inst.meta.kind, goodSet = inst.meta.goodSet, slots = inst.meta.slots;
+    var best = null, bestScore = -Infinity;
+    for (var r = 0; r < R; r++) {
+      for (var c = 0; c < C; c++) {
+        for (var s = 0; s < slots.length; s++) {
+          var cand = { name: v.n, plotKey: v.k, emoji: v.e, plotCell: [c, r], plotSlot: slots[s], plotSpacing: +v.sp };
+          var blocked = false;
+          for (var qi = 0; qi < placedList.length; qi++) {
+            if (pairIssue(cand, placedList[qi])) { blocked = true; break; }
+          }
+          if (blocked) continue;
+          var pc = posOf(cand), score = 0;
+          var divCount = 0, trapCount = 0, rootCount = 0, shadeCount = 0;
+          var trioSeen = {}, isTrio = TRIO_KINDS.indexOf(kind) >= 0;
+          var isTrapA = TRAP_KINDS_A.indexOf(kind) >= 0, isTrapB = TRAP_KINDS_B.indexOf(kind) >= 0;
+          var isShade = SHADE_KINDS.indexOf(kind) >= 0;
+          /* Sun-loving candidate centred in an obstacle's midday-equivalent
+           * shade (union of its 10:00 and 15:00 zones) loses 25. */
+          if (SUN_LOVER_KINDS.indexOf(kind) >= 0 && obstacleShade.length &&
+            obstacleShade.some(function (z) { return pointInShadeZone(pc, z); })) score -= 25;
+          for (var pi = 0; pi < placedList.length; pi++) {
+            var pp = placedPos[pi], dx = pc.x - pp.x, dy = pc.y - pp.y;
+            var dist = Math.sqrt(dx * dx + dy * dy), pk = placedKinds[pi];
+            if (isTrio && dist <= 36 && TRIO_KINDS.indexOf(pk) >= 0) trioSeen[pk] = 1;
+            if (dist > 24) continue;
+            if (pk && goodSet[pk]) score += 30;
+            if (pk && kind && pk !== kind) divCount++;
+            if (pk && ((isTrapA && TRAP_KINDS_B.indexOf(pk) >= 0) ||
+              (isTrapB && TRAP_KINDS_A.indexOf(pk) >= 0))) trapCount++;
+            if (Math.abs(inst.meta.d - placedDepths[pi]) >= 6) rootCount++;
+            if (isShade && placedHeights[pi] >= 60) shadeCount++;
+          }
+          score += Math.min(24, divCount * 8);
+          score += Math.min(70, trapCount * 35);
+          score += Math.min(45, rootCount * 15);
+          score += Math.min(40, shadeCount * 20);
+          if (isTrio) {
+            var trioOk = true;
+            TRIO_KINDS.forEach(function (tk) { if (tk !== kind && !trioSeen[tk]) trioOk = false; });
+            if (trioOk) score += 40;
+          }
+          var nd = northDist(r, c, area, northEdge);
+          if (h >= 36) score += nd * Math.min(10, h / 6);
+          if (h <= 12) score += (maxNorthDist - nd) * 2;
+          if (inst.meta.border && (r === 0 || r === R - 1 || c === 0 || c === C - 1)) score += 5;
+          if (score > bestScore) { bestScore = score; best = { p: cand, v: v }; }
+        }
+      }
+    }
+    if (best) {
+      take.push(best);
+      placedList.push(best.p);
+      placedKinds.push(kind);
+      placedPos.push(posOf(best.p));
+      placedHeights.push(kindHeight(kind));
+      placedDepths.push(inst.meta.d);
+      inst.info.placed++;
+    }
+  });
+  crops.forEach(function (info) { if (info) info.missing = info.total - info.placed; });
+  /* Succession hint: an empty area cell (no obstacle or take plant in it)
+   * within 24" of a placed slow crop's centre, when the kit offers a radish
+   * or lettuce that finishes in 60 days or less. Informational only. */
+  var suggestions = [];
+  var slowTake = take.filter(function (x) { return SLOW_KINDS.indexOf(cropKind(x.v)) >= 0; });
+  if (slowTake.length && quickVariety()) {
+    var occupied = {};
+    placedList.slice(0, obstacleCount).forEach(function (p) { occupied[p.plotCell[0] + ',' + p.plotCell[1]] = 1; });
+    take.forEach(function (x) { occupied[x.p.plotCell[0] + ',' + x.p.plotCell[1]] = 1; });
+    var hintNear = false;
+    for (var hr = 0; hr < R && !hintNear; hr++) {
+      for (var hc = 0; hc < C && !hintNear; hc++) {
+        if (occupied[hc + ',' + hr]) continue;
+        var cx = hc * CELL + 6, cy = hr * CELL + 6;
+        slowTake.forEach(function (x) {
+          if (hintNear) return;
+          var sp = posOf(x.p), dx = cx - sp.x, dy = cy - sp.y;
+          if (Math.sqrt(dx * dx + dy * dy) <= 24) hintNear = true;
+        });
+      }
+    }
+    if (hintNear) suggestions.push('Quick fill beside the slow crops: radish or lettuce can finish before they need the room.');
+  }
+  return { R: R, C: C, take: take, crops: crops, total: total, suggestions: suggestions };
+}
+/* The planner is rebuilt on every render (each tap, overlay change and
+ * re-render), but its answer only changes when its inputs do. One cached plan,
+ * keyed by those inputs, keeps a tap from replanning the whole bed. */
+var planCache = { sig: '', plan: null };
+function planSig(bed, area) {
+  var s = S(), plants = (s && Array.isArray(s.plants)) ? s.plants : [];
+  return [
+    bed && (bed.id || bed.name), area.R, area.C, northOf(bed).edge, currentShadeDate(),
+    want.map(function (w) { return w.k + '×' + w.n; }).join(','),
+    plants.map(function (p) {
+      return p ? p.id + '@' + (p.plotCell ? p.plotCell.join(',') : '') + '/' +
+        (p.plotSlot == null ? '' : p.plotSlot) + '/' + (p.stage || '') : '';
+    }).join(',')
+  ].join('|');
+}
+function planFor(bed, area) {
+  var sig = planSig(bed, area);
+  if (planCache.plan && planCache.sig === sig) return planCache.plan;
+  var plan = arrangePlan(bed, area);
+  planCache = { sig: sig, plan: plan };
+  return plan;
+}
+
 function wantRowHtml(w, i, plan) {
   var v = cropByKey(w.k);
   if (!v) return '';
-  var info = plan.crops[i] || { planted: 0, cells: 0, used: 0, blocked: 0 };
-  return '<div class="gvp-wantrow"><span><b><span class="gvp-swatch" style="background:' + cropColor(v) + '"></span>' + esc(v.n) + '</b><br><small>' + info.planted + ' plant' +
-    (info.planted === 1 ? '' : 's') + ' · ' + spanText(info, plan.C) +
-    (info.blocked ? ' · ' + info.blocked + ' blocked' : '') + '</small></span>' +
-    '<span class="gvp-stepper"><button class="gxbtn" onclick="gv7WantStep(' + i + ',-1)" aria-label="One fewer cell">−</button>' +
-    '<b>' + info.cells + ' cell' + (info.cells === 1 ? '' : 's') + '</b>' +
-    '<button class="gxbtn" onclick="gv7WantStep(' + i + ',1)" aria-label="One more cell">+</button>' +
-    '<button class="gxbtn danger" onclick="gv7WantDrop(' + i + ')" aria-label="Remove ' + esc(v.n) + '">✕</button></span></div>';
+  var info = plan.crops[i] || { v: v, total: Math.max(0, Math.round(+w.n) || 0), placed: 0, missing: Math.max(0, Math.round(+w.n) || 0) };
+  var missing = Math.max(0, info.missing || 0);
+  return '<div class="gvp-wantrow"><span><b><span class="gvp-swatch" style="background:' + cropColor(v) + '"></span>' + esc(v.n) + '</b><br><small><b>' + info.placed + '/' + info.total + ' plants</b>' +
+    (missing ? ' · missing ' + missing : '') + '</small></span>' +
+    '<span class="gvp-stepper"><button class="gxbtn" onclick="gv7WantStep(' + i + ',-1)" aria-label="One fewer plant">−</button>' +
+    '<button class="gxbtn" onclick="gv7WantStep(' + i + ',1)" aria-label="One more plant">+</button>' +
+    '<button class="gxbtn danger gvp-wantdrop" onclick="gv7WantDrop(' + i + ')" aria-label="Remove ' + esc(v.n) + '">✕</button></span></div>';
 }
 function syncWant(bed) {
   var list = document.getElementById('gvp-want-list');
@@ -485,18 +1065,19 @@ function syncWant(bed) {
     ghostTint = [];
     var closedCanvas = document.getElementById('gvp-canvas');
     if (closedCanvas) closedCanvas.innerHTML = svg(bed);
+    var closedReport = document.getElementById('gvp-report');
+    if (closedReport) closedReport.innerHTML = report(bed);
     return;
   }
-  var area = wantArea(bed), plan = wantPlan(bed, area);
+  var area = wantArea(bed), plan = planFor(bed, area);
   ghost = plan.take.map(function (x) { return x.p; });
   ghostTint = [];
-  plan.crops.forEach(function (info) {
-    if (!info || !info.cells) return;
-    var col = cropColor(info.v);
-    for (var i = 0; i < info.cells && info.start + i < plan.total; i++) {
-      var idx = info.start + i;
-      ghostTint.push({ c: idx % plan.C, r: Math.floor(idx / plan.C), color: col });
-    }
+  var tintSeen = {};
+  plan.take.forEach(function (x) {
+    var col = cropColor(x.v), key = x.p.plotCell[0] + ',' + x.p.plotCell[1] + ',' + col;
+    if (tintSeen[key]) return;
+    tintSeen[key] = 1;
+    ghostTint.push({ c: x.p.plotCell[0], r: x.p.plotCell[1], color: col });
   });
   list.innerHTML = want.length
     ? want.map(function (w, i) { return wantRowHtml(w, i, plan); }).join('')
@@ -506,25 +1087,29 @@ function syncWant(bed) {
   if (colsEl && document.activeElement !== colsEl) colsEl.value = String(area.C);
   var line = document.getElementById('gvp-want-line');
   if (line) {
-    line.textContent = !want.length
+    var missingTotal = Math.max(0, plan.total - plan.take.length);
+    line.textContent = (!want.length
       ? 'Add the crops you want, then set how many rows and columns to fill.'
-      : plan.take.length
-        ? plan.take.length + ' plant' + (plan.take.length === 1 ? '' : 's') + ' in ' + plan.usedCells + ' of ' + plan.total +
-          ' cells · ' + area.R + ' row' + (area.R === 1 ? '' : 's') + ' × ' + area.C + ' column' + (area.C === 1 ? '' : 's') + ' from the top-left'
-        : 'No room for these crops in those rows and columns.';
+      : plan.take.length + ' of ' + plan.total + ' plants fit' +
+        (missingTotal ? ' · ' + missingTotal + ' couldn\'t fit' : '')) +
+      (plan.suggestions && plan.suggestions.length ? ' · ' + plan.suggestions.join(' ') : '');
   }
   var btn = document.getElementById('gvp-want-btn');
   if (btn) {
     btn.disabled = !plan.take.length;
-    btn.textContent = plan.take.length ? 'Auto-fill ' + plan.take.length + ' plants' : 'Auto-fill';
+    btn.textContent = plan.take.length ? 'Auto-fill ' + plan.take.length + ' plant' + (plan.take.length === 1 ? '' : 's') : 'Auto-fill';
   }
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) canvas.innerHTML = svg(bed);
+  /* The preview line lives in the checks area, so keep it current with the
+   * ghosts this pass just rebuilt. */
+  var repEl = document.getElementById('gvp-report');
+  if (repEl) repEl.innerHTML = report(bed);
 }
 function wantPanel(bed) {
   var d = dims(bed);
   return '<div class="gvp-drawer" id="gvp-plan-drawer" hidden><b>Plant what I want</b>' +
-    '<p class="small">Pick a variety above and add it, give each crop a number of 12-inch cells, then choose the rows and columns to fill. The bed previews the planting before anything is saved.</p>' +
+    '<p class="small">Add the crops you want, set how many of each, then choose the rows and columns to fill. Tall and large crops go first and good neighbours stay together.</p>' +
     '<button class="gxbtn" onclick="gv7AddWant()">Add the picked variety</button>' +
     '<div class="gvp-want-list" id="gvp-want-list"></div>' +
     '<div class="gvp-gridline"><label class="small">Rows <input id="gvp-want-rows" type="number" inputmode="numeric" min="1" max="' + d.rows + '" value="' + d.rows + '" onchange="gv7WantGrid()"></label>' +
@@ -558,9 +1143,23 @@ function selectCell(c, r, bed) {
       ? 'Adding ' + esc(pv.n) + ' · ' + pv.sp + '" in-row · ' + free.length + ' fit here'
       : 'No free spot for ' + esc(pv.n) + ' at ' + pv.sp + '" in this cell';
   }
+  /* Neighbour line per distinct kind shown in the cell (the panel aggregates
+   * ×n repeats of one variety, so one line per kind, not per record). */
+  var neighLine = '', seenKinds = [];
+  group.forEach(function (p) {
+    var kind = kindOfPlant(p);
+    if (!kind || seenKinds.indexOf(kind) >= 0) return;
+    seenKinds.push(kind);
+    var entry = compByKind(kind);
+    if (!entry) return;
+    neighLine += '<p class="small">Good beside: ' +
+      (entry.good || []).slice(0, 3).map(function (x) { return esc(x); }).join(', ') +
+      '. Keep apart: ' +
+      (entry.avoid || []).slice(0, 3).map(function (x) { return esc(x); }).join(', ') + '.</p>';
+  });
   box.innerHTML = '<div class="gvp-selcard"><div><b>' + label + '</b> <span class="small">cell ' + (c + 1) + ',' + (r + 1) +
     ' · ' + group.length + ' plant' + (group.length === 1 ? '' : 's') + ' · ' + stageText + '</span></div>' +
-    (addLine ? '<div class="small gvp-addline">' + addLine + '</div>' : '') +
+    (addLine ? '<div class="small gvp-addline">' + addLine + '</div>' : '') + neighLine +
     '<div class="gvp-actions">' +
     (free.length ? '<button class="gxbtn primary" onclick="gv7AddHere()">Add another</button>' : '') +
     (free.length > 1 ? '<button class="gxbtn" onclick="gv7AddHere(true)">Fill +' + free.length + '</button>' : '') +
@@ -569,8 +1168,17 @@ function selectCell(c, r, bed) {
     '<button class="gxbtn danger" onclick="gv7RemoveOne()">Remove one</button>' +
     '<button class="gxbtn danger" onclick="gv7RemoveCell()">Remove' + (group.length > 1 ? ' all ' + group.length : '') + '</button>' +
     '<button class="gxbtn" onclick="gv7ClearSel()">Close</button></div></div>';
+  /* The card acts on one cell: mark that cell on the bed straight away. */
+  var selCanvas = document.getElementById('gvp-canvas');
+  if (selCanvas) selCanvas.innerHTML = svg(bed);
 }
-function clearSel() { var box = document.getElementById('gvp-sel'); if (box) box.innerHTML = ''; }
+function clearSel() {
+  selC = null; selR = null;
+  var box = document.getElementById('gvp-sel');
+  if (box) box.innerHTML = '';
+  var c = document.getElementById('gvp-canvas');
+  if (c && currentBed) c.innerHTML = svg(currentBed);
+}
 function plantById(id) {
   var s = S();
   if (!s) return null;
@@ -584,6 +1192,7 @@ function addHere(all) {
   var free = freeSlotsIn(bed, selC, selR, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
   var n = all ? free.length : 1;
+  pushUndo();
   for (var i = 0; i < n; i++) s.plants.push(recordFor(bed, v, selC, selR, null, free[i]));
   saveH(); rer(); refresh(bed);
   var now = plantsInCell(bed, selC, selR).length;
@@ -594,9 +1203,11 @@ function markCell() {
   var bed = currentBed, group = bed ? plantsInCell(bed, selC, selR) : [], changed = 0;
   if (!group.length) return;
   group.forEach(function (p) {
-    if (!/^growing$/i.test(String(p.stage || '').trim())) { p.stage = 'Growing'; changed++; }
+    if (!/^growing$/i.test(String(p.stage || '').trim())) changed++;
   });
   if (!changed) return;
+  pushUndo();
+  group.forEach(function (p) { p.stage = 'Growing'; });
   saveH(); rer(); refresh(bed);
   toast(changed + ' plant' + (changed === 1 ? '' : 's') + ' marked as planted');
   selectCell(selC, selR, bed);
@@ -608,6 +1219,7 @@ function removeOne() {
   if (!group.length) return;
   var p = group[group.length - 1];
   if (!confirm('Remove one ' + p.name + ' from ' + bed.name + '?')) return;
+  pushUndo();
   removeP(p.id, bed);
   clearSel();
 }
@@ -620,6 +1232,7 @@ function removeAll() {
   if (!confirm('Remove all ' + what + ' from cell ' + (selC + 1) + ',' + (selR + 1) + '?')) return;
   var ids = {};
   group.forEach(function (p) { ids[p.id] = 1; });
+  pushUndo();
   s.plants = s.plants.filter(function (p) { return !ids[p.id]; });
   saveH(); rer(); clearSel(); refresh(bed);
   toast('Removed ' + group.length + ' plant' + (group.length === 1 ? '' : 's'));
@@ -674,6 +1287,7 @@ function dropHere(c, r, bed) {
   if (moving.c === c && moving.r === r) { cancelMove(); return; }
   var plan = assignGroup(bed, src, c, r);
   if (!plan) { toast('Not enough room in that cell for every plant'); return; }
+  pushUndo();
   plan.forEach(function (x) { x.p.plotCell = [c, r]; x.p.plotSlot = x.slot; x.p.plotSlotV = 2; });
   var n = src.length;
   moving = null;
@@ -691,25 +1305,31 @@ function removeP(id, bed) {
   toast('Removed from ' + bed.name);
 }
 
-function tap(e, bed) {
+/* Client point -> plot inches. The rulers add margin to the viewBox, so map
+ * through the SVG matrix instead of assuming the whole rendered box is soil. */
+function plotPoint(e, bed) {
   var el = document.getElementById('gvp-svg');
-  if (!el) return;
-  var d = dims(bed), x, y;
-  /* The rulers add margin to the viewBox, so map through the SVG matrix instead
-   * of assuming the whole rendered box is soil. */
+  if (!el) return null;
+  var d = dims(bed);
   try {
     var m = el.getScreenCTM();
-    if (!m) return;
+    if (!m) return null;
     var pt = el.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
-    var u = pt.matrixTransform(m.inverse());
-    x = u.x; y = u.y;
+    return pt.matrixTransform(m.inverse());
   } catch (err) {
     var rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    x = ((e.clientX - rect.left) / rect.width) * d.cols * CELL;
-    y = ((e.clientY - rect.top) / rect.height) * d.rows * CELL;
+    if (!rect.width || !rect.height) return null;
+    return { x: ((e.clientX - rect.left) / rect.width) * d.cols * CELL,
+      y: ((e.clientY - rect.top) / rect.height) * d.rows * CELL };
   }
+}
+
+function tap(e, bed) {
+  var d = dims(bed);
+  var u = plotPoint(e, bed);
+  if (!u) return;
+  var x = u.x, y = u.y;
   var c = Math.floor(x / CELL);
   var r = Math.floor(y / CELL);
   if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return;
@@ -721,9 +1341,365 @@ function tap(e, bed) {
   if (v) place(bed, v, c, r);
 }
 
+/* ---- Pinch zoom / pan / buttons ---------------------------------------------
+ * gvpZoom is null (the fit viewBox, computed exactly as before) or
+ * {x,y,w,h} in plot inches, consumed by svg() via viewBoxOf(). Width is
+ * clamped to [fitW/4, fitW] with the height following the fit aspect, and
+ * the origin is clamped so the view may overhang the fit box by at most
+ * 25% of the fit size on any side (the pan clamp). Zooming back out to the
+ * fit width collapses gvpZoom to null, so Reset and the fit view agree.
+ *
+ * Gesture precedence (the zoom handlers are registered on #gvp-canvas
+ * before the drag handlers, and both delegate from the canvas so they
+ * survive svg() re-renders):
+ *  - Two pointers always win: the second pointerdown cancels any pending
+ *    or lifted long-press drag (plant unmoved, ghost removed) and starts a
+ *    pinch about the midpoint; no drag starts while two pointers are down.
+ *    The pointer still down when a pinch ends is "dead" — it neither pans
+ *    nor taps until it lifts.
+ *  - One pointer: once a long-press has lifted on a mark, the drag owns
+ *    that pointer. Before lift, movement past 10px — the same threshold
+ *    that cancels a pending drag — pans instead, only when zoomed, so
+ *    8–10px drift neither pans nor disturbs a pending lift (the view never
+ *    shifts under a mark about to lift). A tap (<8px, <400ms) is untouched:
+ *    the click still reaches tap() exactly as before, at fit and zoomed.
+ *  - A pan or pinch that actually moved suppresses the synthetic click
+ *    that follows it (existing gvpSuppressTap); a pointercancel never
+ *    suppresses, matching the drag cancel rule.
+ *  - Double-tap (two taps <300ms apart, <24px apart, neither a lifted
+ *    drag) resets the zoom — but only while zoomed. At fit it is a no-op
+ *    and both taps keep their normal plant/select behaviour, so rapid
+ *    double taps at fit are unaffected. The second tap's click is
+ *    suppressed so it does not plant or select again. */
+var gvpPointers = new Map(), gvpPinch = null, gvpPan = null, gvpLastTap = null, gvpDeadPointers = {};
+
+function fitBoxOf(bed) {
+  var d = dims(bed), PAD = 7.5; /* inches of margin for the row and column rulers */
+  return { x: -PAD, y: -PAD, w: d.cols * CELL + PAD + 2.5, h: d.rows * CELL + PAD + 2.5 };
+}
+function clampBoxOf(z, bed) {
+  var fit = fitBoxOf(bed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, +z.w || fit.w));
+  var h = w * fit.h / fit.w;
+  var x = Math.max(fit.x - fit.w * .25, Math.min(fit.x + fit.w - w + fit.w * .25, +z.x || 0));
+  var y = Math.max(fit.y - fit.h * .25, Math.min(fit.y + fit.h - h + fit.h * .25, +z.y || 0));
+  return { x: x, y: y, w: w, h: h };
+}
+function boxOf(bed) { return gvpZoom ? clampBoxOf(gvpZoom, bed) : fitBoxOf(bed); }
+function viewBoxOf(bed) { var b = boxOf(bed); return b.x + ' ' + b.y + ' ' + b.w + ' ' + b.h; }
+function applyZoomBox(box) {
+  if (!currentBed) return;
+  if (!box) gvpZoom = null;
+  else {
+    var c = clampBoxOf(box, currentBed);
+    gvpZoom = c.w >= fitBoxOf(currentBed).w - 1e-9 ? null : c;
+  }
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) svgEl.setAttribute('viewBox', viewBoxOf(currentBed));
+}
+function zoomStep(factor) {
+  if (!currentBed) return;
+  var f = +factor;
+  if (!isFinite(f) || f <= 0) return;
+  var fit = fitBoxOf(currentBed), box = boxOf(currentBed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, box.w / f));
+  if (w >= fit.w - 1e-9) { applyZoomBox(null); return; }
+  var anchor = { x: box.x + box.w / 2, y: box.y + box.h / 2 }, ratio = w / box.w;
+  applyZoomBox({
+    x: anchor.x - (anchor.x - box.x) * ratio, y: anchor.y - (anchor.y - box.y) * ratio,
+    w: w, h: w * fit.h / fit.w
+  });
+}
+function zoomReset() { applyZoomBox(null); }
+window.gv7ZoomStep = zoomStep;
+window.gv7ZoomReset = zoomReset;
+function resetZoomGesture() {
+  gvpZoom = null;
+  gvpPinch = null;
+  gvpPan = null;
+  gvpLastTap = null;
+  gvpDeadPointers = {};
+  gvpPointers.clear();
+}
+function plotAt(cx, cy) {
+  return currentBed ? plotPoint({ clientX: cx, clientY: cy }, currentBed) : null;
+}
+function svgTouchNone(on) {
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) svgEl.style.touchAction = on ? 'none' : '';
+}
+function pinchPoints() {
+  var pts = [];
+  gvpPointers.forEach(function (p) { if (pts.length < 2) pts.push(p); });
+  return pts;
+}
+function pinchStart() {
+  var pts = pinchPoints();
+  if (pts.length < 2) return null;
+  var dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+  return { dist: Math.sqrt(dx * dx + dy * dy),
+    midX: (pts[0].x + pts[1].x) / 2, midY: (pts[0].y + pts[1].y) / 2, moved: false };
+}
+function pinchMove() {
+  var pts = pinchPoints();
+  if (pts.length < 2 || !gvpPinch) return;
+  var dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+  var dist = Math.sqrt(dx * dx + dy * dy);
+  var midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
+  if (!(gvpPinch.dist > 0) || !(dist > 0)) {
+    gvpPinch.dist = dist; gvpPinch.midX = midX; gvpPinch.midY = midY;
+    return;
+  }
+  /* Anchor on the content under the previous midpoint (CTM-converted with
+   * the pre-move viewBox), scale about it, then follow the midpoint delta. */
+  var anchor = plotAt(gvpPinch.midX, gvpPinch.midY), nowMid = plotAt(midX, midY);
+  if (!anchor || !nowMid) return;
+  var fit = fitBoxOf(currentBed), box = boxOf(currentBed);
+  var w = Math.max(fit.w / 4, Math.min(fit.w, box.w * gvpPinch.dist / dist));
+  var ratio = box.w ? w / box.w : 1;
+  gvpPinch.moved = true;
+  gvpPinch.dist = dist; gvpPinch.midX = midX; gvpPinch.midY = midY;
+  applyZoomBox({
+    x: anchor.x - (anchor.x - box.x) * ratio + (nowMid.x - anchor.x),
+    y: anchor.y - (anchor.y - box.y) * ratio + (nowMid.y - anchor.y),
+    w: w, h: w * fit.h / fit.w
+  });
+}
+function endPinch(suppress) {
+  if (!gvpPinch) return;
+  var moved = gvpPinch.moved;
+  gvpPinch = null;
+  gvpPointers.forEach(function (p, id) { gvpDeadPointers[id] = true; });
+  svgTouchNone(false);
+  if (suppress && moved) suppressNextTap();
+}
+function zoomPointerDown(e) {
+  if (!currentBed) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  gvpPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  delete gvpDeadPointers[e.pointerId];
+  if (gvpPointers.size >= 2) {
+    /* Pinch precedence over a pending or lifted drag (and any pan). */
+    if (gvpDrag) cleanupDrag();
+    gvpPan = null;
+    gvpPinch = pinchStart();
+    svgTouchNone(true);
+    var canvasEl = document.getElementById('gvp-canvas');
+    if (canvasEl) { try { canvasEl.setPointerCapture(e.pointerId); } catch (err) {} }
+    return;
+  }
+  gvpPan = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(),
+    moved: false, box: boxOf(currentBed) };
+}
+function zoomPointerMove(e) {
+  if (!currentBed || !gvpPointers.has(e.pointerId)) return;
+  if (gvpDeadPointers[e.pointerId]) return;
+  var rec = gvpPointers.get(e.pointerId);
+  rec.x = e.clientX; rec.y = e.clientY;
+  if (gvpPinch && gvpPointers.size >= 2) { pinchMove(); return; }
+  if (!gvpPan || e.pointerId !== gvpPan.pointerId) return;
+  /* Once a long-press has lifted, the drag owns this pointer. */
+  if (gvpDrag && gvpDrag.lifted && gvpDrag.pointerId === e.pointerId) { gvpPan = null; return; }
+  if (!gvpZoom && !gvpPan.moved) return; /* one-pointer pan only when zoomed */
+  var totalDx = e.clientX - gvpPan.x0, totalDy = e.clientY - gvpPan.y0;
+  if (!gvpPan.moved && totalDx * totalDx + totalDy * totalDy <= 100) return; /* pan starts past 10px, aligned with the drag pre-lift cancel */
+  gvpPan.moved = true;
+  svgTouchNone(true);
+  var origin = plotAt(gvpPan.x0, gvpPan.y0), cur = plotAt(e.clientX, e.clientY);
+  if (!origin || !cur) return;
+  var box = gvpPan.box;
+  applyZoomBox({ x: box.x - (cur.x - origin.x), y: box.y - (cur.y - origin.y), w: box.w, h: box.h });
+}
+function zoomPointerUp(e) {
+  var wasPinch = !!gvpPinch, dead = !!gvpDeadPointers[e.pointerId];
+  gvpPointers.delete(e.pointerId);
+  delete gvpDeadPointers[e.pointerId];
+  if (wasPinch) {
+    if (gvpPointers.size < 2) endPinch(true);
+    return;
+  }
+  if (dead) return;
+  var pan = (gvpPan && e.pointerId === gvpPan.pointerId) ? gvpPan : null;
+  gvpPan = null;
+  if (!pan) return;
+  if (pan.moved) { svgTouchNone(false); suppressNextTap(); return; }
+  if (gvpDrag && gvpDrag.lifted && gvpDrag.pointerId === e.pointerId) return;
+  var dx = e.clientX - pan.x0, dy = e.clientY - pan.y0;
+  if (Date.now() - pan.t0 >= 400 || dx * dx + dy * dy >= 64) return; /* not a tap */
+  var now = Date.now();
+  if (gvpZoom && gvpLastTap && now - gvpLastTap.t < 300) {
+    var tdx = e.clientX - gvpLastTap.x, tdy = e.clientY - gvpLastTap.y;
+    if (tdx * tdx + tdy * tdy < 576) { /* double-tap: <24px apart */
+      gvpLastTap = null;
+      zoomReset();
+      suppressNextTap();
+      return;
+    }
+  }
+  gvpLastTap = { x: e.clientX, y: e.clientY, t: now };
+}
+function zoomPointerCancel(e) {
+  var wasPinch = !!gvpPinch;
+  gvpPointers.delete(e.pointerId);
+  delete gvpDeadPointers[e.pointerId];
+  if (wasPinch) {
+    if (gvpPointers.size < 2) endPinch(false);
+    return;
+  }
+  if (gvpPan && e.pointerId === gvpPan.pointerId) {
+    var wasMoved = gvpPan.moved;
+    gvpPan = null;
+    if (wasMoved && !(gvpDrag && gvpDrag.lifted)) svgTouchNone(false);
+  }
+}
+
+/* ---- Long-press drag to move (spec §3) --------------------------------------
+ * pointerdown on a mark starts a 250ms lift timer; moving >10px before it
+ * fires cancels (scroll/pan proceeds, and the eventual click still arrives
+ * for tap-to-select). On lift the svg gets touch-action:none, a 44px HTML
+ * ghost (in the canvas container, fixed-positioned) follows the pointer and
+ * the .gvp-dropcell rect highlights the hovered cell. pointerup executes the
+ * existing move logic (assignGroup + one pushUndo, as dropHere does);
+ * pointercancel cleans up with no change and never suppresses the next tap.
+ * Handlers delegate from #gvp-canvas (like the click handler) so they survive
+ * svg() re-renders replacing the svg element; the events themselves originate
+ * on #gvp-svg marks. Pointer capture is taken on the canvas at pointerdown
+ * so an up/cancel outside the canvas still reaches these handlers, and the
+ * drop cell is recomputed from the pointerup coordinates (not the last
+ * pointermove) so a coalesced final move+up cannot drop in a stale cell. */
+function dragCellOf(e, bed) {
+  var u = plotPoint(e, bed);
+  if (!u) return null;
+  var d = dims(bed), c = Math.floor(u.x / CELL), r = Math.floor(u.y / CELL);
+  if (c < 0 || r < 0 || c >= d.cols || r >= d.rows) return null;
+  return { c: c, r: r };
+}
+function dragGhostAt(e) {
+  if (!gvpDrag || !gvpDrag.ghost) return;
+  gvpDrag.ghost.style.left = e.clientX + 'px';
+  gvpDrag.ghost.style.top = e.clientY + 'px';
+}
+function dragHighlight(e) {
+  var bed = currentBed;
+  var svgEl = document.getElementById('gvp-svg');
+  var rect = svgEl ? svgEl.querySelector('.gvp-dropcell') : null;
+  var cell = bed ? dragCellOf(e, bed) : null;
+  if (gvpDrag) gvpDrag.cell = cell;
+  if (!rect) return;
+  if (!cell) { rect.style.display = 'none'; return; }
+  rect.setAttribute('x', String(cell.c * CELL));
+  rect.setAttribute('y', String(cell.r * CELL));
+  rect.style.display = '';
+}
+function liftDrag() {
+  if (!gvpDrag || gvpDrag.lifted) return;
+  var p = plantById(gvpDrag.pid);
+  if (!p) { cleanupDrag(); return; }
+  var svgEl = document.getElementById('gvp-svg');
+  var canvas = document.getElementById('gvp-canvas');
+  if (svgEl) svgEl.style.touchAction = 'none';
+  if (canvas) {
+    var ghost = document.createElement('div');
+    ghost.className = 'gvp-dragghost';
+    ghost.textContent = p.emoji || '🌱';
+    ghost.style.background = cropColor(p);
+    canvas.appendChild(ghost);
+    gvpDrag.ghost = ghost;
+  }
+  gvpDrag.lifted = true;
+  dragGhostAt({ clientX: gvpDrag.lastX, clientY: gvpDrag.lastY });
+  dragHighlight({ clientX: gvpDrag.lastX, clientY: gvpDrag.lastY });
+}
+function cleanupDrag() {
+  if (!gvpDrag) return;
+  if (gvpDrag.timer) { clearTimeout(gvpDrag.timer); gvpDrag.timer = null; }
+  if (gvpDrag.captureEl) {
+    try { gvpDrag.captureEl.releasePointerCapture(gvpDrag.pointerId); } catch (err) {}
+  }
+  if (gvpDrag.ghost && gvpDrag.ghost.parentNode) gvpDrag.ghost.parentNode.removeChild(gvpDrag.ghost);
+  var svgEl = document.getElementById('gvp-svg');
+  if (svgEl) {
+    svgEl.style.touchAction = '';
+    var rect = svgEl.querySelector('.gvp-dropcell');
+    if (rect) rect.style.display = 'none';
+  }
+  gvpDrag = null;
+}
+function suppressNextTap() {
+  gvpSuppressTap = true;
+  setTimeout(function () { gvpSuppressTap = false; }, 400);
+}
+function endDrag(e, cancelled) {
+  if (!gvpDrag) return;
+  if (e && e.pointerId !== gvpDrag.pointerId) return;
+  var lifted = gvpDrag.lifted, pid = gvpDrag.pid, bed = currentBed;
+  /* Drop cell from the up event itself, not the last move's cached cell. */
+  var cell = (!cancelled && lifted && e && bed) ? dragCellOf(e, bed) : null;
+  /* Only a completed up suppresses the synthetic click; a cancel must leave
+   * the next tap working (and clear any stale suppression). */
+  if (cancelled) gvpSuppressTap = false;
+  else if (lifted) suppressNextTap();
+  cleanupDrag();
+  if (cancelled || !lifted || !cell || !bed) return;
+  var p = plantById(pid);
+  if (!p) return;
+  if (p.plotCell[0] === cell.c && p.plotCell[1] === cell.r) return;
+  /* Existing move logic: assignGroup finds the first slot passing pairIssue
+   * against every other plant (its gridSlots+pairIssue gate, excluding the
+   * dragged plant itself — freeSlotsIn would self-block adjacent cells). */
+  var plan = assignGroup(bed, [p], cell.c, cell.r);
+  if (!plan) { toast('No room for ' + p.name + ' in that cell'); return; }
+  pushUndo();
+  plan.forEach(function (x) { x.p.plotCell = [cell.c, cell.r]; x.p.plotSlot = x.slot; x.p.plotSlotV = 2; });
+  saveH(); rer(); refresh(bed);
+  toast('Moved 1 plant to cell ' + (cell.c + 1) + ',' + (cell.r + 1));
+}
+function dragPointerDown(e) {
+  if (!currentBed || moving) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  /* Pinch precedence: while a second pointer is down the zoom handlers own
+   * the gesture; a drag never starts (the zoom pointerdown already
+   * cancelled any drag in flight). */
+  if (gvpPinch || gvpPointers.size >= 2) return;
+  var svgEl = document.getElementById('gvp-svg');
+  if (!svgEl) return;
+  var mark = e.target && e.target.closest ? e.target.closest('.gvp-mark') : null;
+  if (!mark || !svgEl.contains(mark)) return;
+  var pid = mark.getAttribute('data-pid');
+  if (!pid) return;
+  cleanupDrag();
+  gvpSuppressTap = false;
+  gvpDrag = { pid: pid, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY,
+    lastX: e.clientX, lastY: e.clientY, lifted: false, cell: null, ghost: null, timer: null, captureEl: null };
+  /* Capture on the canvas so up/cancel reach us even off-canvas (pre-lift
+   * included); released in cleanupDrag. */
+  var canvasEl = document.getElementById('gvp-canvas');
+  gvpDrag.captureEl = canvasEl;
+  if (canvasEl) {
+    try { canvasEl.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+  gvpDrag.timer = setTimeout(liftDrag, 250);
+}
+function dragPointerMove(e) {
+  if (gvpPinch) return;
+  if (!gvpDrag || e.pointerId !== gvpDrag.pointerId) return;
+  gvpDrag.lastX = e.clientX; gvpDrag.lastY = e.clientY;
+  if (!gvpDrag.lifted) {
+    var dx = e.clientX - gvpDrag.x0, dy = e.clientY - gvpDrag.y0;
+    if (dx * dx + dy * dy > 100) cleanupDrag();
+    return;
+  }
+  dragGhostAt(e);
+  dragHighlight(e);
+}
+function dragPointerUp(e) { endDrag(e, false); }
+function dragPointerCancel(e) { endDrag(e, true); }
+
 function openPlot(bed) {
   claim(bed);
   migrateSlots(bed);
+  cleanupDrag();
+  resetZoomGesture(); /* bed open/switch always starts at the fit view */
   moving = null;
   selC = null; selR = null;
   var d = dims(bed);
@@ -731,13 +1707,24 @@ function openPlot(bed) {
   h += '<p class="small">' + d.cols + ' × ' + d.rows + ' cells at 12 in · ' + (+bed.w).toFixed(1) + ' × ' + (+bed.l).toFixed(1) +
     ' ft. Tap a free cell to plant the picked variety; tap a planted cell to add, move or remove plants.</p>';
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
-    '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button></div>';
+    '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button>' +
+    '<button class="gxbtn" id="gvp-undo-btn" onclick="gv7Undo()" disabled>Undo</button></div>';
+  h += overlayControls();
+  /* The planner sits directly under the pinned picker so the bed and its ghost
+   * preview stay on screen while rows, columns and Auto-fill are set. */
+  h += wantPanel(bed);
   h += '<div class="gvp-stats" id="gvp-stats">' + stats(bed) + '</div>';
   h += '<div class="gvp-canvas" id="gvp-canvas">' + svg(bed) + '</div>';
-  h += '<div id="gvp-sel"></div>';
-  h += '<p class="small gvp-legend"><span class="gvp-dot ok"></span> growing <span class="gvp-dot plan"></span> planned <span class="gvp-dot space"></span> too close <span class="gvp-dot keep"></span> keep apart. Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count. Spacing and neighbour notes are planning hints, not guarantees.</p>';
-  h += wantPanel(bed);
-  h += '<div id="gvp-report">' + report(bed) + '</div>';
+  h += '<p class="small gvp-overlay-legend" id="gvp-overlay-legend"' + (overlayLegend() ? '' : ' hidden') + '>' + esc(overlayLegend()) + '</p>';
+  h += '<div id="gvp-sel" aria-live="polite"></div>';
+  h += '<p class="small gvp-legend">' +
+    '<span class="gvp-key"><span class="gvp-dot ok"></span> growing</span>' +
+    '<span class="gvp-key"><span class="gvp-dot plan"></span> planned</span>' +
+    '<span class="gvp-key"><span class="gvp-dot space"></span> too close</span>' +
+    '<span class="gvp-key"><span class="gvp-dot keep"></span> keep apart</span>' +
+    '<span>Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count.</span>' +
+    '<span>Spacing and neighbour notes are planning hints, not guarantees. Undo lasts until you close this bed.</span></p>';
+  h += '<div id="gvp-report" aria-live="polite">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
   modal(h);
   currentBed = bed;
@@ -755,7 +1742,23 @@ function openPlot(bed) {
     };
   }
   var canvas = document.getElementById('gvp-canvas');
-  if (canvas) canvas.addEventListener('click', function (e) { tap(e, bed); });
+  if (canvas) {
+    canvas.addEventListener('click', function (e) {
+      if (gvpSuppressTap) { gvpSuppressTap = false; return; }
+      tap(e, bed);
+    });
+    /* Zoom handlers register before the drag handlers so a second
+     * pointerdown can cancel a drag before any new one starts. */
+    canvas.addEventListener('pointerdown', zoomPointerDown);
+    canvas.addEventListener('pointerdown', dragPointerDown);
+    canvas.addEventListener('pointermove', zoomPointerMove);
+    canvas.addEventListener('pointermove', dragPointerMove);
+    canvas.addEventListener('pointerup', zoomPointerUp);
+    canvas.addEventListener('pointerup', dragPointerUp);
+    canvas.addEventListener('pointercancel', zoomPointerCancel);
+    canvas.addEventListener('pointercancel', dragPointerCancel);
+  }
+  syncUndoBtn();
 }
 
 function bedList() {
@@ -822,7 +1825,7 @@ function fixCard() {
 function entryCard() {
   var bs = beds();
   return '<div class="card" id="gv7-entry"><div class="label">Visual garden</div>' +
-    '<p class="small">Plan one of your soil beds to scale: tap a 12-inch cell to plant a variety, or auto-fill the bed in rows at the kit\'s spacing. Small crops fit several to a cell and different small crops can share one, and spacing and neighbour conflicts show before you plant.</p>' +
+    '<p class="small">Plan a soil bed to scale, one 12-inch cell at a time. Spacing and neighbour conflicts show before you plant.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gv7Beds()">Plan a bed</button>' +
     (bs.length ? '<span class="small" style="align-self:center">' + bs.length + ' bed' + (bs.length === 1 ? '' : 's') + ' with a size</span>' : '') +
     '</div></div>';
@@ -849,23 +1852,29 @@ function css() {
   s.textContent =
     '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
-    '.gvp-frame{fill:none;stroke:var(--map-frame);stroke-width:1.7}' +
+    '.gvp-canvas svg.gvp-svgsmall{width:auto;height:min(58dvh,560px);max-width:100%;margin:0 auto}' +
+    '.gvp-plantbar select{font-size:14px}' +
+    /* Narrow phones: the buttons give up padding so the variety name fits. */
+    '@media (max-width:400px){.gvp-plantbar{gap:6px}.gvp-plantbar .gxbtn{padding:9px 10px}}' +
+    '.gvp-frame{fill:none}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:var(--map-grid);stroke-width:.12}' +
-    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
-    '.gvp-tint{opacity:.14;stroke:none}' +
-    '.gvp-mark{stroke-width:.14;stroke:var(--map-mark-stroke)}' +
+    '.gvp-grid{stroke:rgba(240,234,216,.22);stroke-width:.12}' +
+    '.gvp-cell{fill:transparent;stroke:var(--map-cell-border);stroke-width:.12}' +
+    '.gvp-selcell{fill:none;stroke:var(--gold);stroke-width:.7;pointer-events:none}' +
+    '.gvp-tint{opacity:.55;stroke:none}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
     '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +
-    '.gvp-count{font-size:1.7px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
+    '.gvp-count{font-size:2.6px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
     '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
-    '.gvp-ruler{font-size:2.4px;font-weight:600;font-family:var(--font-ui);fill:var(--map-ruler)}' +
+    '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:rgba(232,201,106,.78)}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
+    '.gvp-conflict{font-size:4.5px;fill:#ffb020;stroke:#201609;stroke-width:.4px;paint-order:stroke}' +
+    '.gvp-emptyhint{font-size:4.4px;font-family:var(--font-ui);fill:rgba(240,234,216,.55);pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
     '.gvp-selcard{padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk);box-shadow:0 8px 22px var(--map-shadow)}' +
-    '.gvp-selcard .gxbtn{min-height:40px}' +
+    '.gvp-selcard .gxbtn{min-height:44px}' +
     '.gvp-selcard.moving{border-color:var(--map-moving-line);background:var(--map-moving-bg)}' +
     '.gvp-canvas.gvp-moving{outline:2px dashed var(--map-moving-outline);outline-offset:2px}' +
     '.gv7-picks{margin:10px 0 0;border-top:1px solid var(--line)}' +
@@ -886,8 +1895,8 @@ function css() {
     /* Pinned below the sheet's own sticky header (65 px tall) so the variety
      * stays visible while the bed scrolls, without covering the close button. */
     '.gvp-plantbar{position:sticky;top:65px;z-index:4;display:flex;align-items:stretch;gap:8px;margin:12px -18px 0;padding:5px 18px;background:var(--panel);box-shadow:0 8px 14px -12px var(--map-shadow)}' +
-    '.gvp-plantbar select{flex:1 1 auto;min-width:0;min-height:42px;padding:9px 12px;background:var(--panel-sunk);color:var(--text);border:1px solid var(--line2);border-radius:12px}' +
-    '.gvp-plantbar .gxbtn{min-height:42px}' +
+    '.gvp-plantbar select{flex:1 1 auto;min-width:0;min-height:44px;padding:9px 12px;text-overflow:ellipsis;background:var(--panel-sunk);color:var(--text);border:1px solid var(--line2);border-radius:12px}' +
+    '.gvp-plantbar .gxbtn{min-height:44px}' +
     '.gvp-plantbar .gxbtn{flex:0 0 auto;white-space:nowrap}' +
     '.gvp-drawer{margin:12px 0 0;padding:11px 12px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
     '.gvp-drawer[hidden]{display:none}' +
@@ -898,14 +1907,34 @@ function css() {
     '.gvp-wantrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}' +
     '.gvp-wantrow small{line-height:1.4}' +
     '.gvp-stepper{display:flex;align-items:center;gap:6px;flex:0 0 auto}' +
-    '.gvp-stepper .gxbtn{min-height:34px;padding:6px 9px}' +
+    '.gvp-stepper .gxbtn{min-height:44px;min-width:44px;padding:6px 9px}' +
     '.gvp-stepper b{font-size:12px;min-width:46px;text-align:center}' +
+    '.gvp-stepper .gvp-wantdrop{margin-left:8px}' +
     '.gvp-gridline{display:flex;gap:14px;margin:10px 0 0;flex-wrap:wrap}' +
     '.gvp-gridline label{display:flex;align-items:center;gap:6px;font-size:12px}' +
     '.gvp-gridline input{width:62px;padding:8px 9px;border-radius:10px;border:1px solid var(--line2);background:var(--panel-sunk);color:inherit;font-size:15px}' +
-    '.gvp-ghost{fill-opacity:.45;stroke:none}' +
+    '.gvp-ghost{fill-opacity:.35;stroke-width:.5;stroke-dasharray:1.6 1.1}' +
     '.gvp-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}' +
-    '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px}' +
+    '.gvp-overlayrow{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap}' +
+    '.gvp-overlayrow .gvp-overlaybtn{min-height:44px;flex:1 1 calc(25% - 6px);min-width:0}' +
+    '.gvp-overlayrow .gvp-overlaybtn[aria-pressed="true"]{background:var(--nav-active);border-color:var(--green2);color:var(--green2)}' +
+    '.gvp-overlayrow .gvp-zoombtn{min-height:44px;min-width:50px;flex:0 0 auto}' +
+    '.gvp-drawer .gxbtn{min-height:44px}' +
+    '.gvp-overlay-legend[hidden]{display:none}' +
+    '.gvp-shadedate{display:flex;align-items:center;gap:8px;flex:1 1 100%;min-height:44px}' +
+    '.gvp-shadedate[hidden]{display:none}' +
+    '.gvp-shadedate .small{font-size:12px;color:var(--text-soft)}' +
+    '.gvp-shadedate input{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-sunk);color:inherit;font-size:15px}' +
+    '.gvp-ring-spacing{fill:none;stroke:rgba(240,234,216,.75);stroke-width:.35;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +
+    '.gvp-hsoon{fill:none;stroke:#8fd694;stroke-width:.5;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hgrow{fill:none;stroke:rgba(240,234,216,.35);stroke-width:.35}' +
+    '.gvp-dropcell{fill:rgba(255,176,32,.20);stroke:#ffb020;stroke-width:.6;stroke-dasharray:2 1.4;pointer-events:none}' +
+    '.gvp-dragghost{position:fixed;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;pointer-events:none;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.45);transform:translate(-50%,-50%)}' +
+    '.gvp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}' +
+    '.gvp-legend .gvp-key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}' +
+    '.gvp-previewline{margin:0 0 8px;color:var(--gold)}' +
+    '.gvp-reporthead{margin:2px 0 6px}' +
     '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
     '.gvp-dot.plan{background:transparent;border-color:var(--map-dot-ok-border);border-style:dashed}' +
@@ -915,6 +1944,7 @@ function css() {
     '.gvp-conflicts li{margin:4px 0;font-size:12px;line-height:1.5}' +
     '.gvp-conflicts li.space{color:var(--red-soft)}' +
     '.gvp-conflicts li.keep{color:var(--gold)}' +
+    '.gvp-conflicts li.shade{color:var(--gold)}' +
     '.gvp-okline{color:var(--green2)}';
   document.head.appendChild(s);
 }
@@ -936,6 +1966,9 @@ function togglePlan(open) {
   ghostTint = [];
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) canvas.innerHTML = svg(currentBed);
+  /* Closing the planner drops the preview, so the checks line must drop it too. */
+  var rep = document.getElementById('gvp-report');
+  if (rep) rep.innerHTML = report(currentBed);
 }
 window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;
@@ -947,24 +1980,20 @@ window.gv7AddWant = function () {
   var v = k.flat[pick];
   if (!v) return;
   if (want.some(function (w) { return w.k === v.k; })) { toast(v.n + ' is already in the mix'); return; }
-  want.push({ k: v.k, cells: 0 });
-  rebalance(bed);
+  var sp = +v.sp || 0;
+  want.push({ k: v.k, n: Math.max(1, sp >= 24 ? 4 : sp >= 12 ? 6 : 12) });
   syncWant(bed);
 };
 window.gv7WantDrop = function (i) {
   if (!want[i]) return;
   want.splice(i, 1);
-  rebalance(currentBed);
   syncWant(currentBed);
 };
 window.gv7WantStep = function (i, delta) {
   var bed = currentBed;
   if (!bed || !want[i]) return;
-  var area = wantArea(bed), total = area.R * area.C;
-  var used = want.reduce(function (a, w) { return a + (Math.round(+w.cells) || 0); }, 0);
-  var cur = Math.round(+want[i].cells) || 0, next = Math.max(0, cur + delta);
-  if (used - cur + next > total) { toast('Those rows and columns are full'); return; }
-  want[i].cells = next;
+  var cur = Math.round(+want[i].n) || 1;
+  want[i].n = Math.max(1, cur + (delta > 0 ? 1 : delta < 0 ? -1 : 0));
   syncWant(bed);
 };
 window.gv7WantGrid = function () {
@@ -972,32 +2001,28 @@ window.gv7WantGrid = function () {
   if (!bed) return;
   var d = dims(bed);
   var r = document.getElementById('gvp-want-rows'), c = document.getElementById('gvp-want-cols');
-  var nr = r ? clampInt(r.value, 1, d.rows) : wantRows;
-  var nc = c ? clampInt(c.value, 1, d.cols) : wantCols;
-  /* A repeated change event with the same numbers must not rescale the blocks
-   * and undo a cell added or taken with the stepper. */
-  if (nr === wantRows && nc === wantCols) { syncWant(bed); return; }
-  wantRows = nr;
-  wantCols = nc;
-  fitAllocs(bed);
+  wantRows = r ? clampInt(r.value, 1, d.rows) : wantRows;
+  wantCols = c ? clampInt(c.value, 1, d.cols) : wantCols;
   syncWant(bed);
 };
 window.gv7FillWant = function () {
   var bed = currentBed, s = S();
   if (!bed || !s) return;
-  var area = wantArea(bed), plan = wantPlan(bed, area);
+  var area = wantArea(bed), plan = planFor(bed, area);
   if (!plan.take.length) { toast('No room for these crops in those rows and columns'); return; }
-  var n = plan.take.length;
-  plan.take.forEach(function (x, i) {
-    s.plants.push(recordFor(bed, x.v, x.p.plotCell[0], x.p.plotCell[1], i, x.p.plotSlot));
+  pushUndo();
+  var n = plan.take.length, missing = Math.max(0, plan.total - n);
+  plan.take.forEach(function (x) {
+    s.plants.push(recordFor(bed, x.v, x.p.plotCell[0], x.p.plotCell[1], null, x.p.plotSlot));
   });
   want = [];
   ghost = [];
   ghostTint = [];
   saveH(); rer(); refresh(bed);
   togglePlan(false);
-  toast('Planted ' + n + ' plant' + (n === 1 ? '' : 's') + ' in ' + plan.usedCells + ' cells');
+  toast('Planted ' + n + ' plant' + (n === 1 ? '' : 's') + (missing ? ' · ' + missing + ' couldn\'t fit' : ''));
 };
+window.gv7Undo = undo;
 window.gv7AddHere = addHere;
 window.gv7PlantedCell = markCell;
 window.gv7RemoveOne = removeOne;
@@ -1026,11 +2051,14 @@ window.gv7ApplyPicks = function () {
   if (s.settings.plannedFix) return;
   var ids = {};
   document.querySelectorAll('#gv7-fix .gv7-pick:checked').forEach(function (c) { ids[c.value] = 1; });
-  var moved = 0, left = 0;
-  legacyPlans().forEach(function (p) {
+  var moved = 0, left = 0, pending = legacyPlans();
+  pending.forEach(function (p) { if (ids[p.id]) moved++; });
+  if (!moved) return;
+  pushUndo();
+  moved = 0;
+  pending.forEach(function (p) {
     if (ids[p.id]) { p.stage = 'Growing'; moved++; } else left++;
   });
-  if (!moved) return;
   s.settings.plannedFix = 'picked';
   fixPicks = {};
   saveH(); rer();
@@ -1061,7 +2089,7 @@ window.gv7RenameBed = function (id, oldName, newName) {
   if (changed) saveH();
 };
 
-window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS};
+window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings,harvestBucket:harvestBucket};
 css();
 window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();

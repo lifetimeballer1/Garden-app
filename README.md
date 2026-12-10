@@ -13,6 +13,10 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
   ```
 - Weather uses [Open-Meteo](https://open-meteo.com/) — no API key needed. It refreshes on open/return and when its cache is older than 30 minutes; the last forecast stays available offline.
 
+## Release plan
+
+The work still needed before release (CI gating, functional gaps, accessibility, store metadata, privacy note and the release checklist) is in [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md).
+
 ## PWA / offline notes
 
 - `manifest.json` — app name, theme (`#11180f`), standalone display, `icon-192.png` / `icon-512.png` (maskable) + `icon.svg`.
@@ -28,6 +32,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 | `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
 | `garden-seedkit.js` | The 40-variety seed-kit library, grouped by plant family with zone-based sow and harvest windows |
 | `garden-soil.js` | Soil-test records and lab recommendations, bed profiles, organic input log, compost manager, manure safety and USDA-frost-zone-aware seasonal soil-preparation coach |
+| `garden-bed-verdict.js` | One-glance per-bed verdict — workable, covered, fed, compost, manure — from saved records only; missing data stays unknown |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
 | `icon-192.png` / `icon-512.png` / `icon.svg` | Install + home-screen icons |
@@ -275,3 +280,21 @@ Manual checks (bed first): open a bed and confirm the variety picker and `+ Plan
 - The soil-test sheet asks for a lead test near old paint, roads or industry and names the 400 ppm lab flag.
 
 Manual checks: log a pest with tolerance "Some damage" and confirm the saved record reads `Tolerance: Some damage. <what you did>` and older pest records still display; confirm the pest form refuses an empty pest; open Neighbours & spacing and confirm the tested-evidence card appears above the crop groups; open the wood-chip guide and confirm the mix and pile-size rows; open Record a soil report and confirm the lead sentence; confirm the service-worker cache advanced to v54.
+### Soil-tap check and watering engine v2
+
+- Today now opens with a soil check: tap Dry, Good or Wet for each growing crop to record how the root zone feels. The newest tap shows as a chip for 24 hours, taps older than 30 days are pruned, and planned crops are not listed. Checks are saved observations, not sensor readings; they are stored additively as `soilChecks` (existing saved gardens without the key load with an empty list) and ride along in full backups.
+- A watering engine (`garden-watering.js`) now advises plant status and Today tasks for crops that have a soil tap or a watering history: the freshest tap decays day by day, and forecast rain, growth stage and soil type moderate the call. Crops with neither a tap nor a watering history keep the existing behaviour, and the older score remains the fallback if the engine is unavailable. Honest limits: the engine uses a generic dry threshold of 45, the app currently runs loam-default (the engine accepts a soilType, but the app does not pass one yet), and container/mulch factors only apply when a plant record carries those fields, which live plants do not yet model.
+- Cache bumped to `garden-ai-v57`.
+
+Manual checks (soil tap): on Today, tap Dry for a growing crop and confirm the chip appears, survives a reload, and is stored with plant, time and level; confirm a planned crop has no row; with no taps and no watering history, confirm crops still show the existing check-soil prompts and no invented Water task; log a watering and confirm status follows the engine; restore a pre-soilChecks backup and confirm the garden loads normally.
+
+### Season- and location-aware to-do list
+
+- Today's task list is now built by `garden-todo.js` from three things: the season (your saved zone's average last and first frost dates, today's date, and the forecast when it is under 36 hours old), each crop's stage and dates, and the bed each crop sits in. The generic "Check soil moisture", "Inspect leaves" and "Harvest anything ready" tasks are gone.
+- Every task states its reason in its first sentence, shows its bed as a small chip, and is ranked: cold risk, watering, heat, harvest, sowing, soil checks, status questions, compost, planning, pest scouting. "Do this first" is the highest-ranked task not yet done, and its second button opens the screen the task is about.
+- Rules: protect crops before a forecast low at or below their tier (tender 36°F, semi-hardy 28°F, hardy 24°F; crop lists from the Purdue and South Dakota State extension frost-tolerance pages; crops not on either list get no frost task); hot-day check at a forecast high of 90°F or more; start indoors, set out or sow and hold-for-frost for Planned crops; harvest ready or coming within a week when a harvest date or planting date plus days to maturity exists; one grouped soil check per bed for crops with no watering history; pest scouting only while a crop is growing in season.
+- A crop marked Growing that the season or its dates contradict (a frost-tender crop long after first frost, a planting date in the future, a harvest window that ended) is asked about in one "Is it still growing?" task. The app never changes a crop's stage; the gardener does that from the crop profile.
+- Unverified, app rules rather than extension numbers: the season window for frost-tender crops (6 weeks before last frost to 2 weeks after first frost), for perennials such as strawberries (3 weeks before to 4 weeks after), the 6 am cutoff for tonight's low, and the 90°F hot-day line.
+- No new storage. Cache bumped to `garden-ai-v64` and `garden-todo.js` is precached.
+
+Manual checks: on a real iPhone, open Today in December with summer crops saved as Growing and confirm the status question leads; add a bed with crops and confirm tasks show the bed; set a frost-range forecast for tomorrow and confirm "Protect … tonight" leads; turn on airplane mode and reload to confirm the list still builds offline.

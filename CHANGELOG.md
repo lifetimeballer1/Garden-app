@@ -1,0 +1,33 @@
+# Changelog
+
+## Unreleased
+
+- A fresh install starts with an empty garden: the five demo crops are no longer seeded, and a stored crop that is still exactly the demo record is removed on load, so the app stops asking for soil checks and water on plants you never planted. Watering history stays saved.
+- An empty garden is quiet: the generic "Check soil moisture" task needs a growing crop, a planned crop shows "Not planted" instead of a soil check, and Today says "Nothing in the ground yet" rather than asking for a soil check.
+- Today is the one advice surface: the Garden Advisor card keeps only what the advice is missing, and every task carries its own "Why / based on what" evidence (see [docs/ADVICE_AUDIT.md](docs/ADVICE_AUDIT.md)).
+- Today tasks log in one tap: Watered, Checked: fine, Dry, Harvested and Log damage write into the existing watering, soil-check, harvest and pest records.
+- Soil: a Bed verdicts card summarises workable, covered, fed, compost and manure per bed, and says unknown when a record is missing instead of guessing.
+- Today stops re-asking: a watering, soil check or harvest already logged today (harvests: last two days) quiets its task.
+- The month's soil checklist arrives as one grouped "Soil job this month" task instead of competing rows.
+- Crop profile: a "Recent actions" strip names the last harvest and the recent garden pest log, without diagnosing anything.
+- Release gates: `node tests/smoke-checks.js`, `node --test tests/unit/*.test.js` and `npm run test:e2e`; service worker cache: garden-ai-v79.
+- Release-readiness pass (see [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md)).
+- Today: soil-check buttons show which level was tapped in the last 24 hours. The Soil check heading is shorter.
+- Plant profile: the watering signal shows an em dash when there is no watering history, never "null".
+- Header and bottom navigation are solid, not see-through. Night theme cards have more contrast.
+- Frost banner wraps cleanly on narrow phones.
+- Water: one "Watering" eyebrow and one rain-history icon. Log rain warns that saving a day with an automatic reading replaces it.
+- Plant picker: category chips and Add/Details buttons are at least 44px tall.
+- More: removed the duplicate "Soil-first organic growing" card (the Soil workspace row remains).
+- Settings: Appearance applies immediately, location and zone need Save. Privacy and unencrypted-backup notes added.
+- CI: the static job now checks every root script parses and runs the unit tests.
+- Service worker cache: garden-ai-v76.
+- Virtual bed: the cell whose card is open stays outlined on the bed, so the actions always say which cell they act on.
+- Virtual bed: the plant planner (rows, columns, Auto-fill) sits directly above the bed, so its preview stays on screen while you set it up.
+- Virtual bed: the checks area has a heading and a preview line saying nothing is saved until Auto-fill.
+- Virtual bed: planned marks are hollow, dashed and crop-coloured, matching the legend.
+- Virtual bed: legend markers keep their labels on one line; the crop row shows its count once and separates the remove control.
+- Virtual bed: clearer cell grid, softer rulers and furrows, and every control at least 44px tall.
+- Virtual bed: a 4x8 bed is shown whole on a phone, with the Shade date on its own row.
+- Virtual bed: an empty bed says what a tap will plant, and the planner is cached per bed state so a tap does not replan the whole bed.
+- Sheet header: the pinned bar shows the sheet title instead of empty space.

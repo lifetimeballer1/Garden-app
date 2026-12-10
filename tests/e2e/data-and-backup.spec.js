@@ -179,3 +179,54 @@ test('confirmed reset clears primary, soil and enhancement stores', async ({ pag
   expect(reset.garden.plants.some(plant => plant.id === 'tomato-roundtrip')).toBe(false);
   expect(reset.enhancements.harvest).toEqual([]);
 });
+
+
+test('legacy garden-only backup restores without changing its saved records', async ({ page }) => {
+  const legacy = {
+    garden: {
+      settings: { city: 'Rogersville', zone: '7b/8a' },
+      plants: [{ id: 'legacy-tomato', name: 'Legacy tomato' }],
+      rain: [], water: [], journal: [], done: {}
+    }
+  };
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.evaluate(() => window.gxImport());
+  const chooser = await chooserPromise;
+  page.once('dialog', dialog => dialog.accept());
+  await chooser.setFiles({
+    name: 'garden-v2-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(legacy))
+  });
+  await page.waitForLoadState('load');
+  await expect.poll(() => page.evaluate(() => window.S && window.S.plants?.[0]?.id)).toBe('legacy-tomato');
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-v6') || 'null'));
+  expect(restored.settings.city).toBe('Rogersville');
+  expect(restored.plants[0].name).toBe('Legacy tomato');
+});
+
+test('legacy toolkit alias and older enhancement fields are normalized on import', async ({ page }) => {
+  const legacy = {
+    version: 3,
+    toolkit: {
+      fertilizer: [{ id: 'legacy-feed', name: 'Old fertilizer record' }],
+      soil: [{ id: 'legacy-amendment', name: 'Old soil amendment' }],
+      stages: { 'legacy-plant': 'Growing' }
+    }
+  };
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.evaluate(() => window.gxImport());
+  const chooser = await chooserPromise;
+  page.once('dialog', dialog => dialog.accept());
+  await chooser.setFiles({
+    name: 'garden-v3-toolkit-backup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(legacy))
+  });
+  await page.waitForLoadState('load');
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-enhancements-v1') || 'null'));
+  expect(restored).not.toBeNull();
+  expect(restored.fertilizer[0].id).toBe('legacy-feed');
+  expect(restored.amendments[0].id).toBe('legacy-amendment');
+  expect(restored.plantsMeta['legacy-plant']).toBe('Growing');
+});

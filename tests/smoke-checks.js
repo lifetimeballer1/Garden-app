@@ -45,6 +45,9 @@ assert(html.includes('function hasWaterHistory(p)') && html.includes('if(!p||isP
 assert(html.includes('No watering has been logged for this crop'), 'missing watering history must produce a soil-check task, not a guessed watering task');
 assert(html.includes('if(forecastFresh()&&fr>=.75)') && html.includes('rainAhead=wateringRainAhead()'), 'stale forecast data must not drive watering advice or queue status');
 assert(html.includes('No watering history is recorded. Check soil at root depth'), 'watering queue must explain missing history');
+assert(html.includes("if(growingPlants().length)a.push({id:'soil'"), 'a garden with nothing in the ground must not ask for a soil check');
+assert(html.includes("if(isPlanned(p))return['Not planted','']"), 'a planned crop is not in the ground and must not ask for a soil check');
+assert(!html.includes("plants:[{id:'tomato'") && html.includes('function isDemoPlant(p)'), 'a fresh install must start with an empty garden, and stored demo crops must be recognised and removed');
 assert(html.includes('window.goTab=goTab'), 'tab navigation must expose the shared goTab handler');
 assert(html.includes("document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>goTab(b.dataset.tab))"), 'every primary navigation button must receive a click handler');
 assert(html.includes("b.onclick=()=>goTab('more')"), 'secondary pages must provide a working back-to-More action');
@@ -56,7 +59,8 @@ for (const file of ['garden-enhancements.js','garden-v4.js','garden-v5.js','gard
   assert(!/window\.render\s*=\s*function/.test(read(file)), file + ' must not wrap the host render function');
   assert(!/setTimeout\(inject/.test(read(file)), file + ' must not inject screen sections on a delayed timer');
 }
-assert(read('sw.js').includes("const CACHE = 'garden-ai-v56'"), 'service worker cache must be versioned for the new modules');
+const swCacheMatch = read('sw.js').match(/const CACHE\s*=\s*'garden-ai-v(\d+)'/);
+assert(swCacheMatch && Number(swCacheMatch[1]) >= 58, 'service worker cache must be versioned at v58 or later for the new modules');
 assert(read('sw.js').includes('./garden-context.js') && read('sw.js').includes('./garden-intelligence.js'), 'offline shell must precache both intelligence modules');
 assert(html.includes('window.gardenModalOpen=open'), 'host must expose the shared modal open API');
 assert(html.includes('window.gardenModalClose=closeSheet'), 'host must expose the shared modal close API');
@@ -235,6 +239,18 @@ assert(!inputGuidance.includes('soil-test rate') && !inputGuidance.includes('soi
 assert(soilWorkspace.includes('window.GardenSeasonProfile=Object.freeze({read:seasonProfile})'),'soil season profile must be exposed as the shared season source');
 assert(todaySource.includes('function gardenAdvisorCard()')&&todaySource.includes('gardenAdvisorCard()')&&todaySource.includes('id="garden-advisor-details"'),'Today screen must render the shared Garden Advisor in its collapsed section');
 assert(todaySource.includes('GardenSeasonProfile.read()')&&todaySource.includes('GardenIntelligence.analyze(context,{season,calendar:cal})'),'Today Advisor must use saved-location seasonal profile and evidence engine');
+assert(todaySource.includes('function taskEvidence(x)')&&todaySource.includes('class="task-why"'),'every Today task must expose its "Why / based on what" evidence');
+assert(todaySource.includes('function quickTask(id,action)')&&todaySource.includes('function quickActions(x)'),'Today tasks must keep their one-tap logging actions');
+assert(!todaySource.includes('Other things to review')&&!todaySource.includes('seasonal.map(x=>'),'the Advisor card must not repeat the ranked Today list');
+const todoSource = read('garden-todo.js');
+assert(todoSource.includes('function tagsFor(id)')&&todoSource.includes('function evidenceOf(insight)'),'the to-do engine must turn Advisor insights into task evidence');
+assert(todoSource.includes("id: 'seasonal-soil'"),'the seasonal soil checklist must arrive as one grouped job');
+assert(todoSource.includes('wateredToday')&&todoSource.includes('tappedToday')&&todoSource.includes('harvestedRecently'),'a job already logged today must not be asked for again');
+const verdictSource = read('garden-bed-verdict.js');
+assert(verdictSource.includes("readOnly: true")&&verdictSource.includes('function build(context, options)'),'the bed verdict must be read-only and testable');
+assert(soilWorkspace.includes('function verdictPanel()')&&soilWorkspace.includes('GardenBedVerdict.build'),'the Soil workspace must render bed verdicts from their module');
+assert(read('sw.js').includes('./garden-bed-verdict.js'),'offline shell must precache the bed verdict module');
+assert(read('garden-enhancements.js').includes('window.gxQuickHarvest')&&read('garden-enhancements.js').includes('window.gxRecentFor'),'one-tap capture must write into and read the existing harvest and pest records');
 const plotSource = read('garden-plot.js');
 assert(plotSource.includes('stop-color="var(--map-soil-top)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens');
 
