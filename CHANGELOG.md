@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The bed looks like a bed: warm topsoil instead of a near-black slab (the furrow texture is now a soft overlay, not an opaque fill), lighter wood frame with corner posts, theme-aware grid and rulers, solid cream-rimmed plant markers, and a readable empty-bed hint. Service worker cache: garden-ai-v84.
+
 - Backup safety: More shows when the last backup was exported and gently nudges (dismissible for 30 days) when records exist but no recent backup does. Importing shows a preview first — exported date and counts per store, current vs backup — before anything is replaced. Harvest and journal also export as CSV for spreadsheet gardeners. Backup format unchanged; service worker cache: garden-ai-v83.
 
 - Friendly location: setup and Settings accept a town or ZIP code (Open-Meteo geocoding, only when you tap Find) or device location; exact coordinates moved under Advanced. USDA zone is a dropdown, and both frost dates are yours to set — planting windows, the calendar, soil season and winter plan all follow your dates instead of the zone estimate. One-tap "last frost passed" / "first frost happened" logging suggests next year's date. Service worker cache: garden-ai-v82.

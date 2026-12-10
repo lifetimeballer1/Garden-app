@@ -258,6 +258,7 @@ assert(read('sw.js').includes('./garden-bed-verdict.js'),'offline shell must pre
 assert(read('garden-enhancements.js').includes('window.gxQuickHarvest')&&read('garden-enhancements.js').includes('window.gxRecentFor'),'one-tap capture must write into and read the existing harvest and pest records');
 const plotSource = read('garden-plot.js');
 assert(plotSource.includes('stop-color="var(--map-soil-top)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens');
+assert(!plotSource.includes('fill="#2f2418"') && plotSource.includes('gvp-post'), 'bed furrows must stay a soft overlay and the frame keeps its corner posts');
 
 
 /* Optional-feature switches and first-run setup. */
