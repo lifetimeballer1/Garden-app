@@ -179,7 +179,7 @@ function addStyles() {
   var s = document.createElement('style');
   s.id = 'gxstyle';
   s.textContent = '.gxgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}' +
-    '.gxbtn{min-height:42px;padding:9px 11px;border:1px solid var(--line);background:var(--panel2);border-radius:11px;color:var(--text)}' +
+    '.gxbtn{min-height:44px;padding:9px 11px;border:1px solid var(--line);background:var(--panel2);border-radius:11px;color:var(--text)}' +
     '.gxbtn.primary{background:var(--btn-primary-2-hover);border-color:var(--btn-primary-line)}' +
     '.gxstat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px}' +
     '.gxstat b{display:block;font:700 21px var(--font-display);margin-top:4px}' +

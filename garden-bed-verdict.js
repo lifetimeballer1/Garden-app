@@ -240,10 +240,16 @@
     var compostRecords = arr(soil.compostRecords).length ? arr(soil.compostRecords) : arr(soil.compost);
     var manureRecords = arr(soil.manureRecords).length ? arr(soil.manureRecords) : arr(soil.manure);
     var beds = arr(soil.beds).filter(function (bed) { return obj(bed) && bed.id != null; });
+    /* Compost is optional: when the gardener has turned it off, beds get no
+     * compost line at all. Records are untouched and return with the toggle. */
+    var featureSettings = obj(options.features) ? { features: options.features }
+      : (obj(garden.settings) ? garden.settings : {});
+    var compostOn = !(obj(featureSettings.features) && featureSettings.features.compost === false);
 
     var verdicts = beds.map(function (bed) {
       var name = text(bed.name) || 'Bed';
-      var lines = [workable(garden, today), covered(inputs, name, today), fed(tests, inputs, name, today), compostReady(compostRecords)];
+      var lines = [workable(garden, today), covered(inputs, name, today), fed(tests, inputs, name, today)];
+      if (compostOn) lines.push(compostReady(compostRecords));
       var manure = manureSafe(manureRecords, name, today);
       if (manure) lines.push(manure);
       /* Worst signal first, then as checked: the gardener reads the top line. */

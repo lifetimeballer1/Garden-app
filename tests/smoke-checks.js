@@ -255,6 +255,21 @@ const plotSource = read('garden-plot.js');
 assert(plotSource.includes('stop-color="var(--map-soil-top)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens');
 
 
+/* Optional-feature switches and first-run setup. */
+assert(html.includes('./garden-features.js') && read('sw.js').includes('./garden-features.js'),
+  'the feature-switch module must load and be precached for offline use');
+assert(html.includes('id="feature-settings"') && html.includes("featureToggleMarkup('compost')") &&
+  html.includes("featureToggleMarkup('seedKit')") && html.includes("featureToggleMarkup('journal')"),
+  'Settings must offer compost, seed-kit and journal switches');
+assert(html.includes('function setupCardMarkup()') && html.includes('id="first-run-setup"') &&
+  html.includes('hadSavedGarden'),
+  'a fresh install must get first-run setup and existing gardens must skip it');
+assert(read('garden-soil.js').includes('function compostOn()') &&
+  read('garden-v5.js').includes('function compostOn()') &&
+  read('garden-intelligence.js').includes('compostOn') &&
+  read('garden-todo.js').includes('compostOn'),
+  'every compost surface must respect the compost switch');
+
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');

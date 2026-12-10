@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Your garden, your features: More → Settings → Your garden has on/off switches for compost, the seed kit and the field journal. Turning compost off hides its piles, batches, reminders, bed-verdict line and advice everywhere; saved compost records (both trackers) are kept untouched and return when it is switched back on. Existing gardens default to everything on.
+- First run: a fresh install gets a short setup card on Today (location/zone, do you compost, add a first crop) that can be skipped and never shows to existing gardens.
+- Accessibility: dialog close, back-to-More, secondary buttons and the task "Why" row are at least 44px; bottom-navigation labels are larger. Fixed a duplicated soil icon in Today's quick actions.
+- `npm test` now runs the smoke checks and unit tests; service worker cache: garden-ai-v80.
+
 - A fresh install starts with an empty garden: the five demo crops are no longer seeded, and a stored crop that is still exactly the demo record is removed on load, so the app stops asking for soil checks and water on plants you never planted. Watering history stays saved.
 - An empty garden is quiet: the generic "Check soil moisture" task needs a growing crop, a planned crop shows "Not planted" instead of a soil check, and Today says "Nothing in the ground yet" rather than asking for a soil check.
 - Today is the one advice surface: the Garden Advisor card keeps only what the advice is missing, and every task carries its own "Why / based on what" evidence (see [docs/ADVICE_AUDIT.md](docs/ADVICE_AUDIT.md)).
