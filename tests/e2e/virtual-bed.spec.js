@@ -655,3 +655,42 @@ test('a bed that fits on a phone is shown whole, so the far rows are on screen',
   expect(lastRow.y).toBeGreaterThan(0);
   expect(lastRow.y).toBeLessThan(fit.vh);
 });
+
+
+
+test('an empty bed names the next tap, and Auto-fill invalidates the cached preview', async ({ page }) => {
+  await seed(page, []);
+  await openBed(page);
+  await expect(page.locator('#gvp-svg .gvp-emptyhint')).toHaveText(/Tap a cell to plant/);
+
+  await page.locator('#gvp-plan-btn').click();
+  await addWant(page, /carrot/i);
+  /* One cell holds six carrots at 2-inch spacing. */
+  await page.evaluate(() => {
+    const rows = document.getElementById('gvp-want-rows');
+    rows.value = '1';
+    rows.dispatchEvent(new Event('change'));
+    const cols = document.getElementById('gvp-want-cols');
+    cols.value = '1';
+    cols.dispatchEvent(new Event('change'));
+  });
+  await expect(page.locator('#gvp-svg .gvp-ghost')).toHaveCount(6);
+  await page.locator('#gvp-want-btn').click();
+  await expect(page.locator('#gvp-svg .gvp-ghost')).toHaveCount(0);
+  await expect(page.locator('#gvp-svg .gvp-emptyhint')).toHaveCount(0);
+
+  /* The written plants must invalidate the plan the preview was built from:
+   * the same one cell now has no room for six more carrots. */
+  await page.locator('#gvp-plan-btn').click();
+  await addWant(page, /carrot/i);
+  await page.evaluate(() => {
+    const rows = document.getElementById('gvp-want-rows');
+    rows.value = '1';
+    rows.dispatchEvent(new Event('change'));
+    const cols = document.getElementById('gvp-want-cols');
+    cols.value = '1';
+    cols.dispatchEvent(new Event('change'));
+  });
+  await expect(page.locator('#gvp-svg .gvp-ghost')).toHaveCount(0);
+  await expect(page.locator('#gvp-want-line')).toContainText("couldn't fit");
+});

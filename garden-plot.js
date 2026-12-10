@@ -478,6 +478,11 @@ function svg(bed) {
     out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + Math.max(0.62, Math.min(spOf(p) / 2, 4.6)).toFixed(2) +
       '" fill="' + cropColor(p) + '" stroke="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
   });
+  /* An empty bed says what to do next, so the first tap is not a guess. */
+  if (!items.length && !(ghost && ghost.length)) {
+    out += '<text class="gvp-emptyhint" x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" dominant-baseline="central">' +
+      esc('Tap a cell to plant ' + ((kit() && kit().flat[pick] && kit().flat[pick].n) || 'your crop')) + '</text>';
+  }
   out += '</g>';
   out += labels;
   for (var rc = 0; rc < d.cols; rc++) out += '<text class="gvp-ruler" x="' + (rc * CELL + 6) + '" y="-2.2" text-anchor="middle">' + (rc + 1) + '</text>';
@@ -1010,6 +1015,29 @@ function arrangePlan(bed, area) {
   }
   return { R: R, C: C, take: take, crops: crops, total: total, suggestions: suggestions };
 }
+/* The planner is rebuilt on every render (each tap, overlay change and
+ * re-render), but its answer only changes when its inputs do. One cached plan,
+ * keyed by those inputs, keeps a tap from replanning the whole bed. */
+var planCache = { sig: '', plan: null };
+function planSig(bed, area) {
+  var s = S(), plants = (s && Array.isArray(s.plants)) ? s.plants : [];
+  return [
+    bed && (bed.id || bed.name), area.R, area.C, northOf(bed).edge, currentShadeDate(),
+    want.map(function (w) { return w.k + '×' + w.n; }).join(','),
+    plants.map(function (p) {
+      return p ? p.id + '@' + (p.plotCell ? p.plotCell.join(',') : '') + '/' +
+        (p.plotSlot == null ? '' : p.plotSlot) + '/' + (p.stage || '') : '';
+    }).join(',')
+  ].join('|');
+}
+function planFor(bed, area) {
+  var sig = planSig(bed, area);
+  if (planCache.plan && planCache.sig === sig) return planCache.plan;
+  var plan = arrangePlan(bed, area);
+  planCache = { sig: sig, plan: plan };
+  return plan;
+}
+
 function wantRowHtml(w, i, plan) {
   var v = cropByKey(w.k);
   if (!v) return '';
@@ -1035,7 +1063,7 @@ function syncWant(bed) {
     if (closedReport) closedReport.innerHTML = report(bed);
     return;
   }
-  var area = wantArea(bed), plan = arrangePlan(bed, area);
+  var area = wantArea(bed), plan = planFor(bed, area);
   ghost = plan.take.map(function (x) { return x.p; });
   ghostTint = [];
   var tintSeen = {};
@@ -1825,6 +1853,7 @@ function css() {
     '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:rgba(232,201,106,.78)}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-conflict{font-size:4.5px;fill:#ffb020;stroke:#201609;stroke-width:.4px;paint-order:stroke}' +
+    '.gvp-emptyhint{font-size:4.4px;font-family:var(--font-ui);fill:rgba(240,234,216,.55);pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
@@ -1959,7 +1988,7 @@ window.gv7WantGrid = function () {
 window.gv7FillWant = function () {
   var bed = currentBed, s = S();
   if (!bed || !s) return;
-  var area = wantArea(bed), plan = arrangePlan(bed, area);
+  var area = wantArea(bed), plan = planFor(bed, area);
   if (!plan.take.length) { toast('No room for these crops in those rows and columns'); return; }
   pushUndo();
   var n = plan.take.length, missing = Math.max(0, plan.total - n);
