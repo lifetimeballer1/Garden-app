@@ -63,6 +63,30 @@ test('rain log saves from the Water section', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.S.rain[0]?.amount)).toBe(0.65);
 });
 
+test('rain log keeps one reading per date and refuses an amount out of range', async ({ page }) => {
+  await page.locator('.nav button[data-tab="water"]').click();
+  await page.getByRole('button', { name: /Log rain/ }).click();
+  await page.locator('#rd').fill('2026-12-07');
+  await page.locator('#ra').fill('0.5');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.S.rain.length)).toBe(1);
+
+  await page.getByRole('button', { name: /Log rain/ }).click();
+  await page.locator('#rd').fill('2026-12-07');
+  await page.locator('#ra').fill('1.25');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.S.rain.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.S.rain[0].amount)).toBe(1.25);
+
+  await page.getByRole('button', { name: /Log rain/ }).click();
+  await page.locator('#rd').fill('2026-12-07');
+  await page.locator('#ra').fill('25');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.S.rain.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.S.rain[0].amount)).toBe(1.25);
+});
+
+
 test('field journal creates and persists an observation', async ({ page }) => {
   await page.locator('.nav button[data-tab="more"]').click();
   await page.getByRole('button', { name: /Field journal/ }).click();
