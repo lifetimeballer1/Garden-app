@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Watering, wired together: logged rain now counts in the moisture estimate day by day (rain on the day you watered or tapped the soil is not double-counted, and logged rain still counts when the forecast is stale). Beds have a mulch setting, grow bags dry like containers, and each Water row and watering task says why — soil tap, last watering, logged/forecast rain, estimated moisture vs threshold, and the soil/container/mulch factors used. Service worker cache: garden-ai-v81.
+
 - Your garden, your features: More → Settings → Your garden has on/off switches for compost, the seed kit and the field journal. Turning compost off hides its piles, batches, reminders, bed-verdict line and advice everywhere; saved compost records (both trackers) are kept untouched and return when it is switched back on. Existing gardens default to everything on.
 - First run: a fresh install gets a short setup card on Today (location/zone, do you compost, add a first crop) that can be skipped and never shows to existing gardens.
 - Accessibility: dialog close, back-to-More, secondary buttons and the task "Why" row are at least 44px; bottom-navigation labels are larger. Fixed a duplicated soil icon in Today's quick actions.
