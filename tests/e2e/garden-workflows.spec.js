@@ -26,6 +26,26 @@ test('plant profile logs watering and preserves the record after reload', async 
   await expect.poll(() => page.evaluate(() => window.S.plants[0].moisture)).toBe(40);
 });
 
+test('plant profile says a crop has no watering history without null, then shows the log', async ({ page }) => {
+  await page.locator('.nav button[data-tab="garden"]').click();
+  await page.getByRole('button', { name: 'View profile' }).click();
+  const profile = page.getByRole('dialog', { name: 'Workflow tomato' });
+  await expect(profile).toBeVisible();
+  const before = await profile.innerText();
+  expect(before).toMatch(/no watering history|not watered|never watered|—/i);
+  expect(before).not.toMatch(/\bnull\b|\bundefined\b|NaN/);
+
+  await page.getByRole('button', { name: 'Log watering' }).click();
+  await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
+  await page.evaluate(() => { if (typeof window.gardenModalClose === 'function') window.gardenModalClose(); });
+  await page.evaluate(() => window.plantProfile('workflow-tomato'));
+  await expect(profile).toBeVisible();
+  const after = await profile.innerText();
+  expect(after).not.toMatch(/\bnull\b|\bundefined\b|NaN/);
+  expect(after).not.toMatch(/no watering history/i);
+});
+
+
 test('rain log saves from the Water section', async ({ page }) => {
   await page.locator('.nav button[data-tab="water"]').click();
   await page.getByRole('button', { name: /Log rain/ }).click();
