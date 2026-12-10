@@ -37,8 +37,10 @@ test('plant profile says a crop has no watering history without null, then shows
 
   await page.getByRole('button', { name: 'Log watering' }).click();
   await expect.poll(() => page.evaluate(() => window.S.water.length)).toBe(1);
-  await page.evaluate(() => { if (typeof window.gardenModalClose === 'function') window.gardenModalClose(); });
-  await page.evaluate(() => window.plantProfile('workflow-tomato'));
+  await page.evaluate(() => {
+    try { if (typeof window.gardenModalClose === 'function') window.gardenModalClose(); } catch (e) { /* the sheet may already be closed */ }
+    window.plantProfile('workflow-tomato');
+  });
   await expect(profile).toBeVisible();
   const after = await profile.innerText();
   expect(after).not.toMatch(/\bnull\b|\bundefined\b|NaN/);
