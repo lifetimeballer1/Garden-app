@@ -373,7 +373,7 @@ function svg(bed) {
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
     '<pattern id="gvp-furrow" width="12" height="3" patternUnits="userSpaceOnUse">' +
-    '<rect width="12" height="3" fill="#33261a"/><rect y="1.4" width="12" height="1.6" fill="#2c1f12"/><rect y="2.75" width="12" height="0.25" fill="#201609"/></pattern>' +
+    '<rect width="12" height="3" fill="#2f2418"/><rect y="1.4" width="12" height="1.6" fill="#2c2116"/><rect y="2.75" width="12" height="0.25" fill="#291f14"/></pattern>' +
     '<linearGradient id="gvp-wood" x1="0" y1="0" x2="1" y2="1">' +
     '<stop offset="0" stop-color="#7d5a36"/><stop offset=".5" stop-color="#5d4126"/><stop offset="1" stop-color="#6e4f2e"/></linearGradient>' +
     '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath></defs>';
@@ -1103,7 +1103,7 @@ function syncWant(bed) {
 function wantPanel(bed) {
   var d = dims(bed);
   return '<div class="gvp-drawer" id="gvp-plan-drawer" hidden><b>Plant what I want</b>' +
-    '<p class="small">Pick a variety above and add it, give each crop how many plants you want, then choose the rows and columns to fill. Best setup places the largest and tallest crops first and keeps good neighbours together. The bed previews the planting before anything is saved.</p>' +
+    '<p class="small">Add the crops you want, set how many of each, then choose the rows and columns to fill. Tall and large crops go first and good neighbours stay together.</p>' +
     '<button class="gxbtn" onclick="gv7AddWant()">Add the picked variety</button>' +
     '<div class="gvp-want-list" id="gvp-want-list"></div>' +
     '<div class="gvp-gridline"><label class="small">Rows <input id="gvp-want-rows" type="number" inputmode="numeric" min="1" max="' + d.rows + '" value="' + d.rows + '" onchange="gv7WantGrid()"></label>' +
