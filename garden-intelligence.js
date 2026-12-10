@@ -43,6 +43,8 @@
     var compost = arr(context.soil && context.soil.compostRecords);
     var manure = arr(context.soil && context.soil.manureRecords);
     var woodPiles = arr(context.garden && context.garden.compostPileTracker);
+    var featureSettings = obj(context.garden && context.garden.settings);
+    var compostOn = !(featureSettings.features && featureSettings.features.compost === false);
     var sources = obj(context.sources);
 
     function add(id, priority, severity, title, recommendation, why, refs, confidence) {
@@ -99,7 +101,7 @@
       }
     }
 
-    var finishedCompost = compost.filter(function (record) { return text(record && record.status).toLowerCase() === 'finished'; });
+    var finishedCompost = compostOn ? compost.filter(function (record) { return text(record && record.status).toLowerCase() === 'finished'; }) : [];
     if (finishedCompost.length) {
       add('compost-finished-review', 35, 'info', 'Compost marked finished still needs a safety check',
         'Treat “Finished” as the recorded batch status, not a pathogen-safety certification. Verify the process and intended use before applying it to food beds.',
@@ -109,7 +111,7 @@
         }), 'high');
     }
 
-    if (woodPiles.length) {
+    if (compostOn && woodPiles.length) {
       add('wood-chip-use-review', 30, 'info', 'Review wood-chip maturity before using it in beds',
         'Check the pile condition and intended use first. Keep fresh high-carbon wood chips as surface mulch rather than mixing them into vegetable-bed soil.',
         'The wood-chip tracker contains saved pile records, but age alone does not establish readiness.',
@@ -120,7 +122,7 @@
 
     // Turn the existing wood-chip tracker fields into practical, record-specific coaching.
     // Only act on explicit numeric observations; blank or malformed values stay unknown.
-    woodPiles.forEach(function (pile) {
+    (compostOn ? woodPiles : []).forEach(function (pile) {
       var moisture = pile && pile.moisture !== '' && pile.moisture != null ? Number(pile.moisture) : NaN;
       var pileName = text(pile && pile.name) || 'Wood-chip pile';
       if (Number.isFinite(moisture) && moisture >= 0 && moisture <= 100 && moisture < 35) {

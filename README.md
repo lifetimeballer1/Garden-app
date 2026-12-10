@@ -13,6 +13,17 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
   ```
 - Weather uses [Open-Meteo](https://open-meteo.com/) — no API key needed. It refreshes on open/return and when its cache is older than 30 minutes; the last forecast stays available offline.
 
+## Make it yours
+
+New gardens get a short setup on Today: location/zone, whether you compost, and adding a first crop. After that, **More → Settings → Your garden** has on/off switches for optional features — compost, the seed kit and the field journal. Turning one off hides its cards, reminders and advice; it never deletes the saved records behind it, and turning it back on brings them back as they were. Existing gardens keep everything on by default.
+
+## Tests
+
+```sh
+npm test          # static smoke checks + unit tests (no install needed)
+npm run test:e2e  # Playwright browser tests (needs `npm install` first)
+```
+
 ## Release plan
 
 The work still needed before release (CI gating, functional gaps, accessibility, store metadata, privacy note and the release checklist) is in [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md).
@@ -32,6 +43,7 @@ The work still needed before release (CI gating, functional gaps, accessibility,
 | `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
 | `garden-seedkit.js` | The 40-variety seed-kit library, grouped by plant family with zone-based sow and harvest windows |
 | `garden-soil.js` | Soil-test records and lab recommendations, bed profiles, organic input log, compost manager, manure safety and USDA-frost-zone-aware seasonal soil-preparation coach |
+| `garden-features.js` | Optional-feature switches (compost, seed kit, journal); defaults on, records preserved when off |
 | `garden-bed-verdict.js` | One-glance per-bed verdict — workable, covered, fed, compost, manure — from saved records only; missing data stays unknown |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |

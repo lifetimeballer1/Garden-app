@@ -267,7 +267,10 @@
     var rows = forecastRows(ctx.weather, today);
     /* The next three evenings, plus the small hours of today. After 6 am today's low has already happened. */
     function upcomingNight(r) { return r.lo !== null && ((r.diff >= 1 && r.diff <= 3) || (r.diff === 0 && hour < NIGHT_END)); }
-    var base = Array.isArray(ctx.baseTasks) ? ctx.baseTasks : [];
+    var compostOn = !(ctx.features && ctx.features.compost === false);
+    var base = (Array.isArray(ctx.baseTasks) ? ctx.baseTasks : []).filter(function (t) {
+      return compostOn || !t || (String(t.tag || '').toUpperCase() !== 'COMPOST' && !/^compost-/.test(String(t.id || '')));
+    });
     var out = [];
 
     /* What was already logged today, so the same job is not offered twice. */
@@ -603,7 +606,9 @@
     /* 9. The Garden Advisor's insights become the evidence behind these tasks,
      *    so one list carries the advice and its reason. An insight that fits no
      *    task stays as one review task instead of disappearing. */
-    (Array.isArray(ctx.insights) ? ctx.insights : []).forEach(function (insight) {
+    (Array.isArray(ctx.insights) ? ctx.insights : []).filter(function (insight) {
+      return compostOn || !insight || !/^(compost-|wood-chip-|wood-pile-)/.test(String(insight.id || ''));
+    }).forEach(function (insight) {
       if (!insight || typeof insight.id !== 'string' || typeof insight.title !== 'string') return;
       var tags = tagsFor(insight.id);
       if (!tags.length) return;
@@ -619,7 +624,7 @@
         id: 'advice-' + slug(insight.id), tag: 'REVIEW', rank: RANK.status, plantIds: [],
         n: insight.title,
         note: typeof insight.recommendation === 'string' && insight.recommendation.trim() ? insight.recommendation : insight.title,
-        lines: [], go: { tab: 'soil', label: 'Open soil & compost' }, evidence: evidenceOf(insight)
+        lines: [], go: { tab: 'soil', label: compostOn ? 'Open soil & compost' : 'Open soil plan' }, evidence: evidenceOf(insight)
       });
     });
 
@@ -701,6 +706,7 @@
         } catch (e) { harvest = []; }
         return build({
           now: new Date(), plants: S.plants, beds: readBeds(), frost: frost, lookup: cropFor, baseTasks: baseTasks,
+          features: S.settings && S.settings.features,
           weather: { fresh: fresh, daily: S.weather && S.weather.daily },
           water: S.water, soilChecks: S.soilChecks, harvest: harvest, insights: insights,
           season: season,

@@ -108,6 +108,14 @@
           ageMs: weatherAgeMs,
           stale: weatherAgeMs == null ? null : weatherAgeMs > 36 * 60 * 60 * 1000
         },
+        features: (function () {
+          var raw = isObject(settings.features) ? settings.features : {};
+          return {
+            compost: raw.compost !== false,
+            seedKit: raw.seedKit !== false,
+            journal: raw.journal !== false
+          };
+        })(),
         compostPileTracker: arrayAt(settings, 'piles')
       },
       soil: {
