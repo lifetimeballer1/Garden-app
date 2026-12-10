@@ -372,12 +372,15 @@ function svg(bed) {
     ' viewBox="' + viewBoxOf(bed) + '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
   out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
-    '<pattern id="gvp-furrow" width="12" height="3" patternUnits="userSpaceOnUse">' +
-    '<rect width="12" height="3" fill="#2f2418"/><rect y="1.4" width="12" height="1.6" fill="#2c2116"/><rect y="2.75" width="12" height="0.25" fill="#291f14"/></pattern>' +
+    '<pattern id="gvp-furrow" width="12" height="4" patternUnits="userSpaceOnUse">' +
+    '<rect y="3.1" width="12" height="0.55" fill="rgba(43,30,18,.20)"/><rect y="3.65" width="12" height="0.3" fill="rgba(255,244,214,.10)"/></pattern>' +
     '<linearGradient id="gvp-wood" x1="0" y1="0" x2="1" y2="1">' +
-    '<stop offset="0" stop-color="#7d5a36"/><stop offset=".5" stop-color="#5d4126"/><stop offset="1" stop-color="#6e4f2e"/></linearGradient>' +
+    '<stop offset="0" stop-color="#9a7648"/><stop offset=".5" stop-color="#7d5a36"/><stop offset="1" stop-color="#8a683f"/></linearGradient>' +
     '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath></defs>';
-  out += '<rect class="gvp-frame" x="-3.2" y="-3.2" width="' + (W + 6.4) + '" height="' + (H + 6.4) + '" rx="3" fill="none" stroke="url(#gvp-wood)" stroke-width="2.8"/>';
+  out += '<rect class="gvp-frame" x="-3.2" y="-3.2" width="' + (W + 6.4) + '" height="' + (H + 6.4) + '" rx="3.4" fill="none" stroke="url(#gvp-wood)" stroke-width="2.8"/>';
+  [[-3.2,-3.2],[W+3.2,-3.2],[-3.2,H+3.2],[W+3.2,H+3.2]].forEach(function (pt) {
+    out += '<circle class="gvp-post" cx="' + pt[0] + '" cy="' + pt[1] + '" r="1.7"/>';
+  });
   out += '<rect x="-1.6" y="-1.6" width="' + (W + 3.2) + '" height="' + (H + 3.2) + '" rx="1.6" fill="none" stroke="#3a2a16" stroke-width=".5"/>';
   out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
   out += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-furrow)"/>';
@@ -435,12 +438,12 @@ function svg(bed) {
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
     var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2), dp.n === 2 ? 3.1 : dp.n === 3 ? 2.7 : 5.6);
-    var fillOp = planOnly ? (many ? .5 : .3) : (many ? .95 : .5);
+    var fillOp = planOnly ? (many ? .5 : .3) : .88;
     /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
      * so a bed of plans never looks planted. */
     var planStroke = planOnly
       ? ' stroke="' + col + '" stroke-width=".5" stroke-dasharray="1.6 1.1"'
-      : ' stroke="' + col + '" stroke-width=".45"';
+      : ' stroke="rgba(255,252,244,.85)" stroke-width=".55"';
     if (gvpOverlay === 'spacing' && !many) {
       out += '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
         '" fill="none" stroke="rgba(240,234,216,.75)" stroke-width=".35" stroke-dasharray="1.8 1.2"/>';
@@ -486,7 +489,8 @@ function svg(bed) {
   });
   /* An empty bed says what to do next, so the first tap is not a guess. */
   if (!items.length && !(ghost && ghost.length)) {
-    out += '<text class="gvp-emptyhint" x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" dominant-baseline="central">' +
+    out += '<rect class="gvp-emptybg" x="' + Math.max(2, W / 2 - 34) + '" y="' + (H / 2 - 4.4) + '" width="' + Math.min(W - 4, 68) + '" height="8.8" rx="4.4"/>' +
+      '<text class="gvp-emptyhint" x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" dominant-baseline="central">' +
       esc('Tap a cell to plant ' + ((kit() && kit().flat[pick] && kit().flat[pick].n) || 'your crop')) + '</text>';
   }
   out += '</g>';
@@ -1850,7 +1854,7 @@ function css() {
   var s = document.createElement('style');
   s.id = 'gv7-css';
   s.textContent =
-    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
+    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:18px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
     '.gvp-canvas svg.gvp-svgsmall{width:auto;height:min(58dvh,560px);max-width:100%;margin:0 auto}' +
     '.gvp-plantbar select{font-size:14px}' +
@@ -1858,18 +1862,20 @@ function css() {
     '@media (max-width:400px){.gvp-plantbar{gap:6px}.gvp-plantbar .gxbtn{padding:9px 10px}}' +
     '.gvp-frame{fill:none}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:rgba(240,234,216,.22);stroke-width:.12}' +
-    '.gvp-cell{fill:transparent;stroke:var(--map-cell-border);stroke-width:.12}' +
+    '.gvp-grid{stroke:var(--map-grid);stroke-width:.18}' +
+    '.gvp-post{fill:#6e4f2e;stroke:rgba(255,244,214,.35);stroke-width:.35}' +
+    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
     '.gvp-selcell{fill:none;stroke:var(--gold);stroke-width:.7;pointer-events:none}' +
     '.gvp-tint{opacity:.55;stroke:none}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
     '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +
     '.gvp-count{font-size:2.6px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
     '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
-    '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:rgba(232,201,106,.78)}' +
+    '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:var(--map-ruler)}' +
     '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
     '.gvp-conflict{font-size:4.5px;fill:#ffb020;stroke:#201609;stroke-width:.4px;paint-order:stroke}' +
-    '.gvp-emptyhint{font-size:4.4px;font-family:var(--font-ui);fill:rgba(240,234,216,.55);pointer-events:none}' +
+    '.gvp-emptybg{fill:rgba(30,42,27,.45);stroke:rgba(255,244,214,.25);stroke-width:.3;pointer-events:none}' +
+    '.gvp-emptyhint{font-size:4.4px;font-weight:600;font-family:var(--font-ui);fill:#fff8e6;pointer-events:none}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
