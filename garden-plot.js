@@ -1900,9 +1900,10 @@ function css() {
     '.gvp-ghost{fill-opacity:.35;stroke-width:.5;stroke-dasharray:1.6 1.1}' +
     '.gvp-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;vertical-align:-1px}' +
     '.gvp-overlayrow{display:flex;gap:6px;margin:10px 0 0;flex-wrap:wrap}' +
-    '.gvp-overlaybtn{min-height:44px;flex:1 1 calc(25% - 6px);min-width:0}' +
-    '.gvp-overlaybtn[aria-pressed="true"]{background:var(--nav-active);border-color:var(--green2);color:var(--green2)}' +
-    '.gvp-zoombtn{min-height:44px;min-width:50px;flex:0 0 auto}' +
+    '.gvp-overlayrow .gvp-overlaybtn{min-height:44px;flex:1 1 calc(25% - 6px);min-width:0}' +
+    '.gvp-overlayrow .gvp-overlaybtn[aria-pressed="true"]{background:var(--nav-active);border-color:var(--green2);color:var(--green2)}' +
+    '.gvp-overlayrow .gvp-zoombtn{min-height:44px;min-width:50px;flex:0 0 auto}' +
+    '.gvp-drawer .gxbtn{min-height:44px}' +
     '.gvp-overlay-legend[hidden]{display:none}' +
     '.gvp-shadedate{display:flex;align-items:center;gap:8px;flex:1 1 100%;min-height:44px}' +
     '.gvp-shadedate[hidden]{display:none}' +
@@ -1949,6 +1950,9 @@ function togglePlan(open) {
   ghostTint = [];
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) canvas.innerHTML = svg(currentBed);
+  /* Closing the planner drops the preview, so the checks line must drop it too. */
+  var rep = document.getElementById('gvp-report');
+  if (rep) rep.innerHTML = report(currentBed);
 }
 window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;

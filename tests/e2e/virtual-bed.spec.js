@@ -588,7 +588,7 @@ test('planned marks are hollow and the checks area says nothing is saved', async
 
   /* A ghost is a plan: dashed outline in the crop colour, like the legend says. */
   const ghost = await page.locator('#gvp-svg .gvp-ghost').first().evaluate(el => ({
-    dash: el.getAttribute('stroke-dasharray'), stroke: el.getAttribute('stroke'), fill: el.getAttribute('fill')
+    dash: getComputedStyle(el).strokeDasharray, stroke: el.getAttribute('stroke'), fill: el.getAttribute('fill')
   }));
   expect(ghost.stroke).toBeTruthy();
   expect(ghost.stroke).toBe(ghost.fill);
