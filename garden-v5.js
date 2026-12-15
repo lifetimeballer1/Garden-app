@@ -13,6 +13,7 @@ function lastFrostDate(){var y=new Date().getFullYear();var z=(S()||{}).settings
 function daysTo(d){return Math.round((d-new Date())/864e5)}
 function isWinter(){var m=new Date().getMonth();return m===10||m===11||m===0||m===1}
 function compostOn(){var s=S();return !window.GardenFeatures||window.GardenFeatures.isOn(s&&s.settings,'compost')}
+function seedKitOn(){var s=S();return !window.GardenFeatures||window.GardenFeatures.isOn(s&&s.settings,'seedKit')}
 function piles(){var s=S();if(!s)return [];if(!Array.isArray(s.settings.piles))s.settings.piles=[];return s.settings.piles}
 function weekStart(){var d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function weeklyItems(){
@@ -27,8 +28,8 @@ function weeklyItems(){
   if(needsTurn)items.push({id:'pile-turn',title:'Inspect compost airflow and structure',detail:needsTurn+' pile(s) have not been turned in over 10 days. Turn only if compacted, sour-smelling or needing air; a calendar alone is not a reason.',action:'Inspect piles',run:"gv5Compost()"});
  }
  items.push({id:'soil-review',title:'Inspect beds and plan soil care',detail:'Check drainage, compaction, surface cover and crop history. Keep beds covered; avoid lime or sulfur when pH is unknown and do not add concentrated nutrients by habit.',action:'Open Soil workspace',run:"gsOpen()"});
- if(month===11||month===0)items.push({id:'seed-audit',title:'Review seeds and spring bed layout',detail:'Check seed dates, quantities and crop-family rotation before ordering more.',action:'Open garden',run:"goTab('garden')"});
- else if(month===1)items.push({id:'seed-start',title:'Prepare indoor seed-starting supplies',detail:'Clean trays and lights; use the crop calendar and local frost guidance before sowing.',action:'Open planting calendar',run:"gv4Cal()"});
+ if(seedKitOn()&&(month===11||month===0))items.push({id:'seed-audit',title:'Review seeds and spring bed layout',detail:'Check seed dates, quantities and crop-family rotation before ordering more.',action:'Open garden',run:"goTab('garden')"});
+ else if(seedKitOn()&&month===1)items.push({id:'seed-start',title:'Prepare indoor seed-starting supplies',detail:'Clean trays and lights; use the crop calendar and local frost guidance before sowing.',action:'Open planting calendar',run:"gv4Cal()"});
  return items.slice(0,4).map(function(x){x.week=week;return x});
 }
 window.gv5WeekToggle=function(id){var s=S();if(!s)return;var w=weekStart();s.settings.weeklyGardenChecks=s.settings.weeklyGardenChecks||{};s.settings.weeklyGardenChecks[w]=s.settings.weeklyGardenChecks[w]||{};s.settings.weeklyGardenChecks[w][id]=!s.settings.weeklyGardenChecks[w][id];saveH();if(window.render)window.render()};
