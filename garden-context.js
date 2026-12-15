@@ -113,7 +113,8 @@
           return {
             compost: raw.compost !== false,
             seedKit: raw.seedKit !== false,
-            journal: raw.journal !== false
+            journal: raw.journal !== false,
+            seasonMemory: raw.seasonMemory !== false
           };
         })(),
         compostPileTracker: arrayAt(settings, 'piles')
@@ -135,6 +136,7 @@
         reminders: arrayAt(enhancements, 'reminders'),
         photos: arrayAt(enhancements, 'photos'),
         journal: arrayAt(enhancements, 'journal'),
+        seasons: arrayAt(enhancements, 'seasons'),
         plantsMeta: objectAt(enhancements, 'plantsMeta')
       }
     };

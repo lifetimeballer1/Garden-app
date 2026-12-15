@@ -9,7 +9,7 @@ const T = require('../../garden-todo.js');
 
 test('every feature defaults on for existing gardens and old backups', () => {
   for (const input of [undefined, null, {}, { settings: {} }, { features: {} }, { features: { compost: 'yes' } }]) {
-    assert.deepEqual(F.normalize(input), { compost: true, seedKit: true, journal: true });
+    assert.deepEqual(F.normalize(input), { compost: true, seedKit: true, journal: true, seasonMemory: true });
   }
   assert.equal(F.isOn({}, 'compost'), true);
   assert.equal(F.isOn(null, 'seedKit'), true);
@@ -20,17 +20,17 @@ test('an explicit off is honoured from settings or a features object', () => {
   assert.equal(F.isOn({ compost: false }, 'compost'), false);
   assert.equal(F.isOn({ features: { compost: false } }, 'seedKit'), true, 'other features stay on');
   assert.deepEqual(F.normalize({ features: { compost: false, journal: false, bogus: false } }),
-    { compost: false, seedKit: true, journal: false }, 'unknown keys are dropped');
+    { compost: false, seedKit: true, journal: false, seasonMemory: true }, 'unknown keys are dropped');
 });
 
 test('withFeature changes one flag, mutates nothing, and round-trips', () => {
-  const settings = { city: 'Somewhere', features: { compost: true, seedKit: true, journal: true }, piles: [{ id: 'p1' }] };
+  const settings = { city: 'Somewhere', features: { compost: true, seedKit: true, journal: true, seasonMemory: true }, piles: [{ id: 'p1' }] };
   const off = F.withFeature(settings, 'compost', false);
-  assert.deepEqual(off, { compost: false, seedKit: true, journal: true });
+  assert.deepEqual(off, { compost: false, seedKit: true, journal: true, seasonMemory: true });
   assert.equal(settings.features.compost, true, 'input is not mutated');
   assert.deepEqual(settings.piles, [{ id: 'p1' }], 'saved records are untouched');
   assert.deepEqual(F.withFeature({ features: off }, 'compost', true),
-    { compost: true, seedKit: true, journal: true }, 'turning it back on restores the default shape');
+    { compost: true, seedKit: true, journal: true, seasonMemory: true }, 'turning it back on restores the default shape');
   assert.deepEqual(F.withFeature(settings, 'not-a-feature', false), F.normalize(settings));
   assert.equal(F.isOn(settings, 'not-a-feature'), true, 'a typo never hides part of the app');
 });
@@ -80,17 +80,17 @@ test('today tasks drop compost jobs and compost advice when compost is off', () 
 });
 
 test('presets set every switch in one tap and report honestly', () => {
-  assert.deepEqual(F.applyPreset({}, 'basics'), { compost: false, seedKit: true, journal: false },
-    'basics keeps the seed kit and hides compost and the journal');
+  assert.deepEqual(F.applyPreset({}, 'basics'), { compost: false, seedKit: true, journal: false, seasonMemory: false },
+    'basics keeps the seed kit and hides compost, the journal and season memory');
   assert.deepEqual(F.applyPreset({ features: { compost: false } }, 'everything'),
-    { compost: true, seedKit: true, journal: true });
+    { compost: true, seedKit: true, journal: true, seasonMemory: true });
   assert.equal(F.presetOf({}), 'everything', 'the long-standing default reads as Everything');
   assert.equal(F.presetOf({ features: F.applyPreset({}, 'basics') }), 'basics');
-  assert.equal(F.presetOf({ features: { compost: false, seedKit: true, journal: true } }), 'custom',
+  assert.equal(F.presetOf({ features: { compost: false, seedKit: true, journal: true, seasonMemory: true } }), 'custom',
     'flipping one switch after a preset reads as custom, not as the preset');
   assert.deepEqual(F.applyPreset({ features: { compost: false } }, 'not-a-preset'),
-    { compost: false, seedKit: true, journal: true }, 'an unknown preset changes nothing');
-  const settings = { features: { compost: true, seedKit: true, journal: true }, piles: [{ id: 'p1' }] };
+    { compost: false, seedKit: true, journal: true, seasonMemory: true }, 'an unknown preset changes nothing');
+  const settings = { features: { compost: true, seedKit: true, journal: true, seasonMemory: true }, piles: [{ id: 'p1' }] };
   F.applyPreset(settings, 'basics');
   assert.equal(settings.features.compost, true, 'input is not mutated');
   assert.deepEqual(settings.piles, [{ id: 'p1' }], 'saved records are untouched');

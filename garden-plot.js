@@ -619,6 +619,22 @@ function overlayControls() {
     '<input id="gvp-shade-date" type="date" value="' + esc(currentShadeDate()) + '" onchange="gv7ShadeDateChange(this)"></span></div>';
 }
 
+/* Season-memory rotation warning for the picked variety in this bed.
+ * Warn-only: planting still works exactly as before. */
+function rotationLine(bed) {
+  var k = kit(), v = k && k.flat[pick];
+  if (!bed || !v || !window.GardenSeasonArchive) return '';
+  var warn = null;
+  try { warn = window.GardenSeasonArchive.rotationWarningFor(bed, { name: v.n, key: v.k }); } catch (e) {}
+  return warn ? '⚠ ' + warn.message : '';
+}
+function syncRotationLine(bed) {
+  var el = document.getElementById('gvp-rotation');
+  if (!el) return;
+  var text = rotationLine(bed);
+  el.textContent = text;
+  if (text) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
+}
 function options() {
   var k = kit();
   if (!k) return '';
@@ -1713,6 +1729,7 @@ function openPlot(bed) {
   h += '<div class="gvp-plantbar"><select id="gvp-variety" aria-label="Variety to plant">' + options() + '</select>' +
     '<button class="gxbtn primary" id="gvp-plan-btn" onclick="gv7Plan()">+ Plant</button>' +
     '<button class="gxbtn" id="gvp-undo-btn" onclick="gv7Undo()" disabled>Undo</button></div>';
+  h += '<p class="small gvp-rotation" id="gvp-rotation" aria-live="polite" hidden></p>';
   h += overlayControls();
   /* The planner sits directly under the pinned picker so the bed and its ghost
    * preview stay on screen while rows, columns and Auto-fill are set. */
@@ -1742,8 +1759,10 @@ function openPlot(bed) {
     if (pick >= 0 && pick < sel.options.length) sel.value = String(pick);
     sel.onchange = function () {
       pick = +this.value;
+      syncRotationLine(bed);
       if (selC != null && selR != null) selectCell(selC, selR, bed);
     };
+    syncRotationLine(bed);
   }
   var canvas = document.getElementById('gvp-canvas');
   if (canvas) {
