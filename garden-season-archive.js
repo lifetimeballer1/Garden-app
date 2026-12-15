@@ -311,7 +311,7 @@
       }
       /* Dismissible Nov–Jan Today card; basics preset never sees it. */
       var today = document.getElementById('today');
-      if (today && !document.getElementById('gsa-today-card')) {
+      if (today) {
         var s = S();
         var show = gs.shouldPrompt({
           now: new Date(),
@@ -322,7 +322,9 @@
           featureOn: featureOn(),
           preset: preset()
         });
-        if (show) {
+        var staleCard = document.getElementById('gsa-today-card');
+        if (!show && staleCard) staleCard.remove();
+        if (show && !staleCard) {
           var year = gs.wrapYearFor(new Date());
           var prompt = document.createElement('section');
           prompt.id = 'gsa-today-card';

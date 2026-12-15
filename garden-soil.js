@@ -37,6 +37,12 @@ function hostToast(s){if(typeof window.toast==='function')window.toast(s);else a
 function show(html){if(typeof window.gardenModalOpen==='function'){window.gardenModalOpen(html);return;}var modal=document.getElementById('modal'),sheet=document.getElementById('sheet');if(modal&&sheet){sheet.innerHTML=html;modal.classList.add('open');document.body.classList.add('modal-open');}}
 function closeSheet(){if(typeof window.gardenModalClose==='function'){window.gardenModalClose();return;}var modal=document.getElementById('modal');if(modal)modal.classList.remove('open');document.body.classList.remove('modal-open');}
 function refresh(){render();if(typeof window.render==='function')window.render();}
+/* Cross-tab / restore sync: adopt the stored soil records instead of
+ * overwriting another tab's (or a restore's) beds/compost with this tab's
+ * stale in-memory copy on the next save(). The two compost stores stay
+ * separate: this only ever touches the soil store. */
+window.gsReloadFromStorage=function(){state=load();refresh();};
+window.addEventListener('storage',function(e){if(e.key!==null&&e.key!==KEY)return;window.gsReloadFromStorage();});
 function el(id){return document.getElementById(id);}
 function field(label,id,type,value,extra){var attrs='';if(obj(extra))Object.keys(extra).forEach(function(k){attrs+=' '+k+'="'+esc(extra[k])+'"';});else if(extra)attrs=' '+extra;return '<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+esc(value||'')+'"'+attrs+'></div>';}
 function select(label,id,options,value){return '<div class="field"><label for="'+id+'">'+label+'</label><select id="'+id+'">'+options.map(function(o){return '<option value="'+esc(o)+'" '+(o===value?'selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select></div>';}
@@ -135,9 +141,9 @@ function seasonPanel(){
 }
 window.gsSeasonToggle=function(id){
  var p=seasonProfile();if(!state.seasonChecks[p.key])state.seasonChecks[p.key]={};
- state.seasonChecks[p.key][id]=!state.seasonChecks[p.key][id];save();render();
+ state.seasonChecks[p.key][id]=!state.seasonChecks[p.key][id];save();refresh();
 };
-window.gsSeasonReset=function(){var p=seasonProfile();if(confirm('Reset this month’s soil-preparation checklist?')){delete state.seasonChecks[p.key];save();render();}};
+window.gsSeasonReset=function(){var p=seasonProfile();if(confirm('Reset this month’s soil-preparation checklist?')){delete state.seasonChecks[p.key];save();refresh();}};
 var CROP_FAMILIES={tomato:'nightshade',bellpepper:'nightshade',serrano:'nightshade',eggplant:'nightshade',cucumber:'cucurbit',zucchini:'cucurbit',watermelon:'cucurbit',cantaloupe:'cucurbit',broccoli:'brassica',brussels:'brassica',cabbage:'brassica',cauliflower:'brassica',kale:'brassica',bokchoy:'brassica',bean:'legume',beet:'root',carrot:'root',radish:'root',onion:'allium',lettuce:'leafy',spinach:'leafy',celery:'leafy',strawberry:'berry',basil:'herb',corn:'grass'};
 function cropOptions(){var db=window.GV4&&Array.isArray(window.GV4.DB)?window.GV4.DB:[];return ['Not set'].concat(db.map(function(r){return r[0]+'|'+r[1];}));}
 function cropSelect(label,id,value){var opts=cropOptions();return '<div class="field"><label for="'+id+'">'+esc(label)+'</label><select id="'+id+'">'+opts.map(function(o){var v=o==='Not set'?'':o;return '<option value="'+esc(v)+'" '+(v===value?'selected':'')+'>'+(o==='Not set'?'Not set':esc(o.split('|')[1]))+'</option>';}).join('')+'</select></div>';}
@@ -234,7 +240,7 @@ window.gsSaveTest=function(){
  if(om!==null&&(om<0||om>100))return hostToast('Organic matter must be between 0 and 100%.');
  var record={id:'test-'+Date.now(),date:date,lab:val('gst-lab'),bed:val('gst-bed'),crop:val('gst-crop'),ph:ph,buffer:buffer,om:om,cec:val('gst-cec'),p:val('gst-p'),k:val('gst-k'),ca:val('gst-ca'),mg:val('gst-mg'),pRating:val('gst-p-rating'),kRating:val('gst-k-rating'),lime:val('gst-lime'),recommendations:val('gst-rec'),notes:val('gst-notes')};
  state.tests.push(record);
- save();closeSheet();render();hostToast('Soil test saved with its original lab recommendations.');
+ save();closeSheet();refresh();hostToast('Soil test saved with its original lab recommendations.');
 };
 window.gsTestHistory=function(){
  var a=state.tests.slice().sort(function(x,y){return (y.date||'').localeCompare(x.date||'');});
@@ -258,9 +264,9 @@ window.gsSaveBed=function(i){
  var northRaw=val('gsb-north'),north=['top','left','right','bottom'].indexOf(northRaw)>=0?northRaw:'top';
  var b={id:(i!==null&&state.beds[i]&&state.beds[i].id)||bid(),name:name.slice(0,80),kind:val('gsb-kind'),north:north,l:l,w:w,area:l*w,soil:val('gsb-soil').slice(0,100),crops:val('gsb-crops').slice(0,240),crop2:val('gsb-crop2'),crop1:val('gsb-crop1'),crop0:val('gsb-crop0'),cropNext:val('gsb-cropNext'),cropYear:new Date().getFullYear(),mulch:val('gsb-mulch')==='Yes',notes:val('gsb-notes').slice(0,1000)};
  if(i===null)state.beds.push(b);else {var oldName=state.beds[i]&&state.beds[i].name;if(oldName&&oldName!==b.name){['tests','inputs','manure'].forEach(function(k){state[k].forEach(function(x){if(x.bed===oldName)x.bed=b.name;});});if(typeof window.gxRenameBedRecords==='function')window.gxRenameBedRecords(oldName,b.name);if(typeof window.gv7RenameBed==='function')window.gv7RenameBed(b.id,oldName,b.name);}state.beds[i]=b;}
- save();gsBeds();
+ save();refresh();gsBeds();
 };
-window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.beds.splice(i,1);save();gsBeds();}};
+window.gsDeleteBed=function(i){if(confirm('Delete this bed profile?')){state.beds.splice(i,1);save();refresh();gsBeds();}};
 window.gsCalc=function(){
  var opts=state.beds.map(function(b){return '<option value="'+esc(b.name)+'">'+esc(b.name)+' ('+b.area.toFixed(1)+' sq ft)</option>';}).join('');
  show('<h3>'+lineIcon('plus')+'Amendment volume calculator</h3><p class="gs-muted">Calculates volume only—not a fertilizer recommendation. Choose a target depth based on your soil plan or local extension advice.</p>'+(opts?select('Use saved bed','gsc-bed',['Custom area'].concat(state.beds.map(function(b){return b.name;})),'Custom area'):'')+'<div class="gsgrid">'+field('Area (square feet)','gsc-area','number','100',{min:'0',step:'0.1'})+field('Layer depth (inches)','gsc-depth','number','1',{min:'0',step:'0.25'})+'</div><div class="gs-actions">'+btn('Calculate volume','gsCalcRun()',true)+'</div><div id="gsc-result" class="gs-note">Enter the bed area and planned layer depth.</div><div class="gs-actions">'+btn('Close','closeSheet()')+'</div>');
@@ -287,7 +293,7 @@ window.gsSaveInput=function(){
  var x={id:'input-'+Date.now(),material:val('gsi-type')+(val('gsi-name')?' — '+val('gsi-name'):''),amount:amount,unit:val('gsi-unit'),bed:val('gsi-bed'),date:val('gsi-date'),npk:val('gsi-npk'),notes:val('gsi-notes').slice(0,1500)};
  state.inputs.push(x);
  if(x.material.indexOf('Raw manure')===0){state.manure.push({id:'manure-'+Date.now(),material:val('gsi-name')?val('gsi-name')+' raw manure':'Raw manure',date:x.date,contact:'Soil-contact crop',bed:x.bed,notes:'Automatically added from Organic Input Log. Conservative 120-day interval selected; edit the Manure Safety Tracker if the applicable crop category differs. '+(x.notes||'')});}
- save();gsInputs();
+ save();refresh();gsInputs();
  if(x.material.indexOf('Raw manure')===0)hostToast('Raw manure logged and added to the safety tracker with a conservative 120-day interval.');
 };
 function gsCompost(){
@@ -300,7 +306,7 @@ window.gsCompostForm=function(){
 window.gsSaveCompost=function(){
  if(!val('gsc-name')||!val('gsc-start'))return hostToast('Enter a batch name and start date.');
  state.compost.push({id:'compost-'+Date.now(),name:val('gsc-name').slice(0,100),started:val('gsc-start'),materials:val('gsc-materials').slice(0,2000),status:val('gsc-status'),moisture:val('gsc-moist'),temp:'',turns:[],notes:[]});
- save();gsCompost();
+ save();refresh();gsCompost();
 };
 window.gsCompostUpdate=function(i){
  var c=state.compost[i];if(!c)return;
@@ -308,15 +314,15 @@ window.gsCompostUpdate=function(i){
 };
 window.gsSaveCompostUpdate=function(i){
  var c=state.compost[i];if(!c)return;
- c.status=val('gcu-status');var tempText=val('gcu-temp'),temp=tempText===''?null:Number(tempText);if(temp!==null&&(!Number.isFinite(temp)||temp<0||temp>200))return hostToast('Enter a compost temperature from 0 to 200°F.');c.temp=temp===null?'':String(temp);c.moisture=val('gcu-moist');
+ var tempText=val('gcu-temp'),temp=tempText===''?null:Number(tempText);if(temp!==null&&(!Number.isFinite(temp)||temp<0||temp>200))return hostToast('Enter a compost temperature from 0 to 200°F.');c.status=val('gcu-status');c.temp=temp===null?'':String(temp);c.moisture=val('gcu-moist');
  if(temp!==null){if(!Array.isArray(c.readings))c.readings=[];var now=new Date();c.readings.push({date:today(),time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),temp:temp,moisture:c.moisture});if(c.readings.length>100)c.readings=c.readings.slice(-100);}
  if(!Array.isArray(c.notes))c.notes=[];
  if(val('gcu-notes'))c.notes.push({date:today(),text:val('gcu-notes').slice(0,1000)});
  if(!Array.isArray(c.turns))c.turns=[];
  if(val('gcu-notes').toLowerCase().indexOf('turn')>=0)c.turns.push(today());
- save();gsCompost();
+ save();refresh();gsCompost();
 };
-window.gsCompostDelete=function(i){if(confirm('Delete this compost batch?')){state.compost.splice(i,1);save();gsCompost();}};
+window.gsCompostDelete=function(i){if(confirm('Delete this compost batch?')){state.compost.splice(i,1);save();refresh();gsCompost();}};
 function gsManure(){
  show('<h3>'+lineIcon('check')+'Manure safety tracker</h3><p class="gs-muted">For raw or untreated manure used on food crops, use conservative pre-harvest intervals: 120 days where the edible portion may contact soil, and 90 days where it does not. These are USDA National Organic Program intervals, not a substitute for current local rules or food-safety advice. Properly composted manure has different handling requirements.</p><div class="gs-actions">'+btn('＋ Record manure application','gsManureForm()',true)+'</div><div class="gs-list">'+(state.manure.length?state.manure.slice().sort(function(a,b){return (b.date||'').localeCompare(a.date||'');}).map(function(m){var wait=m.contact==='Soil-contact crop'?120:90,remain=Math.max(0,wait-daysSince(m.date));return '<div><div class="row"><b>'+esc(m.material)+'</b><span class="'+(remain?'gs-warn':'gs-good')+'">'+(remain?remain+' days remain':'interval elapsed')+'</span></div><div class="gs-muted">Applied '+esc(m.date)+' · '+esc(m.contact)+' · '+esc(m.bed||'No bed specified')+'</div><div class="gs-muted">'+esc(m.notes||'')+'</div></div>';}).join(''):'<div class="gs-empty">No raw manure applications recorded. If you use raw manure, log its date and bed to track harvest safety intervals.</div>')+'</div><div class="gs-actions">'+btn('Close','closeSheet()')+'</div>');
 }
@@ -327,7 +333,7 @@ window.gsManureForm=function(){
 window.gsSaveManure=function(){
  if(!val('gsm-date'))return hostToast('Enter the application date.');
  state.manure.push({id:'manure-'+Date.now(),material:val('gsm-type')+' raw manure',date:val('gsm-date'),contact:val('gsm-contact'),bed:val('gsm-bed'),notes:val('gsm-notes')});
- save();gsManure();
+ save();refresh();gsManure();
 };
 function exportData(){
  var blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),soil:state},null,2)],{type:'application/json'});
