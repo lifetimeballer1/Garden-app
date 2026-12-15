@@ -158,6 +158,10 @@ test('confirmed reset clears primary, soil and enhancement stores', async ({ pag
   }, { garden, enhancements, soil });
   await page.reload();
   await page.locator('.nav button[data-tab="more"]').click();
+  /* Reset still asks with confirm() (only backup import moved to a preview
+   * sheet), and Playwright auto-dismisses dialogs with no listener, which
+   * would cancel the reset this test means to confirm. */
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Reset local data' }).click();
 
   await expect.poll(() => page.evaluate(() => ({

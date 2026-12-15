@@ -122,8 +122,13 @@ test('Today puts frost, one action and its primary button above the fold', async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.goto('/');
-  await page.evaluate(weather => { window.S.weather = weather; window.S.lastWeather = Date.now(); window.save(); }, cachedWeather);
+  /* A set-up garden: a fresh install shows the first-run setup card between
+   * the frost banner and the first action, which is the onboarding layout,
+   * not the returning-gardener fold this test measures. Saving the fresh
+   * state as-is would persist setupDone:false and keep the card on reload. */
+  await page.evaluate(weather => { window.S.settings.setupDone = true; window.S.weather = weather; window.S.lastWeather = Date.now(); window.save(); }, cachedWeather);
   await page.reload();
+  await expect(page.locator('#first-run-setup')).toHaveCount(0);
   await expect(page.locator('#frost-banner')).toBeVisible();
   await expect(page.locator('#do-first')).toBeVisible();
   await expect(page.locator('#do-first .btn.primary')).toBeVisible();
