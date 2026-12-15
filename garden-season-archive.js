@@ -19,10 +19,11 @@
   function GS() { return window.GardenSeasons || null; }
   function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
   function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function jsArg(v) { return esc(JSON.stringify(String(v == null ? '' : v))); }
   function featureOn() {
     var s = S();
     return !window.GardenFeatures || window.GardenFeatures.isOn(s && s.settings, 'seasonMemory');
@@ -139,8 +140,8 @@
       GS().verdicts.map(function (v) {
         var on = current === v;
         return '<button type="button" class="gxbtn gsa-verdict' + (on ? ' primary' : '') +
-          '" data-vidx="' + idx + '" data-verdict="' + v + '" aria-pressed="' + on +
-          '" onclick="gsaVerdict(' + idx + ',\'' + v + '\')">' + v + '</button>';
+          '" data-vidx="' + idx + '" data-verdict="' + esc(v) + '" aria-pressed="' + on +
+          '" onclick="gsaVerdict(' + idx + ',' + jsArg(v) + ')">' + esc(v) + '</button>';
       }).join('') + '</span>';
   }
 

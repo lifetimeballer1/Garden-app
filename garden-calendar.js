@@ -165,7 +165,7 @@
     arr(events).forEach(function (e) {
       if (!e || !isValidISODate(e.date) || !str(e.summary).trim()) return;
       lines.push('BEGIN:VEVENT');
-      lines.push('UID:' + (str(e.uid).trim() ||
+      lines.push('UID:' + (str(e.uid).replace(/[\r\n]+/g, ' ').trim() ||
         'garden-ai-' + uidPart(e.summary) + '-' + e.date + '@garden-ai.local'));
       lines.push('DTSTAMP:' + stamp);
       lines.push('DTSTART;VALUE=DATE:' + e.date.replace(/-/g, ''));

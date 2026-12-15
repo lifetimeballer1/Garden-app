@@ -21,6 +21,7 @@ var gvpZoom = null;
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
   return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function jsArg(v) { return esc(JSON.stringify(String(v == null ? '' : v))); }
 function toast(x) { try { if (typeof window.toast === 'function') window.toast(x); } catch (e) {} }
 function saveH() { try { if (typeof window.save === 'function') window.save(); } catch (e) {} }
 function rer() { try { if (typeof window.render === 'function') window.render(); } catch (e) {} }
@@ -609,7 +610,7 @@ function overlayControls() {
   return '<div class="gvp-overlayrow" role="group" aria-label="Overlay">' +
     [['off', 'Off'], ['spacing', 'Spacing'], ['shade', 'Shade'], ['harvest', 'Harvest']].map(function (o) {
       return '<button type="button" class="gxbtn gvp-overlaybtn" id="gvp-overlay-' + o[0] +
-        '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(\'' + o[0] + '\')">' + o[1] + '</button>';
+        '" aria-pressed="' + (gvpOverlay === o[0]) + '" onclick="gv7OverlayMode(' + jsArg(o[0]) + ')">' + o[1] + '</button>';
     }).join('') +
     '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-out" onclick="gv7ZoomStep(0.8)" aria-label="Zoom out">−</button>' +
     '<button type="button" class="gxbtn gvp-zoombtn" id="gvp-zoom-in" onclick="gv7ZoomStep(1.25)" aria-label="Zoom in">+</button>' +
