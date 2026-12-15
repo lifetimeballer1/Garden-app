@@ -245,6 +245,22 @@ function gsBeds(){
 }
 window.gsBeds=gsBeds;
 window.gsBedNames=function(){return state.beds.map(function(b){return b.name;});};
+/* Hooks for the garden generator: bed writes go through this module so its
+   cached state (and the separate compost stores in the same payload) can
+   never be overwritten by a stale copy. Additive only; remove is used
+   solely to undo a generator-created bed in the same session. */
+window.gsAddBed=function(bed){
+ if(!obj(bed)||!bed.name||!(+bed.l>0)||!(+bed.w>0))return null;
+ if(state.beds.some(function(x){return String(x.name||'').trim().toLowerCase()===String(bed.name).trim().toLowerCase();}))return null;
+ var b=Object.assign({},bed,{id:bid(),area:(+bed.l)*(+bed.w)});
+ state.beds.push(b);save();render();
+ return b;
+};
+window.gsRemoveBed=function(id){
+ var before=state.beds.length;
+ state.beds=state.beds.filter(function(x){return x.id!==id;});
+ if(state.beds.length!==before){save();render();}
+};
 window.gsBedForm=function(i){
  var b=i==null?{}:state.beds[i]||{};
  var north=['top','left','right','bottom'].indexOf(b.north)>=0?b.north:'top';
