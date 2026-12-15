@@ -52,9 +52,9 @@ color-scheme:light;
 [data-theme="night"]{
 color-scheme:dark;
 --theme-color:#0E1411;--bg:#0E1411;--panel:#18231B;--panel2:#1F2C22;--panel-raise:#1E2B21;--panel-sunk:#0B120E;
---line:#3A4D3C;--line2:#4B5F4C;--line-hover:#647D62;--line-check:#4F6750;--line-soft:rgba(143,174,122,.20);
+--line:#3A4D3C;--line2:#4B5F4C;--line-hover:#647D62;--line-check:#5F7A5E;--line-soft:rgba(143,174,122,.20);
 --text:#F1EEE4;--text-soft:#C2CBBE;--muted:#A6B0A2;--toast-ink:#16201A;
---green:#8FAE7A;--green2:#B9D3A4;--green-deep:#B9D3A4;--gold:#E3B968;--blue:#7FBED2;--orange:#E3B968;--red:#E08A7E;--soil:#A98B72;
+--green:#8FAE7A;--green2:#B9D3A4;--green-deep:#B9D3A4;--gold:#E3B968;--blue:#7FBED2;--orange:#E3B968;--red:#E08A7E;--soil:#B89A7E;
 --red-soft:#F2B0A8;--orange-soft:#EFB877;
 --green-line:#4E6B4A;--orange-line:#77583C;--blue-line:#3F6570;--red-line:#6E423C;
 --btn-face:#1B2A1E;--btn-face-hover:#243629;--btn-primary-1:#B9D3A4;--btn-primary-2:#B9D3A4;--btn-primary-line:#B9D3A4;--btn-primary-1-hover:#C6DDB2;--btn-primary-2-hover:#C6DDB2;
@@ -457,6 +457,32 @@ input,select,textarea{font-size:16px}
 .task.done .check:after{content:'\2713';position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);color:var(--primary-contrast);font-size:15px;font-weight:700}
 .screen h2[tabindex="-1"]:focus,.screen h3[tabindex="-1"]:focus{outline:none}
 @media(prefers-reduced-motion:reduce){.task .check:before{transition:none}}
+/* Colour/contrast swarm (2026-12-15): text tokens already clear 4.5:1 on
+   every surface in both themes; these fix the places opacity, UA defaults
+   or hairline borders quietly dropped below it. Done/disabled state is
+   carried by the check, line-through and wording, never colour alone. */
+::placeholder{color:var(--muted);opacity:1}
+::selection{background:var(--gold);color:var(--primary-contrast)}
+.field input,.field select,.field textarea{border-color:var(--line-check)}
+.task.done{opacity:1}
+.task.done .name{color:var(--muted)}
+button:disabled,.btn:disabled,.gxbtn:disabled{opacity:1;color:var(--muted);background:var(--panel2);border-color:var(--line2);cursor:not-allowed}
+.crop-status.bad{color:var(--red-soft);border-color:var(--red-line)}
+.week-check{border-color:var(--line-check)}
+.feature-switch-track{border-color:var(--line-check)}
+.feature-switch-track::after{border-color:var(--line-check)}
+@media(prefers-contrast:more){:root{--muted:var(--text-soft);--line:var(--line2);--line2:var(--line-check)}}
+@media(forced-colors:active){
+.task .check:before,.week-check,.feature-switch-track,.feature-switch-track::after{border-color:CanvasText}
+.task.done .check:before{background:Highlight;border-color:Highlight}
+.task.done .check:after{color:HighlightText}
+.bar,.gs-progress{border:1px solid CanvasText}
+.bar i,.gs-progress span{background:Highlight}
+.dot{background:CanvasText;border:1px solid CanvasText}
+.dot.off{background:Canvas}
+.nav button.active{outline:2px solid Highlight;outline-offset:-2px}
+.crop-status,.tag,.gs-chip{border:1px solid CanvasText}
+}
 </style>
 </head>
 <body>
