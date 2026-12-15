@@ -128,6 +128,11 @@ function modal(html) {
 function toastMsg(x) {
   if (typeof window.toast === 'function') window.toast(x);
 }
+// Inline form error beside the field (host helper); toast only as fallback.
+function fieldErr(id, msg) {
+  if (typeof window.gardenFieldError === 'function') return window.gardenFieldError(id, msg);
+  toastMsg(msg); return false;
+}
 function rerender() {
   if (typeof window.render === 'function') { try { window.render(); } catch (e) { /* host render failed */ } }
 }
@@ -249,9 +254,9 @@ function harvestForm(record, prefill) {
   var note = h.notes != null ? h.notes : (h.c || '');
   var bed = h.bed || 'Whole garden';
   modal('<h3>'+lineIcon('leaf') + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
-    '<div class="field"><label>Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
+    '<div class="field"><label>Crop</label><input id="gh-crop" maxlength="120" autocomplete="off" autocapitalize="words" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
     '<div class="field"><label>Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="grid"><div class="field"><label>Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
+    '<div class="grid"><div class="field"><label>Harvest amount</label><input id="gh-amount" type="number" inputmode="decimal" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
     '<div class="field"><label>Unit</label><select id="gh-unit">' + units.map(function (x) { return '<option ' + (x === unit ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>' +
     '<div class="field"><label>Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
     '<div class="field"><label>Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
@@ -266,19 +271,19 @@ function logForm(kind) {
   if (kind === 'pests') {
     var tol = ['None - act now', 'Light damage', 'Some damage', 'Heavy damage'];
     modal('<h3>' + c[0] + '</h3>' +
-      '<div class="field"><label>' + esc(c[1]) + '</label><input id="gx1" placeholder="Aphids on kale, slug damage..."></div>' +
-      '<div class="field"><label>Severity (1-5)</label><input id="gx2" inputmode="numeric" placeholder="e.g. 2"></div>' +
+      '<div class="field"><label>' + esc(c[1]) + '</label><input id="gx1" maxlength="500" autocomplete="off" placeholder="Aphids on kale, slug damage..."></div>' +
+      '<div class="field"><label>Severity (1-5)</label><input id="gx2" inputmode="numeric" pattern="[1-5]" autocomplete="off" placeholder="e.g. 2"></div>' +
       '<div class="field"><label>Damage you will accept before acting</label><select id="gxtol">' +
       tol.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
+      '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3" maxlength="2000" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
       '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'pests\')">Save</button>' +
       '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
     return;
   }
-  modal('<h3>' + c[0] + '</h3><div class="field"><label>' + esc(c[1]) + '</label><input id="gx1"></div>' +
-    '<div class="field"><label>' + esc(c[2]) + '</label><input id="gx2"></div>' +
-    '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
+  modal('<h3>' + c[0] + '</h3><div class="field"><label>' + esc(c[1]) + '</label><input id="gx1" maxlength="500" autocomplete="off"></div>' +
+    '<div class="field"><label>' + esc(c[2]) + '</label><input id="gx2" maxlength="500" autocomplete="off"></div>' +
+    '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3" maxlength="2000"></textarea></div>' +
     '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'' + kind + '\')">Save</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
@@ -288,7 +293,7 @@ window.gxSaveLog = function (kind) {
   var a = document.getElementById('gx1'), b = document.getElementById('gx2'),
       c = document.getElementById('gx3'), d = document.getElementById('gxdate');
   var v = a ? a.value.trim() : '';
-  if (!v) { toastMsg('Enter the main detail first'); return; }
+  if (!v) { fieldErr('gx1', 'Enter the main detail first.'); return; }
   var note = c ? c.value.slice(0, 2000) : '';
   var tol = document.getElementById('gxtol');
   if (tol && tol.value) note = 'Tolerance: ' + tol.value + '. ' + note;
@@ -307,7 +312,10 @@ window.gxSaveHarvest = function (index) {
   var unit = document.getElementById('gh-unit').value;
   var date = document.getElementById('gh-date').value;
   var notes = document.getElementById('gh-notes').value.trim().slice(0, 2000);
-  if (!crop || !bed || !date || !Number.isFinite(amount) || amount <= 0 || harvestUnits().indexOf(unit) < 0) {
+  if (!crop) { fieldErr('gh-crop', 'Enter the crop you harvested.'); return; }
+  if (!Number.isFinite(amount) || amount <= 0) { fieldErr('gh-amount', 'Enter an amount above 0, like 2.5.'); return; }
+  if (!date) { fieldErr('gh-date', 'Pick the harvest date.'); return; }
+  if (!bed || harvestUnits().indexOf(unit) < 0) {
     toastMsg('Enter a crop, bed, date and positive amount with a valid unit.');
     return;
   }
@@ -447,10 +455,10 @@ window.gxSeeds = seedInventory;
 window.gxSeedAdd = function () {
   if (typeof window.closeSheet === 'function') window.gardenModalClose();
   setTimeout(function () {
-    modal('<h3>Add seed</h3><div class="field"><label>Crop / variety</label><input id="sn"></div>' +
-      '<div class="field"><label>Quantity</label><input id="sq"></div>' +
-      '<div class="field"><label>Seed year</label><input id="sy" type="number" value="' + new Date().getFullYear() + '"></div>' +
-      '<div class="field"><label>Notes</label><textarea id="sx"></textarea></div>' +
+    modal('<h3>Add seed</h3><div class="field"><label>Crop / variety</label><input id="sn" maxlength="200" autocomplete="off" autocapitalize="words" placeholder="e.g. Cherokee Purple tomato"></div>' +
+      '<div class="field"><label>Quantity</label><input id="sq" maxlength="100" autocomplete="off" placeholder="e.g. 2 packs, ~50 seeds"></div>' +
+      '<div class="field"><label>Seed year</label><input id="sy" type="number" inputmode="numeric" min="1990" max="' + (new Date().getFullYear() + 1) + '" step="1" value="' + new Date().getFullYear() + '"></div>' +
+      '<div class="field"><label>Notes</label><textarea id="sx" maxlength="1000"></textarea></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSeedSave()">Save</button>' +
       '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
   }, 0);
@@ -458,7 +466,7 @@ window.gxSeedAdd = function () {
 window.gxSeedSave = function () {
   var nEl = document.getElementById('sn');
   var name = nEl ? nEl.value.trim() : '';
-  if (!name) { toastMsg('Enter a crop or variety'); return; }
+  if (!name) { fieldErr('sn', 'Enter a crop or variety.'); return; }
   var q = document.getElementById('sq'), y = document.getElementById('sy'), x = document.getElementById('sx');
   X.seeds.push({ name: name.slice(0, 200), qty: q ? q.value.slice(0, 100) : '',
     year: y ? y.value.slice(0, 10) : '', notes: x ? x.value.slice(0, 1000) : '' });
