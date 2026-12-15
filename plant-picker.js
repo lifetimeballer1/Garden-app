@@ -31,6 +31,24 @@ function entries(){
  });
  return out;
 }
+/* Seed-inventory linkage: read the enhancements store read-only. Missing or
+ * unreadable inventory is null, which seedStatusFor reports as unknown —
+ * never as "no seeds". */
+function seedRecords(){
+ try{var x=JSON.parse(localStorage.getItem('garden-ai-enhancements-v1')||'null');
+  return x&&Array.isArray(x.seeds)?x.seeds:null}catch(e){return null}
+}
+function seedStatus(name,seeds){
+ if(!window.GardenCalendar)return null;
+ return window.GardenCalendar.seedStatusFor(name,seeds,{});
+}
+function seedBadge(name,seeds){
+ var st=seedStatus(name,seeds);
+ if(!st||st.status==='unknown')return '';
+ var text=st.status==='owned'?'Seeds: '+st.matches.filter(function(m){return !m.out}).map(function(m){return (m.qty||'recorded')+(m.year?' · '+m.year:'')}).join('; ')
+  :st.status==='out'?'Seeds recorded as out':'No seeds in inventory';
+ return '<div class="small pp-seeds">'+esc(text)+'</div>';
+}
 function seasonLabel(name){try{return window.GardenSeasonArchive?window.GardenSeasonArchive.verdictLabelFor(name):''}catch(e){return ''}}
 function seasonNote(e){try{return window.GardenSeasonArchive?window.GardenSeasonArchive.rotationNoteFor({name:e.name,key:e.key}):''}catch(err){return ''}}
 function isAdded(name){var s=S();return !!s&&(s.plants||[]).some(function(p){return String(p.name||'').trim().toLowerCase()===String(name||'').trim().toLowerCase()})}
@@ -46,8 +64,9 @@ function listHtml(es){
  var q=state.q.trim().toLowerCase();
  var rows=es.filter(function(e){return (state.cat==='All'||e.category===state.cat)&&(!q||e.name.toLowerCase().indexOf(q)>=0||e.category.toLowerCase().indexOf(q)>=0)});
  if(!rows.length)return '<div class="empty"><b>No plants match</b><p>Try another search or category.</p></div>';
+ var seeds=seedRecords();
  return rows.map(function(e){var have=isAdded(e.name),verdict=seasonLabel(e.name);
-  return '<div class="pp-row"><div class="pp-emoji">'+esc(e.emoji)+'</div><div class="pp-info"><b>'+esc(e.name)+'</b>'+(verdict?' <span class="small">'+esc(verdict)+'</span>':'')+'<div class="small">'+esc(e.summary)+'</div></div>'+
+  return '<div class="pp-row"><div class="pp-emoji">'+esc(e.emoji)+'</div><div class="pp-info"><b>'+esc(e.name)+'</b>'+(verdict?' <span class="small">'+esc(verdict)+'</span>':'')+'<div class="small">'+esc(e.summary)+'</div>'+seedBadge(e.name,seeds)+'</div>'+
    '<div class="pp-actions"><button type="button" class="btn" data-details="'+esc(e.key)+'">Details</button>'+
    '<button type="button" class="btn primary" data-add="'+esc(e.key)+'"'+(have?' disabled':'')+'>'+(have?'Added':'Add')+'</button></div></div>';
  }).join('');
@@ -90,6 +109,8 @@ function details(key){
     '<div class="metric"><span class="label">Water</span><b>'+esc(r[12])+'”/wk</b></div>'+
     '<div class="metric"><span class="label">Root depth</span><b>'+esc(r[3])+'”</b></div></div>';
  h+='<div class="card"><div class="label">Sowing window · zone '+esc(z)+'</div><p class="small">'+esc(when)+'</p></div>';
+ var seedSt=seedStatus(e.name,seedRecords());
+ if(seedSt)h+='<div class="card"><div class="label">Seeds</div><p class="small">'+esc(seedSt.label)+'</p></div>';
  if(verdict||rotation)h+='<div class="card"><div class="label">Season memory</div>'+(verdict?'<p class="small">'+esc(verdict)+'</p>':'')+(rotation?'<p class="small">'+esc(rotation)+'</p>':'')+'</div>';
  h+='<div class="card"><div class="label">Care notes</div><p class="small">'+esc(r[13]||'No notes saved.')+'</p>'+
     (seed&&seed.harv?'<p class="small"><b>Harvest:</b> '+esc(seed.harv)+'</p>':'')+

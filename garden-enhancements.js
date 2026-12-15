@@ -452,8 +452,16 @@ function seedInventory() {
   modal('<h3>'+lineIcon('seed')+'Seed Inventory</h3><p class="small">Track what you have before buying more.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSeedAdd()">＋ Add seed</button></div>' +
     '<div class="gxlist">' + (X.seeds.length ? X.seeds.map(function (x, i) {
-      return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || '') + '</span></div>' +
-        '<div class="small">' + esc(x.year || '') + ' · ' + esc(x.notes || '') + '</div>' +
+      var age = window.GardenCalendar ? window.GardenCalendar.seedAgeYears(x.year, new Date().getFullYear()) : null;
+      var ageText = age === null ? (x.year ? 'packet year ' + x.year : 'packet year not recorded')
+        : age === 0 ? "this year's seed (" + x.year + ')' : age + (age === 1 ? ' year' : ' years') + ' old (' + x.year + ')';
+      var planted = plants().some(function (pl) {
+        return window.GardenCalendar
+          ? window.GardenCalendar.normalizeName(pl && pl.name) === window.GardenCalendar.normalizeName(x.name)
+          : String(pl && pl.name || '').toLowerCase() === String(x.name || '').toLowerCase();
+      });
+      return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || 'quantity not recorded') + '</span></div>' +
+        '<div class="small">' + esc(ageText) + ' · ' + (planted ? 'in your garden plan' : 'not in your garden plan yet') + (x.notes ? ' · ' + esc(x.notes) : '') + '</div>' +
         '<button class="gxbtn" onclick="gxSeedDel(' + i + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No seeds tracked. Use Add seed above to record the varieties you have.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
@@ -672,6 +680,70 @@ window.gxCsv = function (kind) {
       toastMsg('Journal CSV exported');
     }
   } catch (e) { toastMsg('CSV export failed. Check storage access and try again.'); }
+};
+/* Calendar (.ics) + print season plan: export-only, dates the app only
+ * estimates stay labelled as estimates (garden-calendar.js). */
+function frostOpts() {
+  var host = S(), settings = (host && host.settings) || {};
+  var pair = null;
+  try {
+    if (window.GV4 && window.GV4.frostFor) pair = window.GV4.frostFor(settings.zone || '7b/8a');
+  } catch (e) { pair = null; }
+  if (!Array.isArray(pair)) return null;
+  return {
+    last: pair[0], first: pair[1],
+    lastIsOverride: !!settings.frostLast, firstIsOverride: !!settings.frostFirst
+  };
+}
+window.gxCalendar = function () {
+  try {
+    if (!window.GardenCalendar) throw new Error('calendar helpers unavailable');
+    var result = window.GardenCalendar.plantsToEvents(plants(), {
+      today: todayStr(), frost: frostOpts()
+    });
+    if (!result.events.length) {
+      toastMsg('Nothing to export yet: add a sowing or harvest date to a crop first.');
+      return;
+    }
+    downloadText('garden-season-' + todayStr() + '.ics',
+      window.GardenCalendar.buildIcs(result.events, {}), 'text/calendar');
+    toastMsg('Calendar exported: ' + result.events.length + ' events' +
+      (result.undated ? ' (' + result.undated + (result.undated === 1 ? ' crop' : ' crops') +
+        ' with no dates left out)' : ''));
+  } catch (e) { toastMsg('Calendar export failed. Check storage access and try again.'); }
+};
+window.gxPrintPlan = function () {
+  try {
+    if (!window.GardenCalendar) throw new Error('calendar helpers unavailable');
+    var host = S(), settings = (host && host.settings) || {};
+    var frost = frostOpts();
+    var rows = window.GardenCalendar.seasonPlanRows(plants());
+    var body = rows.length ? rows.map(function (r) {
+      var seed = window.GardenCalendar.seedStatusFor(r.name, X.seeds, {});
+      var seedText = seed.status === 'owned' || seed.status === 'out' ? seed.label
+        : seed.status === 'none-recorded' ? 'None in inventory — may need to order'
+        : 'Inventory not recorded (unknown)';
+      return '<tr><td><b>' + esc(r.name) + '</b>' + (r.bed ? '<br>' + esc(r.bed) : '') + '</td>' +
+        '<td>' + esc(r.stage) + '</td>' +
+        '<td>' + esc(r.sowDate || 'Not recorded') + '</td>' +
+        '<td>' + esc(r.harvestDate ? r.harvestDate + ' (estimate)' : 'Not recorded') + '</td>' +
+        '<td>' + esc(seedText) + '</td></tr>';
+    }).join('') : '<tr><td colspan="5">No crops in the garden yet. Add crops, then print the plan.</td></tr>';
+    var frostText = frost
+      ? ' Last frost ~' + frost.last + (frost.lastIsOverride ? ' (your date)' : ' (estimate)') +
+        ', first frost ~' + frost.first + (frost.firstIsOverride ? ' (your date)' : ' (estimate)') + '.'
+      : '';
+    var el = document.getElementById('season-print');
+    if (!el) { el = document.createElement('div'); el.id = 'season-print'; document.body.appendChild(el); }
+    el.innerHTML = '<h1>Garden season plan</h1><p>Zone ' + esc(settings.zone || '7b/8a') +
+      ' · printed ' + todayStr() + '.' + esc(frostText) +
+      ' Harvest dates are estimates; weather and the crop itself decide.</p>' +
+      '<table><thead><tr><th>Crop</th><th>Stage</th><th>Sow / plant</th>' +
+      '<th>Target first harvest</th><th>Seeds</th></tr></thead><tbody>' + body + '</tbody></table>';
+    var cleanup = function () { el.remove(); window.removeEventListener('afterprint', cleanup); };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+  } catch (e) { toastMsg('Print plan failed. Try again.'); }
 };
 window.gxBackupNudgeDismiss = function () {
   try {
