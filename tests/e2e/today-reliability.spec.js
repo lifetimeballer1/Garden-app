@@ -1,8 +1,15 @@
 const { test, expect } = require('@playwright/test');
 
+/* Tomorrow, so the cold night is always upcoming: the frost banner must
+ * never present a night that has already passed. */
+const isoDay = (offset) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
 const cachedWeather = {
   current: { temp: 51, code: 2 },
-  daily: { time: ['2026-12-03'], code: [2], hi: [55], lo: [31], rain: [0.9], prob: [80], et0: [0.1] },
+  daily: { time: [isoDay(1)], code: [2], hi: [55], lo: [31], rain: [0.9], prob: [80], et0: [0.1] },
   hourly: {}
 };
 

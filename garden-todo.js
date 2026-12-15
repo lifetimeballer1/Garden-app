@@ -268,8 +268,17 @@
     /* The next three evenings, plus the small hours of today. After 6 am today's low has already happened. */
     function upcomingNight(r) { return r.lo !== null && ((r.diff >= 1 && r.diff <= 3) || (r.diff === 0 && hour < NIGHT_END)); }
     var compostOn = !(ctx.features && ctx.features.compost === false);
+    /* Sowing reminders belong to the seed kit, watering jobs to the
+     * watering reminder switch. Off hides the jobs, never the records. */
+    var seedKitOn = !(ctx.features && ctx.features.seedKit === false);
+    var wateringOn = !(ctx.reminders && ctx.reminders.watering === false);
+    var frostOn = !(ctx.reminders && ctx.reminders.frost === false);
     var base = (Array.isArray(ctx.baseTasks) ? ctx.baseTasks : []).filter(function (t) {
-      return compostOn || !t || (String(t.tag || '').toUpperCase() !== 'COMPOST' && !/^compost-/.test(String(t.id || '')));
+      if (!t) return true;
+      var tag = String(t.tag || '').toUpperCase(), id = String(t.id || '');
+      if (!compostOn && (tag === 'COMPOST' || /^compost-/.test(id))) return false;
+      if (!wateringOn && (tag === 'WATER' || tag === 'CHECK' || /^(water|check)-/.test(id))) return false;
+      return true;
     });
     var out = [];
 
@@ -340,7 +349,7 @@
 
     /* 1. Cold risk. Covers the next three evenings; today's row only counts while it is
      *    still early morning, because a low earlier in the day has already happened. */
-    if (rows.length && active.length) {
+    if (frostOn && rows.length && active.length) {
       var nights = rows.filter(upcomingNight);
       var groups = {}, order = [];
       active.forEach(function (it) {
@@ -378,7 +387,7 @@
 
     /* 2. Heat. */
     var today0 = rows.filter(function (r) { return r.diff === 0 && r.hi !== null; })[0];
-    if (today0 && today0.hi >= HOT_DAY && active.length) {
+    if (wateringOn && today0 && today0.hi >= HOT_DAY && active.length) {
       add({
         id: 'heat', n: 'Hot day: ' + Math.round(today0.hi) + '°F expected',
         note: 'Forecast high of ' + Math.round(today0.hi) + '°F today, so soil dries faster than usual. Check the root zone this morning, mulch bare soil, and water only what is actually drying.',
@@ -389,9 +398,9 @@
 
     /* 3. Planned crops: start indoors, set out or sow, hold for frost, or "planted yet?". */
     var frostRow = rows.filter(function (r) { return upcomingNight(r) && r.lo <= TIERS.tender.warnAt; })[0];
-    var frostSoon = !!frostRow;
+    var frostSoon = frostOn && !!frostRow;
     var phases = { indoors: [], out: [], hold: [], planted: [] };
-    items.forEach(function (it) {
+    if (seedKitOn) items.forEach(function (it) {
       if (it.state !== 'planned') return;
       var sp = sowPlan(it, frost, today);
       if (!sp) return;
@@ -607,7 +616,12 @@
      *    so one list carries the advice and its reason. An insight that fits no
      *    task stays as one review task instead of disappearing. */
     (Array.isArray(ctx.insights) ? ctx.insights : []).filter(function (insight) {
-      return compostOn || !insight || !/^(compost-|wood-chip-|wood-pile-)/.test(String(insight.id || ''));
+      if (!insight) return true;
+      var id = String(insight.id || '');
+      if (!compostOn && /^(compost-|wood-chip-|wood-pile-)/.test(id)) return false;
+      if (!seedKitOn && id === 'sowing-window-open') return false;
+      if (!wateringOn && /^(crop-moisture-low|rain-forecast-hold|heat-water-demand)$/.test(id)) return false;
+      return true;
     }).forEach(function (insight) {
       if (!insight || typeof insight.id !== 'string' || typeof insight.title !== 'string') return;
       var tags = tagsFor(insight.id);
@@ -707,6 +721,7 @@
         return build({
           now: new Date(), plants: S.plants, beds: readBeds(), frost: frost, lookup: cropFor, baseTasks: baseTasks,
           features: S.settings && S.settings.features,
+          reminders: S.settings && S.settings.reminders,
           weather: { fresh: fresh, daily: S.weather && S.weather.daily },
           water: S.water, soilChecks: S.soilChecks, harvest: harvest, insights: insights,
           season: season,

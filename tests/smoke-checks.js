@@ -282,6 +282,19 @@ assert(html.includes('./garden-seasons.js') && html.includes('./garden-season-ar
   'the season-archive modules must load and be precached for offline use');
 assert(html.includes("featureToggleMarkup('seasonMemory')"),
   'Settings must offer the season-memory switch');
+/* In-app reminders: opt-out switches, dismissible frost/backup, honest stale. */
+assert(html.includes('./garden-reminders.js') && read('sw.js').includes('./garden-reminders.js'),
+  'the reminders module must load and be precached for offline use');
+assert(html.includes('id="reminder-settings"') || html.includes("id=\"reminder-settings\"") || html.includes('reminderSettingsMarkup()'),
+  'Settings must offer reminder switches');
+assert(html.includes('function frostDismiss(') && html.includes('function frostStaleDismiss(') &&
+  html.includes('frostBannerDismissedFor') && html.includes('backupReminderMarkup()'),
+  'frost and backup reminders on Today must be dismissible');
+assert(read('garden-reminders.js').includes('function frostWatch(') &&
+  read('garden-todo.js').includes('seedKitOn') && read('garden-todo.js').includes('wateringOn'),
+  'sowing and watering jobs must respect their switches');
+assert(!html.includes('rows.length+\' night') && !read('garden-reminders.js').includes('Notification'),
+  'no push notifications: reminders are in-app only');
 assert(read('garden-enhancements.js').includes('seasons: []') &&
   read('garden-enhancements.js').includes('window.gxSeasonStore'),
   'seasons must live in the enhancements store behind its bridge');
