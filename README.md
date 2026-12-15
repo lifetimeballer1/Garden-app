@@ -27,7 +27,7 @@ Tap Dry / Good / Wet on Today to record how a crop's root zone feels — a saved
 
 ## Backup and restore
 
-Your garden lives only on this device, so back it up: **More → Settings → Offline and records → Export full backup** writes one JSON file with the full record (plants, rain, watering, journal, soil, compost, seeds, archived seasons and settings). The app remembers when you last exported and gently nudges when records exist but no recent backup does. **Import backup** shows a preview first — exported date and record counts, current vs backup — before anything is replaced, and older backups still import. Harvest and journal also export as CSV. Backup files are **not encrypted**; keep them somewhere private. "Reset local data" in More clears this device only and does not touch exported files. See [PRIVACY.md](PRIVACY.md).
+Your garden lives only on this device, so back it up: **More → Settings → Offline and records → Export full backup** writes one JSON file with the full record (plants, rain, watering, journal, soil, compost, seeds, archived seasons and settings). The app remembers when you last exported and gently nudges when records exist but no recent backup does. **Import backup** shows a preview first — exported date and record counts, current vs backup — before anything is replaced, and older backups still import. Harvest and journal also export as CSV, sowing/planting/harvest-window/frost dates export as an .ics calendar (estimates labelled; undated crops are counted, not guessed), and there is a printable season plan. Seed inventory status — owned, recorded out, none recorded, or unknown — shows in the plant picker, plant details and the print plan. Backup files are **not encrypted**; keep them somewhere private. "Reset local data" in More clears this device only and does not touch exported files. See [PRIVACY.md](PRIVACY.md).
 
 ## Season archive and rotation memory
 
@@ -42,7 +42,7 @@ At season's end, wrap up from **More → Records** (or the dismissible Nov–Jan
 
 ## In development (not in the app yet)
 
-Open pull requests, not shipped: a garden-visuals refresh, an auto-layout engine that plans beds from your seed packs and garden size, installability/meta and performance passes, colour/contrast, forms and search improvements, and calendar/print export with seed-inventory linkage. Nothing in this README depends on them; they will be documented here when they merge.
+Open pull requests, not shipped: a garden-visuals refresh, an auto-layout engine that plans beds from your seed packs and garden size, installability/meta and performance passes, colour/contrast, forms and search improvements. Nothing in this README depends on them; they will be documented here when they merge.
 
 ## Tests
 
@@ -79,6 +79,7 @@ npm run test:e2e  # Playwright browser tests (needs `npm install` first)
 | `garden-plot.js` | Visual garden: beds drawn to scale, placements, spacing and keep-apart checks |
 | `garden-seasons.js` / `garden-season-archive.js` | Season archive, rotation memory and variety verdicts (pure engine + UI) |
 | `garden-context.js` / `garden-intelligence.js` / `garden-enhancements-v3.js` | Shared context, advice signals and enhancement modules |
+| `garden-calendar.js` | .ics calendar export, printable season plan, seed-inventory status |
 | `plant-picker.js` | Crop picker used by setup, Garden and the plot planner |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
