@@ -51,7 +51,7 @@ function zoneFrost(zone){zone=String(zone||'7b/8a').trim();if(FROST[zone])return
  * asking about the saved zone. Every engine reads frost through here. */
 function frostFor(zone){var pair=zoneFrost(zone);try{var st=window.S&&window.S.settings;if(st&&window.GardenLocation&&String(zone||st.zone||'7b/8a').trim()===String(st.zone||'7b/8a').trim()){var r=window.GardenLocation.resolve(st,pair);return [r.last,r.first]}}catch(e){}return pair}
 function addDays(mmdd,weeks,year){var y=year||new Date().getFullYear();var d=new Date(y+'-'+mmdd+'T12:00:00');if(isNaN(d))return null;d.setDate(d.getDate()+Math.round(weeks*7));return d}
-function fmtD(d){return d?d.toLocaleDateString('en-US',{month:'short',day:'numeric'}):'-'}
+function fmtD(d){return d?d.toLocaleDateString(window.GardenUnits?window.GardenUnits.locale():undefined,{month:'short',day:'numeric'}):'-'}
 function planFor(row,zone){var f=frostFor(zone),last=f[0];var o={lastFrost:last,firstFrost:f[1]};if(row[10]>=90){o.mode='direct';o.sowOut=fmtD(addDays(last,row[11]))}else{o.mode='indoor';o.sowIn=fmtD(addDays(last,-row[10]));o.sowOut=fmtD(addDays(last,row[11]))}return o}
 /* Generic inputs: works for fish/manure compost + anything else */
 var INPUTS=[

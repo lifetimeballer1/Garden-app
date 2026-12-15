@@ -50,6 +50,9 @@ assert(html.includes("bed.kind==='Grow bag'") && html.includes('function effecti
 assert(html.includes('./garden-location.js') && html.includes('function placeSearch(') && html.includes('id="placeQuery"'), 'friendly place lookup must load and render in Settings');
 assert(html.includes('id="frostLastInput"') && html.includes('frostLogToday'), 'editable frost dates and actual-frost logging must render in Settings');
 assert(html.includes('./garden-backup.js') && html.includes('id="last-backup"') && html.includes("gxCsv(\\'harvest\\')"), 'backup safety surface must load and render');
+assert(html.includes('./garden-units.js') && html.includes('id="unitsInput"') && html.includes('function unitsSave(') && html.includes('<html lang="en">'), 'units choice must load and render in Settings with an honest lang attribute');
+assert(read('sw.js').includes('./garden-units.js'), 'offline shell must precache the units module');
+assert(!html.includes("'en-US'") && !read('garden-todo.js').includes("'en-US'") && !read('garden-bed-verdict.js').includes("'en-US'"), 'dates must follow the device locale, not a hard-coded en-US');
 assert(html.includes('./garden-calendar.js') && html.includes('onclick="gxCalendar()"') && html.includes('onclick="gxPrintPlan()"') && html.includes('@media print') && html.includes('#season-print'), 'calendar/print export must load, render in More, and carry print CSS');
 assert(read('sw.js').includes('./garden-calendar.js'), 'offline shell must precache the calendar module');
 assert(read('plant-picker.js').includes('seedStatusFor') && read('garden-enhancements.js').includes('window.gxCalendar') && read('garden-enhancements.js').includes('window.gxPrintPlan'), 'seed linkage and calendar/print handlers must be wired');

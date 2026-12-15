@@ -215,7 +215,7 @@ function lastFrostMD(){try{if(window.GV4)return window.GV4.frostFor(zone())[0]}c
 function mdDate(md,y){var p=String(md||'04-05').split('-');return new Date(y,Number(p[0])-1,Number(p[1]),12,0,0,0)}
 function addDays(d,n){return new Date(d.getTime()+n*864e5)}
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function fmtD(d){return d?d.toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—'}
+function fmtD(d){return d?d.toLocaleDateString(window.GardenUnits?window.GardenUnits.locale():undefined,{month:'short',day:'numeric'}):'—'}
 /* Plan the upcoming season: once last frost is well behind us, show next spring's dates. */
 function seasonYear(){var now=new Date(),last=mdDate(lastFrostMD(),now.getFullYear());return (now-last)/864e5>45?now.getFullYear()+1:now.getFullYear()}
 function plan(x){var y=seasonYear(),last=mdDate(lastFrostMD(),y),out=addDays(last,Number(x.out||0)*7),sowIn=x.ind!=null?addDays(last,-Number(x.ind)*7):null,h0=addDays(out,x.dtm[0]),h1=addDays(out,x.dtm[1]),hEnd=addDays(h1,Number(x.hw||3)*7);return {year:y,last:last,sowIn:sowIn,out:out,h0:h0,h1:h1,hEnd:hEnd}}

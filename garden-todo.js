@@ -78,8 +78,9 @@
     var p = String(md || '04-05').split('-');
     return new Date(y, Number(p[0]) - 1, Number(p[1]), 12, 0, 0, 0);
   }
-  function fmtDay(d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
-  function fmtWeekday(d) { return d.toLocaleDateString('en-US', { weekday: 'short' }); }
+  function loc() { var u = typeof globalThis !== 'undefined' && globalThis.GardenUnits; return u ? u.locale() : undefined; }
+  function fmtDay(d) { return d.toLocaleDateString(loc(), { month: 'short', day: 'numeric' }); }
+  function fmtWeekday(d) { return d.toLocaleDateString(loc(), { weekday: 'short' }); }
   function slug(s) { return String(s == null ? '' : s).replace(/[^a-z0-9_-]/gi, '_'); }
   function isNum(v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }
   function listNames(list, max) {

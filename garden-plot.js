@@ -1796,7 +1796,7 @@ function bedList() {
   bs.forEach(function (b, i) {
     var d = dims(b);
     h += '<div class="tableline"><span><b>' + esc(b.name) + '</b><br><small>' + esc(b.kind || 'Bed') + ' · ' +
-      (+b.w).toFixed(1) + ' × ' + (+b.l).toFixed(1) + ' ft · ' + (d.cols * d.rows) + ' cells</small></span>' +
+      (window.GardenUnits ? window.GardenUnits.bedSize(b.w, b.l, S() && S().settings) : (+b.w).toFixed(1) + ' × ' + (+b.l).toFixed(1) + ' ft') + ' · ' + (d.cols * d.rows) + ' cells</small></span>' +
       '<button class="gxbtn" onclick="gv7Bed(' + i + ')">Open</button></div>';
   });
   h += '<div class="actions"><button class="gxbtn" onclick="gsBedForm()">+ Add bed</button>' +
