@@ -106,6 +106,7 @@ function num(x, fb) {
   var n = Number(x);
   return Number.isFinite(n) ? n : (fb === undefined ? 0 : fb);
 }
+function jsArg(v) { return esc(JSON.stringify(String(v == null ? '' : v))); }
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c;
@@ -202,12 +203,12 @@ function plantTimeline() {
       var m = X.plantsMeta[p.id] || {};
       return '<div><div class="row"><b>' + esc(p.emoji) + ' ' + esc(p.name) + '</b><span class="' +
         (num(p.moisture, 50) < 40 ? 'gxwarn' : 'gxgood') + '">' + num(p.moisture, 50) + '% moisture</span></div>' +
-        '<div class="field"><label>Growth stage</label><select id="gxstage-' + esc(p.id) + '">' +
+        '<div class="field"><label for="gxstage-' + esc(p.id) + '">Growth stage</label><select id="gxstage-' + esc(p.id) + '">' +
         ['Seedling', 'Transplant', 'Vegetative', 'Flowering', 'Fruit set', 'Harvest', 'Finished'].map(function (o) {
           return '<option' + (stageOf(p) === o ? ' selected' : '') + '>' + o + '</option>';
         }).join('') + '</select></div>' +
-        '<div class="field"><label>Expected first harvest</label><input id="gxharv-' + esc(p.id) + '" type="date" value="' + esc(m.harvest || '') + '"></div>' +
-        '<button class="gxbtn primary" onclick="gxSaveStage(\'' + esc(p.id) + '\')">Save ' + esc(p.name) + '</button></div>';
+        '<div class="field"><label for="gxharv-' + esc(p.id) + '">Expected first harvest</label><input id="gxharv-' + esc(p.id) + '" type="date" value="' + esc(m.harvest || '') + '"></div>' +
+        '<button class="gxbtn primary" onclick="gxSaveStage('+jsArg(p.id)+')">Save ' + esc(p.name) + '</button></div>';
     }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxSaveStage = function (id) {
@@ -249,12 +250,12 @@ function harvestForm(record, prefill) {
   var note = h.notes != null ? h.notes : (h.c || '');
   var bed = h.bed || 'Whole garden';
   modal('<h3>'+lineIcon('leaf') + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
-    '<div class="field"><label>Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
-    '<div class="field"><label>Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="grid"><div class="field"><label>Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
-    '<div class="field"><label>Unit</label><select id="gh-unit">' + units.map(function (x) { return '<option ' + (x === unit ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>' +
-    '<div class="field"><label>Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
-    '<div class="field"><label>Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
+    '<div class="field"><label for="gh-crop">Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
+    '<div class="field"><label for="gh-bed">Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="grid"><div class="field"><label for="gh-amount">Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
+    '<div class="field"><label for="gh-unit">Unit</label><select id="gh-unit">' + units.map(function (x) { return '<option ' + (x === unit ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="field"><label for="gh-date">Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
+    '<div class="field"><label for="gh-notes">Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveHarvest(' + (record ? X.harvest.indexOf(record) : -1) + ')">Save harvest</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
 }
@@ -266,20 +267,20 @@ function logForm(kind) {
   if (kind === 'pests') {
     var tol = ['None - act now', 'Light damage', 'Some damage', 'Heavy damage'];
     modal('<h3>' + c[0] + '</h3>' +
-      '<div class="field"><label>' + esc(c[1]) + '</label><input id="gx1" placeholder="Aphids on kale, slug damage..."></div>' +
-      '<div class="field"><label>Severity (1-5)</label><input id="gx2" inputmode="numeric" placeholder="e.g. 2"></div>' +
-      '<div class="field"><label>Damage you will accept before acting</label><select id="gxtol">' +
+      '<div class="field"><label for="gx1">' + esc(c[1]) + '</label><input id="gx1" placeholder="Aphids on kale, slug damage..."></div>' +
+      '<div class="field"><label for="gx2">Severity (1-5)</label><input id="gx2" inputmode="numeric" placeholder="e.g. 2"></div>' +
+      '<div class="field"><label for="gxtol">Damage you will accept before acting</label><select id="gxtol">' +
       tol.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
-      '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
+      '<div class="field"><label for="gx3">' + esc(c[3]) + '</label><textarea id="gx3" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
+      '<div class="field"><label for="gxdate">Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'pests\')">Save</button>' +
       '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
     return;
   }
-  modal('<h3>' + c[0] + '</h3><div class="field"><label>' + esc(c[1]) + '</label><input id="gx1"></div>' +
-    '<div class="field"><label>' + esc(c[2]) + '</label><input id="gx2"></div>' +
-    '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
-    '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
+  modal('<h3>' + c[0] + '</h3><div class="field"><label for="gx1">' + esc(c[1]) + '</label><input id="gx1"></div>' +
+    '<div class="field"><label for="gx2">' + esc(c[2]) + '</label><input id="gx2"></div>' +
+    '<div class="field"><label for="gx3">' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
+    '<div class="field"><label for="gxdate">Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'' + kind + '\')">Save</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
 }
@@ -447,10 +448,10 @@ window.gxSeeds = seedInventory;
 window.gxSeedAdd = function () {
   if (typeof window.closeSheet === 'function') window.gardenModalClose();
   setTimeout(function () {
-    modal('<h3>Add seed</h3><div class="field"><label>Crop / variety</label><input id="sn"></div>' +
-      '<div class="field"><label>Quantity</label><input id="sq"></div>' +
-      '<div class="field"><label>Seed year</label><input id="sy" type="number" value="' + new Date().getFullYear() + '"></div>' +
-      '<div class="field"><label>Notes</label><textarea id="sx"></textarea></div>' +
+    modal('<h3>Add seed</h3><div class="field"><label for="sn">Crop / variety</label><input id="sn"></div>' +
+      '<div class="field"><label for="sq">Quantity</label><input id="sq"></div>' +
+      '<div class="field"><label for="sy">Seed year</label><input id="sy" type="number" value="' + new Date().getFullYear() + '"></div>' +
+      '<div class="field"><label for="sx">Notes</label><textarea id="sx"></textarea></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSeedSave()">Save</button>' +
       '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
   }, 0);
