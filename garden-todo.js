@@ -88,7 +88,6 @@
     if (n <= cap) return list.slice(0, n - 1).join(', ') + ' and ' + list[n - 1];
     return list.slice(0, cap - 1).join(', ') + ' and ' + (n - cap + 1) + ' more';
   }
-  function plural(n, one, many) { return n === 1 ? one : (many || one + 's'); }
   function uniq(list) {
     var seen = {}, out = [];
     list.forEach(function (x) { if (x && !seen[x]) { seen[x] = 1; out.push(x); } });

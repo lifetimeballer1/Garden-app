@@ -7,7 +7,7 @@
  * Idempotent, additive, no saved-data migration. */
 (function(){'use strict';if(window.__gv6)return;window.__gv6=true;
 function S(){return (window.S&&typeof window.S==='object')?window.S:null}
-function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var esc=window.GardenUtil.esc;
 function saveH(){try{if(typeof window.save==='function')window.save()}catch(e){}}
 function rer(){try{if(typeof window.render==='function')window.render()}catch(e){}}
 function toast(x){try{if(typeof window.toast==='function')window.toast(x)}catch(e){}}
@@ -214,7 +214,7 @@ function zone(){var s=S();return (s&&s.settings&&s.settings.zone)||'7b/8a'}
 function lastFrostMD(){try{if(window.GV4)return window.GV4.frostFor(zone())[0]}catch(e){}return '04-05'}
 function mdDate(md,y){var p=String(md||'04-05').split('-');return new Date(y,Number(p[0])-1,Number(p[1]),12,0,0,0)}
 function addDays(d,n){return new Date(d.getTime()+n*864e5)}
-function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+var iso=window.GardenUtil.isoDate;
 function fmtD(d){return d?d.toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—'}
 /* Plan the upcoming season: once last frost is well behind us, show next spring's dates. */
 function seasonYear(){var now=new Date(),last=mdDate(lastFrostMD(),now.getFullYear());return (now-last)/864e5>45?now.getFullYear()+1:now.getFullYear()}

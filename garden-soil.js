@@ -11,7 +11,7 @@ var bidSeq = 0;
 var state = load();
 function base(){return {beds:[],tests:[],inputs:[],compost:[],manure:[],seasonChecks:{}};}
 function obj(x){return x&&typeof x==='object'&&!Array.isArray(x);}
-function arr(x){return Array.isArray(x)?x:[];}
+var arr=window.GardenUtil.arr;
 function bid(){bidSeq=(Number(bidSeq)||0)+1;return 'bed-'+Date.now().toString(36)+'-'+bidSeq.toString(36)+Math.random().toString(36).slice(2,6)}
 function load(){
   try {
@@ -29,9 +29,9 @@ function withIds(b){
   return b;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast('Could not save soil records. Export a backup or free device storage.');}}
-function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var esc=window.GardenUtil.esc;
 function n(x,d){var v=Number(x);return Number.isFinite(v)?v:d||0;}
-function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+var today=window.GardenUtil.todayStr;
 function daysSince(d){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d||''));if(!m)return 0;var t=Date.UTC(+m[1],+m[2]-1,+m[3]),now=new Date(),n=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());return Math.max(0,Math.floor((n-t)/86400000));}
 function hostToast(s){if(typeof window.toast==='function')window.toast(s);else alert(s);}
 function show(html){if(typeof window.gardenModalOpen==='function'){window.gardenModalOpen(html);return;}var modal=document.getElementById('modal'),sheet=document.getElementById('sheet');if(modal&&sheet){sheet.innerHTML=html;modal.classList.add('open');document.body.classList.add('modal-open');}}

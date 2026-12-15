@@ -18,11 +18,7 @@
 
   function GS() { return window.GardenSeasons || null; }
   function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
-  }
+  var esc = window.GardenUtil.esc;
   function featureOn() {
     var s = S();
     return !window.GardenFeatures || window.GardenFeatures.isOn(s && s.settings, 'seasonMemory');
@@ -62,11 +58,7 @@
   function toastMsg(x) { if (typeof window.toast === 'function') window.toast(x); }
   function rerender() { if (typeof window.render === 'function') { try { window.render(); } catch (e) {} } }
   function icon(name) { return typeof window.lineIcon === 'function' ? window.lineIcon(name) : ''; }
-  function todayStr() {
-    var d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
-      String(d.getDate()).padStart(2, '0');
-  }
+  var todayStr = window.GardenUtil.todayStr;
   function totalsText(crop) {
     var totals = Array.isArray(crop.harvestTotals) ? crop.harvestTotals : [];
     if (!totals.length) return 'no harvest logged';

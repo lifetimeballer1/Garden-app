@@ -21,8 +21,8 @@ function baseState() {
   return { fertilizer: [], amendments: [], pests: [], harvest: [], seeds: [],
            reminders: [], photos: [], journal: [], seasons: [], plantsMeta: {} };
 }
-function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
-function arr(x) { return Array.isArray(x) ? x : []; }
+var isObj = window.GardenUtil.isObj;
+var arr = window.GardenUtil.arr;
 /* Map a v2/v3 toolkit payload ({fertilizer,soil,pests,harvest,seeds,stages})
  * onto the consolidated schema. */
 function fromLegacy(g) {
@@ -108,13 +108,9 @@ function num(x, fb) {
   var n = Number(x);
   return Number.isFinite(n) ? n : (fb === undefined ? 0 : fb);
 }
-function jsArg(v) { return esc(JSON.stringify(String(v == null ? '' : v))); }
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c;
-  });
-}
-function todayStr() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+var esc = window.GardenUtil.esc;
+var jsArg = window.GardenUtil.jsArg;
+var todayStr = window.GardenUtil.todayStr;
 function daysAgoStr(n) { var d = new Date(); d.setDate(d.getDate() - Math.max(0, Number(n) || 0)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function S() { return (typeof window.S !== 'undefined' && isObj(window.S)) ? window.S : null; }
 function plants() {
