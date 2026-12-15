@@ -279,6 +279,13 @@ assert(read('garden-soil.js').includes('function compostOn()') &&
   read('garden-todo.js').includes('compostOn'),
   'every compost surface must respect the compost switch');
 
+/* Auto-layout generator engine: pure module, loaded and precached. */
+assert(html.includes('./garden-layout.js') && read('sw.js').includes('./garden-layout.js'),
+  'the auto-layout engine must load and be precached for offline use');
+assert(read('garden-layout.js').includes('generateFromKit') &&
+  !/localStorage|document\./.test(read('garden-layout.js').replace(/\/\*[\s\S]*?\*\//g, '')),
+  'the auto-layout engine must stay pure: no DOM, no storage');
+
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');
