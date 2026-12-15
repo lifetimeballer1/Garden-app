@@ -586,13 +586,21 @@ test('planned marks are hollow and the checks area says nothing is saved', async
   await page.locator('#gvp-plan-btn').click();
   await addWant(page, /carrot/i);
 
-  /* A ghost is a plan: dashed outline in the crop colour, like the legend says. */
+  /* A ghost is a plan, hollow like the legend says: a dashed outline in the
+   * crop colour (carrot orange) over a faded fill in the crop's leaf colour,
+   * never the solid canopy a planted mark gets. */
   const ghost = await page.locator('#gvp-svg .gvp-ghost').first().evaluate(el => ({
-    dash: getComputedStyle(el).strokeDasharray, stroke: el.getAttribute('stroke'), fill: el.getAttribute('fill')
+    dash: getComputedStyle(el).strokeDasharray,
+    fillOpacity: parseFloat(getComputedStyle(el).fillOpacity),
+    stroke: el.getAttribute('stroke'), fill: el.getAttribute('fill')
   }));
   expect(ghost.stroke).toBeTruthy();
-  expect(ghost.stroke).toBe(ghost.fill);
+  expect(ghost.fill).toBeTruthy();
+  expect(ghost.fill).not.toBe(ghost.stroke);
+  expect(ghost.fillOpacity).toBeGreaterThan(0);
+  expect(ghost.fillOpacity).toBeLessThan(1);
   expect(ghost.dash).toBeTruthy();
+  expect(ghost.dash).not.toBe('none');
 
   await expect(page.locator('#gvp-report')).toContainText('Preview:');
   await expect(page.locator('#gvp-report')).toContainText('Nothing is saved until you press Auto-fill');
