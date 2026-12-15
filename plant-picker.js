@@ -3,8 +3,8 @@
  * and the old library globals are replaced so every entry point opens this picker. */
 (function(){'use strict';if(window.__plantPicker)return;window.__plantPicker=true;
 function S(){return (window.S&&typeof window.S==='object')?window.S:null}
-function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function jsArg(s){return esc(JSON.stringify(String(s==null?'':s)))}
+var esc=window.GardenUtil.esc;
+var jsArg=window.GardenUtil.jsArg;
 function toast(x){try{if(typeof window.toast==='function')window.toast(x)}catch(e){}}
 function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else if(typeof window.openSheet==='function')window.openSheet(h)}catch(e){}}
 var CATS=['All','Fruiting','Leafy','Roots','Herbs','Legumes','Brassicas','Alliums','Small fruits','Other'];

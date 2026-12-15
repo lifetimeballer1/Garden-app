@@ -19,8 +19,7 @@ var gvpDrag = null, gvpSuppressTap = false;
 var gvpZoom = null;
 
 function S() { return (window.S && typeof window.S === 'object') ? window.S : null; }
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-  return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+var esc = window.GardenUtil.esc;
 function toast(x) { try { if (typeof window.toast === 'function') window.toast(x); } catch (e) {} }
 function saveH() { try { if (typeof window.save === 'function') window.save(); } catch (e) {} }
 function rer() { try { if (typeof window.render === 'function') window.render(); } catch (e) {} }
@@ -50,7 +49,7 @@ function undo() {
   syncUndoBtn();
   toast('Undone');
 }
-function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+var iso = window.GardenUtil.isoDate;
 function kit() { return window.GV6 || null; }
 
 function beds() {
@@ -133,7 +132,6 @@ function capFor(v) {
   var rg = rowGap(v);
   return { cols: Math.max(1, Math.floor(CELL / sp)), rows: Math.max(1, Math.floor(CELL / rg)) };
 }
-function slotCount(v) { var c = capFor(v); return c.cols * c.rows; }
 /* A slot is a one-inch point inside the cell, numbered y * 12 + x with both
  * coordinates 0 to 11. A 2" crop uses x = 0, 2, 4, ... so two small crops
  * share those points and can be interplanted one for one; the slot is fixed to
@@ -181,11 +179,6 @@ function freeSlotsIn(bed, c, r, v) {
     var cand = { name: v.n, plotKey: v.k, plotCell: [c, r], plotSlot: slot, plotSpacing: +v.sp };
     return !all.some(function (p) { return !!pairIssue(cand, p); });
   });
-}
-function sameVariety(p, v) {
-  if (!p || !v) return false;
-  if (p.plotKey && v.k) return p.plotKey === v.k;
-  return String(p.name || '').toLowerCase() === String(v.n).toLowerCase();
 }
 /* Older placements stored a slot in their own variety's grid; rewrite it as a
  * point in the cell once, so plants from either layout keep their place. */
@@ -593,18 +586,12 @@ function setOverlayMode(m) {
   }
 }
 window.gv7OverlayMode = setOverlayMode;
-window.gv7OverlayLegend = function (m) { return overlayLegend(m); };
 window.gv7ShadeDateChange = function (el) {
   var v = el && el.value;
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) gvpShadeDate = v;
   if (currentBed) refresh(currentBed);
   syncOverlayChrome();
 };
-window.gv7HarvestBucket = harvestBucket;
-window.gv7SunAt = sunAt;
-window.gv7SunVectors = sunVectors;
-window.gv7ShadeZones = shadeZones;
-window.gv7NorthOf = northOf;
 function overlayControls() {
   return '<div class="gvp-overlayrow" role="group" aria-label="Overlay">' +
     [['off', 'Off'], ['spacing', 'Spacing'], ['shade', 'Shade'], ['harvest', 'Harvest']].map(function (o) {
@@ -1998,7 +1985,6 @@ function togglePlan(open) {
 window.gv7Plan = function () { togglePlan(); };
 window.gv7Beds = bedList;
 window.gv7Bed = function (i) { var bs = beds(); if (bs[i]) openPlot(bs[i]); };
-window.gv7Plot = openPlot;
 window.gv7AddWant = function () {
   var bed = currentBed, k = kit();
   if (!bed || !k) return;

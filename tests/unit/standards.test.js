@@ -10,13 +10,10 @@ const root = path.join(__dirname, '..', '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const html = read('index.html');
 
-/* Pull the real esc/jsArg definitions out of index.html and evaluate them,
- * so the test exercises the shipped code, not a copy. */
+/* esc/jsArg live in garden-util.js, the one implementation the host
+ * page and every UI module alias; require the shipped code directly. */
 function loadJsArg() {
-  const escLine = (html.match(/const esc=[^\n]*/) || [])[0];
-  const argLine = (html.match(/const jsArg=[^\n]*/) || [])[0];
-  assert.ok(escLine && argLine, 'esc and jsArg must be defined in index.html');
-  return new Function(escLine + '\n' + argLine + '\nreturn jsArg;')();
+  return require(path.join(root, 'garden-util.js')).jsArg;
 }
 
 /* What the browser does with an attribute value before running the handler:
@@ -85,5 +82,5 @@ test('tap targets meet the 44px floor and reduced motion covers JS scrolling', (
 });
 
 test('service worker cache was bumped for the changed shell', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'garden-ai-v88';"));
+  assert.ok(read('sw.js').includes("const CACHE = 'garden-ai-v89';"));
 });

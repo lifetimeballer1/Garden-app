@@ -1,4 +1,4 @@
-const CACHE = 'garden-ai-v88';
+const CACHE = 'garden-ai-v89';
 const SHELL = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const SHELL = [
   './icon-192.png',
   './icon-512.png',
   './icon.svg',
+  './garden-util.js',
   './garden-features.js',
   './garden-location.js',
   './garden-backup.js',
@@ -55,10 +56,13 @@ async function page(req) {
     } catch {}
   }
   if (!r) return caches.match('./index.html');
-  // Cache-first HTML is fine offline, but never serve a stale
-  // no-JS shell: re-inject the toolkit loader if it is missing.
+  // Cache-first HTML is fine offline, but never serve a stale shell
+  // that predates the toolkit: re-inject the v3 rescue loader only
+  // when the enhancements module itself is missing. (The guard used
+  // to test for the v3 tag, which the current shell never carries,
+  // so the loader was injected into every navigation as a no-op.)
   let text = await r.text();
-  if (!text.includes('garden-enhancements-v3.js')) {
+  if (!text.includes('garden-enhancements.js')) {
     text = text.replace('</body>', '<script src="./garden-enhancements-v3.js"></script></body>');
   }
   return new Response(text, {

@@ -2,12 +2,12 @@
  * Winter in 7b/8a: no active crops needed. App shifts to: compost, plan, countdown.
  * Piles live in S.settings.piles so backup/export keeps working. Idempotent. */
 (function(){'use strict';if(window.__gv5)return;window.__gv5=true;
-function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function jsArg(s){return esc(JSON.stringify(String(s==null?'':s)))}
+var esc=window.GardenUtil.esc;
+var jsArg=window.GardenUtil.jsArg;
 function S(){return (window.S&&typeof window.S==='object')?window.S:null}
 function saveH(){try{window.save()}catch(e){}}function rer(){try{window.render()}catch(e){}}
 function toast(x){try{window.toast(x)}catch(e){}}
-function localDate(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else if(typeof window.openSheet==='function')window.openSheet(h)}catch(e){}}
+var localDate=window.GardenUtil.todayStr;function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else if(typeof window.openSheet==='function')window.openSheet(h)}catch(e){}}
 function frostLast(zone){try{if(window.GV4)return window.GV4.frostFor(String(zone||'7b/8a'))[0]}catch(e){}return '04-05'}
 function lastFrostDate(){var y=new Date().getFullYear();var z=(S()||{}).settings&&(S().settings.zone||'7b/8a')||'7b/8a';var d=new Date(y+'-'+frostLast(z)+'T12:00:00');if(d<new Date()&& (new Date()-d)/864e5>150)d=new Date((y+1)+'-'+frostLast(z)+'T12:00:00');return d}
 function daysTo(d){return Math.round((d-new Date())/864e5)}
@@ -32,10 +32,6 @@ function weeklyItems(){
  return items.slice(0,4).map(function(x){x.week=week;return x});
 }
 window.gv5WeekToggle=function(id){var s=S();if(!s)return;var w=weekStart();s.settings.weeklyGardenChecks=s.settings.weeklyGardenChecks||{};s.settings.weeklyGardenChecks[w]=s.settings.weeklyGardenChecks[w]||{};s.settings.weeklyGardenChecks[w][id]=!s.settings.weeklyGardenChecks[w][id];saveH();if(window.render)window.render()};
-function weeklyPanel(){
- var s=S(),w=weekStart(),done=s&&s.settings.weeklyGardenChecks&&s.settings.weeklyGardenChecks[w]||{},items=weeklyItems(),count=items.filter(function(x){return !!done[x.id]}).length;
- return '<div class="card" id="gv5-weekly"><div class="row"><div><div class="label">Your weekly garden priorities</div><b>'+count+' of '+items.length+' reviewed</b></div><span class="small">Week of '+esc(w)+'</span></div><div class="bar" style="margin:10px 0 12px"><i style="width:'+(items.length?count/items.length*100:0)+'%"></i></div>'+items.map(function(x){var checked=!!done[x.id];return '<div class="gs-season-task" style="display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);'+(checked?'opacity:.65':'')+'"><button class="btn" style="min-width:44px;min-height:44px;padding:7px" aria-label="'+(checked?'Mark incomplete':'Mark complete')+'" aria-pressed="'+checked+'" onclick="gv5WeekToggle(\''+x.id+'\')">'+(checked?'✓':'○')+'</button><div style="flex:1;min-width:0"><b>'+esc(x.title)+'</b><p class="small" style="margin:4px 0">'+esc(x.detail)+'</p><button class="btn" onclick="'+x.run+'">'+esc(x.action)+'</button></div></div>'}).join('')+'<p class="small" style="margin-top:10px">Your checklist resets each Monday.'+(compostOn()?' Compost actions are suggestions based on saved logs; inspect the pile before turning or watering.':'')+'</p></div>';
-}
 /* Do not predict compost readiness from age/turn counts alone. */
 function eta(p){var age=Math.max(0,Math.round((Date.now()-new Date((p.started||localDate())+'T12:00:00').getTime())/864e5));if(!isFinite(age))age=0;return {age:age,turns:(p.turns||[]).length,temp:p.temp==null||p.temp===''?NaN:Number(p.temp),moisture:Number(p.moisture||50)}}
 window.gv5Compost=function(){var ps=piles();var h='<h3>Compost piles</h3><p class="small">Wood chips are very carbon-rich; a finished blend needs nitrogen-rich materials, moisture and airflow. Age alone cannot predict readiness. Keep fresh chips as surface mulch, not mixed into vegetable-bed soil.</p>';if(!ps.length)h+='<div class="empty">No piles yet. Add your wood-chip pile.</div>';ps.forEach(function(p){var e=eta(p);h+='<div class="tableline"><span><b>'+esc(p.name)+'</b> <small>'+esc(p.started)+' &middot; '+e.age+' days old &middot; '+e.turns+' turns &middot; '+(Number.isFinite(e.temp)?e.temp+'°F':'temperature not logged')+' &middot; '+e.moisture+'% moisture</small>'+(Array.isArray(p.readings)&&p.readings.length?'<small>Recent center temps: '+p.readings.slice(-3).reverse().map(function(r){return esc(r.date)+' '+esc(r.time||'')+' '+esc(r.temp)+'°F'}).join(' · ')+'</small>':'')+'</span><button class="gxbtn" onclick="gv5Pile('+jsArg(p.id)+')">Open</button></div>'});h+='<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gv5Pile(\'\')">+ New pile</button><button class="gxbtn" onclick="gv5Guide()">Wood-chip guide</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';modal(h)};

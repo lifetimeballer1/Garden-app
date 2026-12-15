@@ -39,6 +39,7 @@ The work still needed before release (CI gating, functional gaps, accessibility,
 | File | Purpose |
 |---|---|
 | `index.html` | App UI + inline logic (single file, premium dark theme) |
+| `garden-util.js` | Shared pure helpers (HTML escaping, handler-argument encoding, local-date formatting); loaded first, aliased by the host page and UI modules — do not copy-paste `esc` back into a module |
 | `garden-enhancements*.js` | Command Center: growth, logs, alerts, seasonal overview and backups |
 | `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
 | `garden-seedkit.js` | The 40-variety seed-kit library, grouped by plant family with zone-based sow and harvest windows |
