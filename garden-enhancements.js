@@ -338,22 +338,75 @@ function harvestSummary(list) {
     '</div><p class="small">Totals include structured entries only. Different units are kept separate; older entries are not guessed or converted.</p>' :
     '<p class="small">Add structured harvest entries to see totals. Older harvest notes remain in your history.</p>';
 }
+/* Forgiving record search, same standard as the plant picker: case,
+ * diacritic and punctuation insensitive, every word must match, plurals
+ * stemmed. Queries are kept per list so a filtered view survives a delete. */
+var recordQueries = {};
+function searchNorm(v) { return String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function searchStem(w) { if (w.length > 4 && /ies$/.test(w)) return w.slice(0, -3) + 'y'; if (w.length > 4 && /oes$/.test(w)) return w.slice(0, -2); if (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1); return w; }
+function recordMatches(hay, q) { var h = searchNorm(hay); return searchNorm(q).split(' ').filter(Boolean).every(function (t) { return h.indexOf(searchStem(t)) >= 0; }); }
+function searchFieldHtml(id, label, placeholder, query, handler) {
+  return '<div class="field"><label for="' + id + '">' + esc(label) + '</label><div class="pp-searchrow">' +
+    '<input id="' + id + '" type="search" autocomplete="off" placeholder="' + esc(placeholder) + '" value="' + esc(query) + '" oninput="' + handler + '(this)">' +
+    '<button type="button" class="btn" id="' + id + '-clear" aria-label="Clear search" onclick="' + handler + 'Clear()"' + (query ? '' : ' hidden') + '>Clear</button></div></div>' +
+    '<p class="small pp-count" id="' + id + '-count" role="status"></p>';
+}
+function searchCountText(shown, total, noun, query) {
+  return 'Showing ' + shown + ' of ' + total + ' ' + noun + (total === 1 ? '' : 's') +
+    (String(query || '').trim() ? ' for “' + String(query).trim() + '”' : '');
+}
+function noMatchHtml(query, total, noun, clearHandler) {
+  return '<div class="empty"><b>No ' + noun + 's match “' + esc(String(query).trim()) + '”</b>' +
+    '<p>Your ' + total + ' saved ' + noun + (total === 1 ? ' is' : 's are') + ' still here — try fewer words or clear the search.</p>' +
+    '<button type="button" class="btn" onclick="' + clearHandler + '()">Clear search</button></div>';
+}
+function recordRowsHtml(kind, list) {
+  var q = recordQueries[kind] || '';
+  var rows = list.filter(function (x) {
+    return recordMatches([x.crop, x.a, x.b, x.c, x.bed, x.unit, x.date, x.notes].join(' '), q);
+  });
+  if (!rows.length) return noMatchHtml(q, list.length, 'record', 'gxRecordSearchClear');
+  return rows.map(function (x) {
+    var actualIndex = X[kind].indexOf(x);
+    var detail = kind === 'harvest' && x.amount != null
+      ? esc(x.amount) + ' ' + esc(x.unit || '') + ' · ' + esc(x.bed || 'Whole garden')
+      : esc(x.b || '') + (x.c ? ' · ' + esc(x.c) : '');
+    return '<div><div class="row"><b>' + esc(x.crop || x.a) + '</b><span class="small">' + esc(x.date) + '</span></div>' +
+      '<div class="small">' + detail + '</div>' +
+      (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
+      '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(' + jsArg(kind) + ',' + actualIndex + ')">Delete</button></div>';
+  }).join('');
+}
+function recordShownCount(kind, list) {
+  var q = recordQueries[kind] || '';
+  return list.filter(function (x) { return recordMatches([x.crop, x.a, x.b, x.c, x.bed, x.unit, x.date, x.notes].join(' '), q); }).length;
+}
+var currentRecordKind = '';
+function refreshRecordSearch() {
+  var kind = currentRecordKind;
+  var list = arr(X[kind]).slice().sort(function (a, b) { return num(b && b.ts) - num(a && a.ts); });
+  var box = document.getElementById('gx-record-list'), count = document.getElementById('gx-record-q-count'),
+      clear = document.getElementById('gx-record-q-clear');
+  if (box) box.innerHTML = list.length ? recordRowsHtml(kind, list) : '<div class="empty">No records yet. Log a harvest or add a garden observation to start your history.</div>';
+  if (count) count.textContent = list.length ? searchCountText(recordShownCount(kind, list), list.length, 'record', recordQueries[kind]) : '';
+  if (clear) clear.hidden = !(recordQueries[kind] || '');
+}
+window.gxRecordSearch = function (input) { recordQueries[currentRecordKind] = input.value; refreshRecordSearch(); };
+window.gxRecordSearchClear = function () {
+  recordQueries[currentRecordKind] = '';
+  var input = document.getElementById('gx-record-q'); if (input) { input.value = ''; input.focus(); }
+  refreshRecordSearch();
+};
 function records(kind, title, emoji) {
+  currentRecordKind = kind;
   var list = arr(X[kind]).slice().sort(function (a, b) { return num(b && b.ts) - num(a && a.ts); });
   modal('<h3>' + emoji + ' ' + esc(title) + '</h3><div class="actions">' +
-    '<button class="gxbtn primary" onclick="gxForm(\'' + kind + '\')">＋ Add record</button></div>' +
+    '<button class="gxbtn primary" onclick="gxForm(' + jsArg(kind) + ')">＋ Add record</button></div>' +
+    (list.length ? searchFieldHtml('gx-record-q', 'Search records', 'Crop, bed, a word from the note…', recordQueries[kind] || '', 'gxRecordSearch') : '') +
     (kind === 'harvest' ? harvestSummary(list) : '') +
-    '<div class="gxlist" style="margin-top:10px">' + (list.length ? list.map(function (x) {
-      var actualIndex = X[kind].indexOf(x);
-      var detail = kind === 'harvest' && x.amount != null
-        ? esc(x.amount) + ' ' + esc(x.unit || '') + ' · ' + esc(x.bed || 'Whole garden')
-        : esc(x.b || '') + (x.c ? ' · ' + esc(x.c) : '');
-      return '<div><div class="row"><b>' + esc(x.crop || x.a) + '</b><span class="small">' + esc(x.date) + '</span></div>' +
-        '<div class="small">' + detail + '</div>' +
-        (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
-        '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + actualIndex + ')">Delete</button></div>';
-    }).join('') : '<div class="empty">No records yet. Log a harvest or add a garden observation to start your history.</div>') + '</div>' +
+    '<div class="gxlist" id="gx-record-list" style="margin-top:10px"></div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
+  refreshRecordSearch();
 }
 window.gxRenameBedRecords = function (oldName, newName) {
   if (!oldName || !newName || oldName === newName) return;
@@ -448,15 +501,38 @@ window.gxDelete = function (k, i) {
 };
 
 /* ---------- seed inventory ---------- */
+function seedRowsHtml() {
+  var q = recordQueries.seeds || '';
+  var rows = X.seeds.map(function (x, i) { return { x: x, i: i }; })
+    .filter(function (r) { return recordMatches([r.x.name, r.x.qty, r.x.year, r.x.notes].join(' '), q); });
+  if (!rows.length) return noMatchHtml(q, X.seeds.length, 'seed', 'gxSeedSearchClear');
+  return rows.map(function (r) {
+    return '<div><div class="row"><b>' + esc(r.x.name) + '</b><span>' + esc(r.x.qty || '') + '</span></div>' +
+      '<div class="small">' + esc(r.x.year || '') + ' · ' + esc(r.x.notes || '') + '</div>' +
+      '<button class="gxbtn" onclick="gxSeedDel(' + r.i + ')">Delete</button></div>';
+  }).join('');
+}
+function refreshSeedSearch() {
+  var box = document.getElementById('gx-seed-list'), count = document.getElementById('gx-seed-q-count'),
+      clear = document.getElementById('gx-seed-q-clear'), q = recordQueries.seeds || '';
+  var shown = X.seeds.filter(function (x) { return recordMatches([x.name, x.qty, x.year, x.notes].join(' '), q); }).length;
+  if (box) box.innerHTML = X.seeds.length ? seedRowsHtml() : '<div class="empty">No seeds tracked. Use Add seed above to record the varieties you have.</div>';
+  if (count) count.textContent = X.seeds.length ? searchCountText(shown, X.seeds.length, 'seed', q) : '';
+  if (clear) clear.hidden = !q;
+}
+window.gxSeedSearch = function (input) { recordQueries.seeds = input.value; refreshSeedSearch(); };
+window.gxSeedSearchClear = function () {
+  recordQueries.seeds = '';
+  var input = document.getElementById('gx-seed-q'); if (input) { input.value = ''; input.focus(); }
+  refreshSeedSearch();
+};
 function seedInventory() {
   modal('<h3>'+lineIcon('seed')+'Seed Inventory</h3><p class="small">Track what you have before buying more.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSeedAdd()">＋ Add seed</button></div>' +
-    '<div class="gxlist">' + (X.seeds.length ? X.seeds.map(function (x, i) {
-      return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || '') + '</span></div>' +
-        '<div class="small">' + esc(x.year || '') + ' · ' + esc(x.notes || '') + '</div>' +
-        '<button class="gxbtn" onclick="gxSeedDel(' + i + ')">Delete</button></div>';
-    }).join('') : '<div class="empty">No seeds tracked. Use Add seed above to record the varieties you have.</div>') + '</div>' +
+    (X.seeds.length ? searchFieldHtml('gx-seed-q', 'Search seeds', 'Variety, year, a word from the notes…', recordQueries.seeds || '', 'gxSeedSearch') : '') +
+    '<div class="gxlist" id="gx-seed-list"></div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
+  refreshSeedSearch();
 }
 window.gxSeeds = seedInventory;
 window.gxSeedAdd = function () {
