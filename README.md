@@ -15,7 +15,34 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 
 ## Make it yours
 
-New gardens get a short setup on Today: location/zone, how much of the app to show ("Just the basics" keeps the seed kit and hides compost and the journal; "Everything" turns all three on), and adding a first crop. The setup card also states the deal plainly: free, no account, no ads, records stay on the device, works offline. After that, **More → Settings → Your garden** has on/off switches for optional features — compost, the seed kit and the field journal. Turning one off hides its cards, reminders and advice; it never deletes the saved records behind it, and turning it back on brings them back as they were. Existing gardens keep everything on by default.
+New gardens get a short setup on Today: location/zone, how much of the app to show ("Just the basics" keeps the seed kit and hides compost, the journal and season memory; "Everything" turns all four on), and adding a first crop. The setup card also states the deal plainly: free, no account, no ads, records stay on the device, works offline. After that, **More → Settings → Your garden** has on/off switches for optional features — compost, the seed kit, the field journal and season memory. Turning one off hides its cards, reminders and advice; it never deletes the saved records behind it, and turning it back on brings them back as they were. Existing gardens keep everything on by default.
+
+## Location and frost dates
+
+Setup and **More → Settings** accept a town or ZIP code (looked up with Open-Meteo only when you tap Find), device location, or exact coordinates under Advanced. Pick your USDA zone from the dropdown — the app does not guess it from your place, because it has no honest source for that. Both frost dates start as zone estimates and are yours to override; planting windows, the calendar, the soil season and the winter plan all follow your dates. "Last frost passed" / "First frost happened" logging suggests next year's date from what you actually saw. Forecast frost warnings are separate: they use the 10-day Open-Meteo forecast for your saved coordinates, are labelled stale after 36 hours, and never claim the season is frost-safe.
+
+## Watering
+
+Tap Dry / Good / Wet on Today to record how a crop's root zone feels — a saved observation, not a sensor reading. The watering engine combines your soil taps, watering history, logged rain (counted day by day, never double-counted on the day you watered or tapped), forecast rain, growth stage, and the bed's soil type, container/grow-bag and mulch settings. Each Water row and watering task says why. With no tap and no watering history the app asks you to check the soil instead of inventing a score; missing or stale data is shown as unknown, never as a good reading.
+
+## Backup and restore
+
+Your garden lives only on this device, so back it up: **More → Settings → Offline and records → Export full backup** writes one JSON file with the full record (plants, rain, watering, journal, soil, compost, seeds, archived seasons and settings). The app remembers when you last exported and gently nudges when records exist but no recent backup does. **Import backup** shows a preview first — exported date and record counts, current vs backup — before anything is replaced, and older backups still import. Harvest and journal also export as CSV, sowing/planting/harvest-window/frost dates export as an .ics calendar (estimates labelled; undated crops are counted, not guessed), and there is a printable season plan. Seed inventory status — owned, recorded out, none recorded, or unknown — shows in the plant picker, plant details and the print plan. Backup files are **not encrypted**; keep them somewhere private. "Reset local data" in More clears this device only and does not touch exported files. See [PRIVACY.md](PRIVACY.md).
+
+## Season archive and rotation memory
+
+At season's end, wrap up from **More → Records** (or the dismissible Nov–Jan card on Today): what grew in each bed, harvest totals pre-filled from the log, and an optional great/ok/skip verdict per variety, frozen as an archive. Confirming deletes nothing; clearing finished plants is a separate, off-by-default choice. Next season the plot planner warns — never blocks — before a plant family repeats in the same bed, and the variety picker shows last year's verdicts. Custom crops keep an honest unknown family and never trigger rotation warnings. The season-memory switch hides all of it while keeping the archives.
+
+## Honest limits
+
+- No account, no cloud, no sync: records are in this browser's local storage on this device. Clearing site data without a backup loses them.
+- Weather and place lookup are the only network calls, and only to Open-Meteo; everything else works offline. A `file://` open has no service worker (see PWA notes below).
+- Dates, spacing, neighbour pairings and watering calls are planning estimates from zone averages, variety data and your logs — the seed packet, your soil and your eyes take precedence.
+- Moisture values are your saved taps and logs, not live sensor readings. The app does not diagnose pests or disease from photos.
+
+## In development (not in the app yet)
+
+Open pull requests, not shipped: a garden-visuals refresh, an auto-layout engine that plans beds from your seed packs and garden size, installability/meta and performance passes, colour/contrast, forms and search improvements. Nothing in this README depends on them; they will be documented here when they merge.
 
 ## Tests
 
@@ -26,7 +53,7 @@ npm run test:e2e  # Playwright browser tests (needs `npm install` first)
 
 ## Release plan
 
-The work still needed before release (CI gating, functional gaps, accessibility, store metadata, privacy note and the release checklist) is in [docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md).
+[docs/RELEASE_PLAN.md](docs/RELEASE_PLAN.md) is the historical release plan; its CI, privacy and functional-gap steps have largely landed since it was written, so treat its status claims as dated. Current changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## PWA / offline notes
 
@@ -38,7 +65,7 @@ The work still needed before release (CI gating, functional gaps, accessibility,
 
 | File | Purpose |
 |---|---|
-| `index.html` | App UI + inline logic (single file, premium dark theme) |
+| `index.html` | App UI + inline logic (single file, daylight/night themes) |
 | `garden-enhancements*.js` | Command Center: growth, logs, alerts, seasonal overview and backups |
 | `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
 | `garden-seedkit.js` | The 40-variety seed-kit library, grouped by plant family with zone-based sow and harvest windows |
@@ -47,11 +74,20 @@ The work still needed before release (CI gating, functional gaps, accessibility,
 | `garden-location.js` | Place lookup shaping and your own frost dates (overrides + actual-frost log) |
 | `garden-backup.js` | Backup preview counts, CSV export shaping, backup-nudge timing |
 | `garden-bed-verdict.js` | One-glance per-bed verdict — workable, covered, fed, compost, manure — from saved records only; missing data stays unknown |
+| `garden-watering.js` | Watering engine: soil taps, watering history, logged/forecast rain, soil/container/mulch factors, with a stated why |
+| `garden-todo.js` | Season- and location-aware Today task list, ranked, each task stating its reason |
+| `garden-plot.js` | Visual garden: beds drawn to scale, placements, spacing and keep-apart checks |
+| `garden-seasons.js` / `garden-season-archive.js` | Season archive, rotation memory and variety verdicts (pure engine + UI) |
+| `garden-context.js` / `garden-intelligence.js` / `garden-enhancements-v3.js` | Shared context, advice signals and enhancement modules |
+| `garden-calendar.js` | .ics calendar export, printable season plan, seed-inventory status |
+| `plant-picker.js` | Crop picker used by setup, Garden and the plot planner |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |
 | `icon-192.png` / `icon-512.png` / `icon.svg` | Install + home-screen icons |
 
 ## Manual test
+
+Historical checks kept for regression reference; service-worker cache versions named below are as of writing — the current cache is in `sw.js`.
 
 1. `node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'));console.log('manifest OK')"` — manifest parses.
 2. `node --check sw.js && echo "sw.js OK"` — worker syntax valid.
@@ -297,7 +333,7 @@ Manual checks: log a pest with tolerance "Some damage" and confirm the saved rec
 ### Soil-tap check and watering engine v2
 
 - Today now opens with a soil check: tap Dry, Good or Wet for each growing crop to record how the root zone feels. The newest tap shows as a chip for 24 hours, taps older than 30 days are pruned, and planned crops are not listed. Checks are saved observations, not sensor readings; they are stored additively as `soilChecks` (existing saved gardens without the key load with an empty list) and ride along in full backups.
-- A watering engine (`garden-watering.js`) now advises plant status and Today tasks for crops that have a soil tap or a watering history: the freshest tap decays day by day, and forecast rain, growth stage and soil type moderate the call. Crops with neither a tap nor a watering history keep the existing behaviour, and the older score remains the fallback if the engine is unavailable. Honest limits: the engine uses a generic dry threshold of 45, the app currently runs loam-default (the engine accepts a soilType, but the app does not pass one yet), and container/mulch factors only apply when a plant record carries those fields, which live plants do not yet model.
+- A watering engine (`garden-watering.js`) now advises plant status and Today tasks for crops that have a soil tap or a watering history: the freshest tap decays day by day, and forecast rain, growth stage and soil type moderate the call. Crops with neither a tap nor a watering history keep the existing behaviour, and the older score remains the fallback if the engine is unavailable. Honest limits: the engine uses a generic dry threshold of 45. (Update: logged rain, bed soil type, container/grow-bag and bed mulch are now wired in — see Watering above and the changelog.)
 - Cache bumped to `garden-ai-v57`.
 
 Manual checks (soil tap): on Today, tap Dry for a growing crop and confirm the chip appears, survives a reload, and is stored with plant, time and level; confirm a planned crop has no row; with no taps and no watering history, confirm crops still show the existing check-soil prompts and no invented Water task; log a watering and confirm status follows the engine; restore a pre-soilChecks backup and confirm the garden loads normally.
