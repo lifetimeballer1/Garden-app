@@ -1,30 +1,49 @@
-const CACHE = 'garden-ai-v85';
+const CACHE = 'garden-ai-v86';
+// Critical shell: cached atomically on install. index.html is stored once;
+// navigations to the site root are served this same entry (see page()),
+// so precaching the root URL too would only duplicate ~141 KB.
+// icon-512.png is install artwork, not shell: the browser fetches it when
+// installing (online) and the fetch handler runtime-caches it if requested.
+// The old v3 loader shim is no longer precached or injected: index.html
+// loads garden-enhancements.js directly, so the shim only cost an extra
+// request per load. The file stays in the repo for older service workers.
 const SHELL = [
-  './',
   './index.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './icon.svg',
   './garden-features.js',
   './garden-location.js',
   './garden-backup.js',
   './garden-enhancements.js',
-  './garden-enhancements-v3.js','./garden-v4.js','./garden-v5.js','./garden-seedkit.js','./plant-picker.js',
+  './garden-v4.js',
+  './garden-v5.js',
+  './garden-seedkit.js',
+  './plant-picker.js',
   './garden-plot.js',
   './garden-soil.js',
   './garden-bed-verdict.js',
   './garden-watering.js',
   './garden-context.js',
   './garden-intelligence.js',
-  './garden-todo.js',
+  './garden-todo.js'
+];
+// Optional shell assets: a font/icon/manifest failure must not block the
+// whole install. Anything missed here is runtime-cached on first use, and
+// the app renders with fallback fonts/icons if it is still missing offline.
+const OPTIONAL = [
+  './manifest.json',
+  './icon-192.png',
+  './icon.svg',
   './fonts/bitter-latin-wght-normal.woff2',
   './fonts/public-sans-latin-wght-normal.woff2'
 ];
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then(async c => {
+        await c.addAll(SHELL);
+        await Promise.allSettled(OPTIONAL.map(u => c.add(u)));
+      })
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -40,27 +59,26 @@ self.addEventListener('message', e => {
   if (e.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
+// Cache-first navigation: serve the precached shell as-is. No text decode
+// or string surgery per load; freshness comes from the CACHE version bump
+// plus the in-app update banner, as before.
 async function page(req) {
-  let r = await caches.match(req, { ignoreSearch: true });
-  if (!r) {
-    try {
-      r = await fetch(req);
-      if (r && r.ok) {
-        const c = await caches.open(CACHE);
-        c.put(req, r.clone());
-      }
-    } catch {}
+  const cached = await caches.match(req, { ignoreSearch: true })
+    || await caches.match('./index.html');
+  if (cached) return cached;
+  try {
+    const r = await fetch(req);
+    if (r && r.ok) {
+      const c = await caches.open(CACHE);
+      c.put('./index.html', r.clone());
+    }
+    return r;
+  } catch {
+    return (await caches.match('./index.html')) || new Response(
+      '<!doctype html><title>Garden AI</title><p>Garden AI is offline and not cached yet. Reconnect once to finish installing.</p>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+    );
   }
-  if (!r) return caches.match('./index.html');
-  // Cache-first HTML is fine offline, but never serve a stale
-  // no-JS shell: re-inject the toolkit loader if it is missing.
-  let text = await r.text();
-  if (!text.includes('garden-enhancements-v3.js')) {
-    text = text.replace('</body>', '<script src="./garden-enhancements-v3.js"></script></body>');
-  }
-  return new Response(text, {
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
-  });
 }
 
 self.addEventListener('fetch', e => {
@@ -84,7 +102,7 @@ self.addEventListener('fetch', e => {
             caches.open(CACHE).then(c => c.put(e.request, copy));
           }
           return r;
-        }).catch(() => caches.match('./index.html'))
+        })
     )
   );
 });

@@ -279,6 +279,23 @@ assert(read('garden-soil.js').includes('function compostOn()') &&
   read('garden-todo.js').includes('compostOn'),
   'every compost surface must respect the compost switch');
 
+// Performance (swarm): lean precache, no per-navigation HTML surgery,
+// both critical fonts preloaded. See sw.js comments for the rationale.
+const swSource = read('sw.js');
+assert(swCacheMatch && Number(swCacheMatch[1]) >= 86,
+  'service worker cache must be bumped to v86 or later for the leaner shell');
+assert(!/'\.\/'/.test(swSource),
+  'precache must not duplicate index.html under the root URL');
+assert(!/'\.\/icon-512/.test(swSource),
+  'install artwork (icon-512) must not be precached as shell');
+assert(!swSource.includes('</body>') && !swSource.includes('enhancements-v3'),
+  'service worker must not inject the v3 loader shim into served pages');
+assert(swSource.includes('Promise.allSettled') && swSource.includes('OPTIONAL'),
+  'optional shell assets must not block service-worker install');
+assert(html.includes('rel="preload" href="./fonts/bitter-latin-wght-normal.woff2"') &&
+  html.includes('rel="preload" href="./fonts/public-sans-latin-wght-normal.woff2"'),
+  'both critical fonts (display and body) must be preloaded');
+
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');
