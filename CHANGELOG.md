@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Forms: validation errors now sit beside the field that needs fixing (announced, focused, cleared as you type) instead of only flashing as a toast — plant name, journal observation, rain amount/date, town/ZIP search, harvest crop/amount/date, seed variety, and record detail. Blank or out-of-range latitude/longitude and blank rainfall are errors now, never silently saved as 0. Every number field asks for the right phone keyboard (decimal for amounts/pH/coordinates, numeric for counts/years), search fields get a search key, and text fields carry length caps matching what is saved. Seed quantity stays free text ("2 packs") with an example. Service worker cache: garden-ai-v87 (merged with the standards slice, which also claimed v86).
+
 - First run says the quiet part: free, no account, no ads, records stay on this device, works offline (only weather/place lookup leaves the device, when asked). Setup and More → Settings → Your garden also offer one-tap presets — "Just the basics" (seed kit on, compost and journal hidden) or "Everything" — and show "custom" honestly once a switch is flipped by hand. Presets only set the switches; saved records are never deleted. Service worker cache: garden-ai-v85.
 
 - The bed looks like a bed: warm topsoil instead of a near-black slab (the furrow texture is now a soft overlay, not an opaque fill), lighter wood frame with corner posts, theme-aware grid and rulers, solid cream-rimmed plant markers, and a readable empty-bed hint. Service worker cache: garden-ai-v84.
