@@ -46,6 +46,7 @@ The work still needed before release (CI gating, functional gaps, accessibility,
 | `garden-features.js` | Optional-feature switches (compost, seed kit, journal); defaults on, records preserved when off |
 | `garden-location.js` | Place lookup shaping and your own frost dates (overrides + actual-frost log) |
 | `garden-backup.js` | Backup preview counts, CSV export shaping, backup-nudge timing |
+| `garden-sun.js` | Pure sun/shade engine (sun position, shadow zones, shade warnings) extracted from the plot; host state is passed in |
 | `garden-bed-verdict.js` | One-glance per-bed verdict — workable, covered, fed, compost, manure — from saved records only; missing data stays unknown |
 | `manifest.json` | PWA identity + icons |
 | `sw.js` | Offline shell + cache management |

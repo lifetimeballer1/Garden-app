@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Code modularity: the sun/shade engine moved out of the visual-bed module into a pure, unit-tested `garden-sun.js` (same numbers, same shade warnings — pinned by golden-value tests), and new guard tests pin the module boundaries: pure engines stay DOM/storage-free and Node-loadable, script load order respects dependencies, and every shipped script is precached offline. Audit and ranked next extractions in [docs/MODULARITY.md](docs/MODULARITY.md). No behaviour change. Service worker cache: garden-ai-v89.
+
 - Calendar and print export: sowing, planting, harvest-window and frost dates export as an .ics calendar (estimates labelled, undated crops counted not guessed), plus a printable season plan. Seed inventory status (owned, recorded out, none recorded, or unknown) shows in the plant picker, plant details and print plan. Service worker cache: garden-ai-v88.
 
 - Season memory: wrap up a season from More → Records (or the dismissible Nov–Jan card on Today, hidden for the basics preset) into a frozen archive — what grew in each bed, harvest totals pre-filled from the log, and an optional great/ok/skip verdict per variety. Confirming deletes nothing; clearing finished plants is a separate, off-by-default choice. Next season the plot planner warns (never blocks) before a family repeats in the same bed, and the variety picker shows last verdicts ("★ great in 2026", "skipped after 2026"). Custom crops keep an honest unknown family and never trigger rotation warnings. The seasonMemory switch in More → Settings → Your garden hides it all while keeping archives; backups carry seasons additively and old backups still import. Service worker cache: garden-ai-v87.
