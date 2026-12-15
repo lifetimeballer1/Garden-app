@@ -1,8 +1,9 @@
 /* Garden AI — optional-feature preferences.
  *
  * One small, additive contract: settings.features = { compost, seedKit,
- * journal }. Every feature defaults ON, so existing gardens (and backups made
- * before this existed) keep exactly the app they had. Turning a feature off
+ * journal, seasonMemory }. Every feature defaults ON, so existing gardens
+ * (and backups made before this existed) keep exactly the app they had.
+ * Turning a feature off
  * only hides its prompts and entry points — it never deletes or rewrites the
  * records behind it, and turning it back on restores them as they were.
  *
@@ -30,6 +31,11 @@
       id: 'journal',
       label: 'Field journal',
       description: 'The garden journal in More tools. Turn this off if you keep notes somewhere else — saved notes are kept.'
+    },
+    {
+      id: 'seasonMemory',
+      label: 'Season memory',
+      description: 'Wrap up each season into an archive, with bed-rotation warnings and variety verdicts next year. Turn this off to hide it — archived seasons are kept.'
     }
   ];
 
@@ -79,7 +85,8 @@
 
   /* One-tap starting points for first run (and Settings). "Basics" keeps the
    * seed kit — it is what helps a new gardener pick and time crops — and
-   * hides compost and the journal until they are wanted. "Everything" is the
+   * hides compost, the journal and season memory until they are wanted.
+   * "Everything" is the
    * long-standing default. A preset only sets these switches; like turning a
    * feature off by hand, it never deletes the records behind a hidden tool,
    * and any switch can be flipped again afterwards. */
@@ -87,14 +94,14 @@
     {
       id: 'basics',
       label: 'Just the basics',
-      description: 'Crops, watering, weather and the seed kit. Compost and the field journal stay hidden until you turn them on.',
-      features: { compost: false, seedKit: true, journal: false }
+      description: 'Crops, watering, weather and the seed kit. Compost, the field journal and season memory stay hidden until you turn them on.',
+      features: { compost: false, seedKit: true, journal: false, seasonMemory: false }
     },
     {
       id: 'everything',
       label: 'Everything',
-      description: 'Compost, the seed kit and the field journal, all on.',
-      features: { compost: true, seedKit: true, journal: true }
+      description: 'Compost, the seed kit, the field journal and season memory, all on.',
+      features: { compost: true, seedKit: true, journal: true, seasonMemory: true }
     }
   ];
 

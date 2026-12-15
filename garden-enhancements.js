@@ -19,7 +19,7 @@ var LEGACY_KEYS = ['garden-ai-toolkit-v3', 'garden-ai-toolkit-v2'];
 
 function baseState() {
   return { fertilizer: [], amendments: [], pests: [], harvest: [], seeds: [],
-           reminders: [], photos: [], journal: [], plantsMeta: {} };
+           reminders: [], photos: [], journal: [], seasons: [], plantsMeta: {} };
 }
 function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
 function arr(x) { return Array.isArray(x) ? x : []; }
@@ -32,6 +32,7 @@ function fromLegacy(g) {
   b.amendments = arr(g.amendments).concat(arr(g.soil));
   b.pests = arr(g.pests);
   b.harvest = arr(g.harvest);
+  b.seasons = arr(g.seasons);
   b.seeds = arr(g.seeds).map(function (s) {
     if (!isObj(s)) return s;
     if (s.note != null && s.notes == null) s.notes = s.note;
@@ -45,7 +46,7 @@ function fromLegacy(g) {
 }
 function isEmptyState(st) {
   if (!isObj(st)) return true;
-  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'];
+  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal', 'seasons'];
   for (var i = 0; i < keys.length; i++) if (arr(st[keys[i]]).length) return false;
   return Object.keys(isObj(st.plantsMeta) ? st.plantsMeta : {}).length === 0;
 }
@@ -78,6 +79,7 @@ function loadX() {
             st[k] = arr(parsed[k]);
           }
         });
+        if (window.GardenSeasons) st.seasons = window.GardenSeasons.normalizeSeasons(st.seasons);
       }
     }
     /* Adopt legacy v2/v3 payloads when consolidated state is empty. */
@@ -359,6 +361,18 @@ window.gxRenameBedRecords = function (oldName, newName) {
   X.harvest.forEach(function (x) { if (x.bed === oldName) { x.bed = newName; changed = true; } });
   if (changed) saveX();
 };
+/* Season archive bridge: garden-season-archive.js reads/writes seasons
+ * through here so the in-memory enhancements state stays the single copy —
+ * a direct localStorage write would be overwritten by the next saveX(). */
+window.gxSeasonStore = {
+  seasons: function () { return arr(X.seasons); },
+  harvest: function () { return arr(X.harvest); },
+  saveSeasons: function (list) {
+    X.seasons = window.GardenSeasons ? window.GardenSeasons.normalizeSeasons(list) : arr(list);
+    saveX();
+    return X.seasons;
+  }
+};
 window.gxEditHarvest = function (index) {
   if (index < 0 || !X.harvest[index]) return;
   harvestForm(X.harvest[index]);
@@ -604,7 +618,7 @@ window.gxExport = function () {
 
 function normalizeBackupEnhancements(source) {
   if (!isObj(source)) return null;
-  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'];
+  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal', 'seasons'];
   var recognized = keys.some(function (k) { return Object.prototype.hasOwnProperty.call(source, k); }) ||
     isObj(source.plantsMeta) || isObj(source.stages);
   if (!recognized) return null;
@@ -617,6 +631,7 @@ function normalizeBackupEnhancements(source) {
   var out = baseState();
   keys.forEach(function (k) { out[k] = arr(source[k]); });
   if (!out.amendments.length && arr(source.soil).length) out.amendments = arr(source.soil);
+  if (window.GardenSeasons) out.seasons = window.GardenSeasons.normalizeSeasons(out.seasons);
   out.plantsMeta = isObj(source.plantsMeta) ? source.plantsMeta : (isObj(source.stages) ? source.stages : {});
   return out;
 }
@@ -712,7 +727,7 @@ window.gxImport = function () {
         try { soilNow = JSON.parse(localStorage.getItem('garden-ai-soil-v1') || 'null'); } catch (e) { soilNow = null; }
         var incoming = B ? B.summarize(j) : null;
         var current = B ? B.summarize({ garden: S(), enhancements: X, soil: soilNow }) : null;
-        var labels = { plants: 'crops', journal: 'journal notes', rain: 'rain records', watering: 'watering records', soilChecks: 'soil checks', harvest: 'harvest records', pests: 'pest records', seeds: 'seed inventory', fertilizer: 'fertilizer records', amendments: 'amendment records', photos: 'photos', beds: 'beds', tests: 'soil tests', inputs: 'soil inputs', compost: 'compost batches', manure: 'manure records' };
+        var labels = { plants: 'crops', journal: 'journal notes', rain: 'rain records', watering: 'watering records', soilChecks: 'soil checks', harvest: 'harvest records', pests: 'pest records', seeds: 'seed inventory', fertilizer: 'fertilizer records', amendments: 'amendment records', photos: 'photos', seasons: 'archived seasons', beds: 'beds', tests: 'soil tests', inputs: 'soil inputs', compost: 'compost batches', manure: 'manure records' };
         var rows = '';
         ['garden', 'enhancements', 'soil'].forEach(function (section) {
           if (!incoming || !incoming[section]) return;
