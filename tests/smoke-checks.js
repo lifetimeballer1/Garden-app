@@ -270,6 +270,23 @@ assert(html.includes('id="feature-settings"') && html.includes("featureToggleMar
 assert(html.includes('function setupCardMarkup()') && html.includes('id="first-run-setup"') &&
   html.includes('hadSavedGarden'),
   'a fresh install must get first-run setup and existing gardens must skip it');
+assert(html.includes('Free, no account, no ads') && html.includes('setup-trust') &&
+  html.includes("featurePresetMarkup('setup')") && html.includes("featurePresetMarkup('settings')"),
+  'first run must state the trust promise and offer basics/everything presets, also in Settings');
+/* Season archive + rotation memory. */
+assert(html.includes('./garden-seasons.js') && html.includes('./garden-season-archive.js') &&
+  read('sw.js').includes('./garden-seasons.js') && read('sw.js').includes('./garden-season-archive.js'),
+  'the season-archive modules must load and be precached for offline use');
+assert(html.includes("featureToggleMarkup('seasonMemory')"),
+  'Settings must offer the season-memory switch');
+assert(read('garden-enhancements.js').includes('seasons: []') &&
+  read('garden-enhancements.js').includes('window.gxSeasonStore'),
+  'seasons must live in the enhancements store behind its bridge');
+assert(read('garden-season-archive.js').includes("register('season-archive'") &&
+  read('plant-picker.js').includes('verdictLabelFor') &&
+  read('garden-plot.js').includes('rotationWarningFor'),
+  'season memory must surface in More/Today, the picker and the plot planner');
+
 assert(read('garden-soil.js').includes('function compostOn()') &&
   read('garden-v5.js').includes('function compostOn()') &&
   read('garden-intelligence.js').includes('compostOn') &&

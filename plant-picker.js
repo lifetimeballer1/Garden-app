@@ -30,6 +30,8 @@ function entries(){
  });
  return out;
 }
+function seasonLabel(name){try{return window.GardenSeasonArchive?window.GardenSeasonArchive.verdictLabelFor(name):''}catch(e){return ''}}
+function seasonNote(e){try{return window.GardenSeasonArchive?window.GardenSeasonArchive.rotationNoteFor({name:e.name,key:e.key}):''}catch(err){return ''}}
 function isAdded(name){var s=S();return !!s&&(s.plants||[]).some(function(p){return String(p.name||'').trim().toLowerCase()===String(name||'').trim().toLowerCase()})}
 function add(key){
  var e=entries().filter(function(x){return x.key===key})[0];if(!e)return toast('Plant not found');
@@ -43,8 +45,8 @@ function listHtml(es){
  var q=state.q.trim().toLowerCase();
  var rows=es.filter(function(e){return (state.cat==='All'||e.category===state.cat)&&(!q||e.name.toLowerCase().indexOf(q)>=0||e.category.toLowerCase().indexOf(q)>=0)});
  if(!rows.length)return '<div class="empty"><b>No plants match</b><p>Try another search or category.</p></div>';
- return rows.map(function(e){var have=isAdded(e.name);
-  return '<div class="pp-row"><div class="pp-emoji">'+esc(e.emoji)+'</div><div class="pp-info"><b>'+esc(e.name)+'</b><div class="small">'+esc(e.summary)+'</div></div>'+
+ return rows.map(function(e){var have=isAdded(e.name),verdict=seasonLabel(e.name);
+  return '<div class="pp-row"><div class="pp-emoji">'+esc(e.emoji)+'</div><div class="pp-info"><b>'+esc(e.name)+'</b>'+(verdict?' <span class="small">'+esc(verdict)+'</span>':'')+'<div class="small">'+esc(e.summary)+'</div></div>'+
    '<div class="pp-actions"><button type="button" class="btn" data-details="'+esc(e.key)+'">Details</button>'+
    '<button type="button" class="btn primary" data-add="'+esc(e.key)+'"'+(have?' disabled':'')+'>'+(have?'Added':'Add')+'</button></div></div>';
  }).join('');
@@ -78,7 +80,7 @@ function details(key){
  var r=e.row,s=S(),z=(s&&s.settings&&s.settings.zone)||'7b/8a',plan=null;
  try{if(window.GV4&&typeof window.GV4.planFor==='function')plan=window.GV4.planFor(r,z)}catch(err){}
  var when=plan?(Number(r[10])>=90?('Direct sow ~'+plan.sowOut):('Start indoors ~'+plan.sowIn+' / out ~'+plan.sowOut)):'After last frost';
- var seed=e.seedIndex>=0?flat()[e.seedIndex]:null,have=isAdded(e.name);
+ var seed=e.seedIndex>=0?flat()[e.seedIndex]:null,have=isAdded(e.name),verdict=seasonLabel(e.name),rotation=seasonNote(e);
  var h='<h3>'+esc(e.name)+'</h3><div class="pp-detail-emoji">'+esc(e.emoji)+'</div><div class="small">'+esc(e.category)+'</div>';
  h+='<div class="grid" style="margin:14px 0"><div class="metric"><span class="label">Spacing</span><b>'+esc(r[4])+'”</b></div>'+
     '<div class="metric"><span class="label">pH range</span><b>'+esc(r[6])+'–'+esc(r[7])+'</b></div>'+
@@ -87,6 +89,7 @@ function details(key){
     '<div class="metric"><span class="label">Water</span><b>'+esc(r[12])+'”/wk</b></div>'+
     '<div class="metric"><span class="label">Root depth</span><b>'+esc(r[3])+'”</b></div></div>';
  h+='<div class="card"><div class="label">Sowing window · zone '+esc(z)+'</div><p class="small">'+esc(when)+'</p></div>';
+ if(verdict||rotation)h+='<div class="card"><div class="label">Season memory</div>'+(verdict?'<p class="small">'+esc(verdict)+'</p>':'')+(rotation?'<p class="small">'+esc(rotation)+'</p>':'')+'</div>';
  h+='<div class="card"><div class="label">Care notes</div><p class="small">'+esc(r[13]||'No notes saved.')+'</p>'+
     (seed&&seed.harv?'<p class="small"><b>Harvest:</b> '+esc(seed.harv)+'</p>':'')+
     (seed&&seed.note?'<p class="small">'+esc(seed.note)+'</p>':'')+'</div>';

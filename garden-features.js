@@ -1,8 +1,9 @@
 /* Garden AI — optional-feature preferences.
  *
  * One small, additive contract: settings.features = { compost, seedKit,
- * journal }. Every feature defaults ON, so existing gardens (and backups made
- * before this existed) keep exactly the app they had. Turning a feature off
+ * journal, seasonMemory }. Every feature defaults ON, so existing gardens
+ * (and backups made before this existed) keep exactly the app they had.
+ * Turning a feature off
  * only hides its prompts and entry points — it never deletes or rewrites the
  * records behind it, and turning it back on restores them as they were.
  *
@@ -30,6 +31,11 @@
       id: 'journal',
       label: 'Field journal',
       description: 'The garden journal in More tools. Turn this off if you keep notes somewhere else — saved notes are kept.'
+    },
+    {
+      id: 'seasonMemory',
+      label: 'Season memory',
+      description: 'Wrap up each season into an archive, with bed-rotation warnings and variety verdicts next year. Turn this off to hide it — archived seasons are kept.'
     }
   ];
 
@@ -77,11 +83,67 @@
     return out;
   }
 
+  /* One-tap starting points for first run (and Settings). "Basics" keeps the
+   * seed kit — it is what helps a new gardener pick and time crops — and
+   * hides compost, the journal and season memory until they are wanted.
+   * "Everything" is the
+   * long-standing default. A preset only sets these switches; like turning a
+   * feature off by hand, it never deletes the records behind a hidden tool,
+   * and any switch can be flipped again afterwards. */
+  var PRESETS = [
+    {
+      id: 'basics',
+      label: 'Just the basics',
+      description: 'Crops, watering, weather and the seed kit. Compost, the field journal and season memory stay hidden until you turn them on.',
+      features: { compost: false, seedKit: true, journal: false, seasonMemory: false }
+    },
+    {
+      id: 'everything',
+      label: 'Everything',
+      description: 'Compost, the seed kit, the field journal and season memory, all on.',
+      features: { compost: true, seedKit: true, journal: true, seasonMemory: true }
+    }
+  ];
+
+  function presetById(id) {
+    for (var i = 0; i < PRESETS.length; i++) {
+      if (PRESETS[i].id === id) return PRESETS[i];
+    }
+    return null;
+  }
+
+  /* Returns a new normalized features object for a preset, or the current
+   * normalized features unchanged when the preset name is unknown — a typo
+   * must never hide part of the app. */
+  function applyPreset(settingsOrFeatures, id) {
+    var preset = presetById(id);
+    if (!preset) return normalize(settingsOrFeatures);
+    return normalize(preset.features);
+  }
+
+  /* Which preset the current switches match, or 'custom' when they match
+   * neither — so the UI can show the active choice honestly after any
+   * individual switch is flipped. */
+  function presetOf(settingsOrFeatures) {
+    var current = normalize(settingsOrFeatures);
+    for (var i = 0; i < PRESETS.length; i++) {
+      var wanted = PRESETS[i].features;
+      var matches = DEFINITIONS.every(function (definition) {
+        return current[definition.id] === wanted[definition.id];
+      });
+      if (matches) return PRESETS[i].id;
+    }
+    return 'custom';
+  }
+
   return {
     definitions: DEFINITIONS,
     defaults: DEFAULTS,
+    presets: PRESETS,
     normalize: normalize,
     isOn: isOn,
-    withFeature: withFeature
+    withFeature: withFeature,
+    applyPreset: applyPreset,
+    presetOf: presetOf
   };
 });

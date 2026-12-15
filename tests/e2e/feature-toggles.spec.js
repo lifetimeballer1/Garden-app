@@ -8,7 +8,8 @@ test('a fresh install gets setup, and turning compost off there hides compost', 
   await page.goto('/');
   const setup = page.locator('#first-run-setup');
   await expect(setup).toBeVisible();
-  await expect(setup.getByText('Do you compost?')).toBeVisible();
+  await expect(setup.getByText('How much do you want to see?')).toBeVisible();
+  await expect(setup.getByText('Free, no account, no ads.')).toBeVisible();
 
   await setup.locator('#feature-compost-setup').uncheck();
   await setup.getByRole('button', { name: 'Done' }).click();
@@ -91,5 +92,31 @@ test('seed-kit and journal switches hide only their entry points', async ({ page
 
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-v6')));
   expect(saved.journal).toHaveLength(1);
-  expect(saved.settings.features).toEqual({ compost: true, seedKit: false, journal: false });
+  expect(saved.settings.features).toEqual({ compost: true, seedKit: false, journal: false, seasonMemory: true });
+});
+
+test('the basics preset hides compost and journal in one tap, keeping records', async ({ page }) => {
+  await page.goto('/');
+  const setup = page.locator('#first-run-setup');
+  await expect(setup).toBeVisible();
+  await expect(setup.locator('#preset-everything-setup')).toHaveAttribute('aria-pressed', 'true');
+
+  await setup.locator('#preset-basics-setup').click();
+  await expect(setup.locator('#preset-basics-setup')).toHaveAttribute('aria-pressed', 'true');
+  await expect(setup.locator('#preset-basics-setup')).toBeFocused();
+  await expect(setup.locator('#feature-compost-setup')).not.toBeChecked();
+  await setup.getByRole('button', { name: 'Done' }).click();
+  await expect(setup).toHaveCount(0);
+
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-v6')));
+  expect(saved.settings.features).toEqual({ compost: false, seedKit: true, journal: false, seasonMemory: false });
+
+  await page.locator('.nav button[data-tab="more"]').click();
+  await expect(page.locator('#feature-settings #preset-basics-settings')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#feature-settings #feature-seedKit')).toBeChecked();
+  await expect(page.locator('#feature-settings #feature-journal')).not.toBeChecked();
+
+  await page.locator('#feature-settings #preset-everything-settings').click();
+  await expect(page.locator('#feature-settings #feature-compost')).toBeChecked();
+  await expect(page.locator('#feature-settings #feature-journal')).toBeChecked();
 });

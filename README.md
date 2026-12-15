@@ -15,7 +15,7 @@ Personal garden dashboard — live weather, rain-aware watering, plant tracking,
 
 ## Make it yours
 
-New gardens get a short setup on Today: location/zone, whether you compost, and adding a first crop. After that, **More → Settings → Your garden** has on/off switches for optional features — compost, the seed kit and the field journal. Turning one off hides its cards, reminders and advice; it never deletes the saved records behind it, and turning it back on brings them back as they were. Existing gardens keep everything on by default.
+New gardens get a short setup on Today: location/zone, how much of the app to show ("Just the basics" keeps the seed kit and hides compost and the journal; "Everything" turns all three on), and adding a first crop. The setup card also states the deal plainly: free, no account, no ads, records stay on the device, works offline. After that, **More → Settings → Your garden** has on/off switches for optional features — compost, the seed kit and the field journal. Turning one off hides its cards, reminders and advice; it never deletes the saved records behind it, and turning it back on brings them back as they were. Existing gardens keep everything on by default.
 
 ## Tests
 
