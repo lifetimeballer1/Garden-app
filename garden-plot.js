@@ -362,6 +362,253 @@ function harvestBucket(p, today) {
   return left <= 0 ? 'ready' : left <= 7 ? 'soon' : 'growing';
 }
 
+/* Drawn crop glyphs, one per crop, each drawn as the actual vegetable
+ * in its own colours so a bed reads at phone size without emoji fonts:
+ * a tomato is a red fruit with a green calyx, kale a frilly blue-green
+ * rosette, lettuce a pale wavy head, chard dark leaves on coloured
+ * stems. Shape differs per crop, never colour alone. Coordinates live
+ * in a -4.6..4.6 box and are scaled to the mark radius; fills are
+ * inline attributes so the crop colours survive even if the module
+ * stylesheet is missing or stale. */
+var GLYPH_HINTS = [
+  ['bunching onion', 'scallion'], ['scallion', 'scallion'], ['spring onion', 'scallion'],
+  ['winter squash', 'wintersquash'], ['butternut', 'wintersquash'], ['honeynut', 'wintersquash'],
+  ['pumpkin', 'pumpkin'], ['watermelon', 'melon'], ['cantaloupe', 'cantaloupe'],
+  ['bok choy', 'bokchoy'], ['pak choi', 'bokchoy'], ['swiss chard', 'chard'],
+  ['jalapeno', 'chili'], ['jalapeño', 'chili'], ['anaheim', 'chili'], ['chili', 'chili'], ['chilli', 'chili'],
+  ['brussels', 'cabbage'], ['kohlrabi', 'turnip'], ['collard', 'spinach'],
+  ['broccoli', 'broccoli'], ['cauliflower', 'cauliflower'], ['cabbage', 'cabbage'], ['kale', 'kale'],
+  ['romaine', 'romaine'], ['lettuce', 'lettuce'], ['spinach', 'spinach'], ['arugula', 'arugula'],
+  ['chard', 'chard'], ['celery', 'celery'], ['carrot', 'carrot'], ['beet', 'beet'],
+  ['turnip', 'turnip'], ['radish', 'radish'], ['onion', 'onion'], ['leek', 'scallion'],
+  ['tomato', 'tomato'], ['pepper', 'pepper'], ['eggplant', 'eggplant'], ['aubergine', 'eggplant'],
+  ['cucumber', 'cucumber'], ['zucchini', 'zucchini'], ['courgette', 'zucchini'],
+  ['squash', 'squash'], ['melon', 'melon'], ['corn', 'corn'], ['okra', 'okra'],
+  ['pea', 'pea'], ['bean', 'bean'],
+  ['basil', 'basil'], ['oregano', 'oregano'], ['thyme', 'thyme'], ['cilantro', 'cilantro'], ['coriander', 'cilantro']
+];
+var GLYPH_FALLBACK = {
+  tomato: 'tomato', pepper: 'pepper', eggplant: 'eggplant', cucumber: 'cucumber',
+  melon: 'melon', squash: 'zucchini', wintersquash: 'wintersquash', brassica: 'kale',
+  bokchoy: 'bokchoy', lettuce: 'lettuce', spinach: 'spinach', arugula: 'arugula',
+  chard: 'chard', carrot: 'carrot', beet: 'beet', turnip: 'turnip', radish: 'radish',
+  onion: 'onion', pea: 'pea', bean: 'bean', okra: 'okra', corn: 'corn',
+  basil: 'basil', oregano: 'oregano', thyme: 'thyme', cilantro: 'cilantro', celery: 'celery'
+};
+function glyphKindOf(p) {
+  var v = varietyOf(p);
+  var text = ((v && v.c) || '') + ' ' + ((v && v.n) || '') + ' ' + ((p && p.name) || '');
+  text = text.toLowerCase();
+  for (var i = 0; i < GLYPH_HINTS.length; i++) {
+    if (text.indexOf(GLYPH_HINTS[i][0]) >= 0) return GLYPH_HINTS[i][1];
+  }
+  return GLYPH_FALLBACK[kindOfPlant(p)] || 'sprout';
+}
+/* Foliage-mound colour behind each glyph: the plant's own leaf colour,
+ * so the mark itself carries the crop colour (kale stays blue-green,
+ * lettuce pale, chard deep) in every stage and theme. */
+var GLYPH_CANOPY = {
+  tomato: '#3d7a3e', pepper: '#3e7d3a', chili: '#3e7d3a', eggplant: '#4a7a44',
+  broccoli: '#4d8560', cauliflower: '#5d8a5a', cabbage: '#7d9b84', kale: '#4a7580',
+  bokchoy: '#5d9b62', lettuce: '#7cb45e', romaine: '#6da856', spinach: '#2f6b3a',
+  arugula: '#4d8a4a', chard: '#356b45', celery: '#7ba05c', carrot: '#5d9b52',
+  beet: '#4d7a4a', turnip: '#5d9b52', radish: '#5d9b52', onion: '#6da856',
+  scallion: '#5d9b52', pea: '#5d9b62', bean: '#3e7d3a', okra: '#4d8a4a',
+  cucumber: '#3d7a44', zucchini: '#356b3a', squash: '#4d8a4a', wintersquash: '#5d8a4a',
+  pumpkin: '#5d8a4a', melon: '#3d7a44', cantaloupe: '#5d9b52', corn: '#5d9b52',
+  basil: '#3e8a44', oregano: '#5d8a5a', thyme: '#6d9b6a', cilantro: '#5db06a',
+  sprout: '#6da856'
+};
+function canopyOf(p) { return GLYPH_CANOPY[glyphKindOf(p)] || '#5d9b52'; }
+/* Lighten/darken a #rrggbb colour by a fraction, for canopy lobes. */
+function shade(hex, f) {
+  var n = parseInt(String(hex).slice(1), 16);
+  var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  function adj(c) { return Math.max(0, Math.min(255, Math.round(f < 0 ? c * (1 + f) : c + (255 - c) * f))); }
+  return '#' + [adj(r), adj(g), adj(b)].map(function (c) { return c.toString(16).padStart(2, '0'); }).join('');
+}
+var GLYPHS = {
+  tomato: '<path fill="#3e8a44" d="M-4.2,-1.8C-2.6,-3.4-.6,-3.6.8,-2.8C-.4,-1.4-2.4,-.9-4.2,-1.8Z"/>' +
+    '<circle fill="#d63a2e" cx="0" cy="1" r="3.2"/><path fill="#b02a20" stroke="none" d="M-3.2,1a3.2,3.2 0 0,0 6.4,0a3.9,2.2 0 0,1-6.4,0Z"/>' +
+    '<ellipse fill="#ffffff" fill-opacity=".38" stroke="none" cx="-1.3" cy="-.4" rx="1" ry=".62" transform="rotate(-24 -1.3 -.4)"/>' +
+    '<path fill="#2f6b33" d="M0,-2.5l.7,1.1 1.5-.5-.8,1.2 1.3.9-1.6.3-.2,1.4-.9-1.1-.9,1.1-.2-1.4-1.6-.3 1.3-.9-.8-1.2 1.5.5Z"/>' +
+    '<path fill="none" stroke="#2f6b33" stroke-width=".62" d="M0,-2.5c0,-1 .5,-1.7 1.4,-2.1"/>',
+  pepper: '<path fill="#3e9b47" d="M-2.5,-1.9c-1,.4-1.6,1.5-1.6,3 0,2 .9,3.4 2,3.4.7,0,1-.4 2.1-.4s1.4.4 2.1.4c1.1,0 2-1.4 2-3.4 0-1.5-.6-2.6-1.6-3-.8-.3-1.6.2-2.5.2s-1.7-.5-2.5-.2Z"/>' +
+    '<path fill="none" stroke="#2c7031" stroke-width=".5" d="M-1.4,-1.4c-.5,1.6-.5,3.8.1,5.4M1.4,-1.4c.5,1.6.5,3.8-.1,5.4"/>' +
+    '<path fill="#2f6b33" d="M-1.7,-2c.5-.8 2.9-.8 3.4,0-.4.7-1,1-1.7,1s-1.3-.3-1.7-1Z"/>' +
+    '<path fill="none" stroke="#2f6b33" stroke-width=".7" d="M0,-2.6c.1,-1 .6,-1.7 1.5,-2"/>' +
+    '<ellipse fill="#ffffff" fill-opacity=".3" stroke="none" cx="-2.2" cy=".8" rx=".55" ry="1.5"/>',
+  chili: '<path fill="#d63a2e" d="M-1.2,-2.6c2.2,.2 3.6,1.8 3.4,3.9-.2,2-1.8,3.4-3.9,3.6 1.2,-1 1.9,-2.4 1.7,-4C-.2,-.7-1,-2-2.2,-2.7Z"/>' +
+    '<path fill="none" stroke="#ffffff" stroke-opacity=".4" stroke-width=".55" d="M.6,-1.2c.8,1 .9,2.4.2,3.7"/>' +
+    '<path fill="#2f6b33" d="M-2.4,-2.9c.8-.6 2-.5 2.6,.3-.6,.7-1.6,.9-2.4,.5Z"/>' +
+    '<path fill="none" stroke="#2f6b33" stroke-width=".62" d="M-1.6,-3c-.2,-.9 .1,-1.6 .9,-2.1"/>',
+  eggplant: '<path fill="#6b3fa0" d="M.4,-1.6c1.9,.2 3.2,1.7 3.2,3.4 0,1.9-1.6,3.3-3.6,3.3S-3.6,3.7-3.6,1.8c0-1.4.9-2.6 2.2-3.1.6-.2 1.2-.2 1.8-.3Z"/>' +
+    '<ellipse fill="#ffffff" fill-opacity=".32" stroke="none" cx="-1.7" cy="1.4" rx=".7" ry="1.6" transform="rotate(14 -1.7 1.4)"/>' +
+    '<path fill="#3e8a44" d="M-2,-1.4c.3-1.2 1.2-2 2.4-2.1 1.3-.1 2.4,.7 2.8,1.9-.9,.5-1.8,.2-2.6,.6-.8-.5-1.7-.1-2.6-.4Z"/>' +
+    '<path fill="none" stroke="#2f6b33" stroke-width=".68" d="M.6,-3.4c.2,-.8 .7,-1.3 1.5,-1.6"/>',
+  broccoli: '<path fill="#a8c686" d="M-1,4.4l.5,-3.2h1l.5,3.2Z"/><path fill="#8fb573" d="M-.6,1.4l-1.7,-1.7 .8,-.7 1.5,1.6ZM.6,1.4l1.7,-1.7-.8,-.7-1.5,1.6Z"/>' +
+    '<circle fill="#2f6b33" cx="-2.2" cy="-1.2" r="1.75"/><circle fill="#35773a" cx="2.2" cy="-1.2" r="1.75"/>' +
+    '<circle fill="#3e8a44" cx="0" cy="-2.5" r="2"/><circle fill="#2c6330" cx="-1.1" cy="-.2" r="1.45"/><circle fill="#2c6330" cx="1.1" cy="-.2" r="1.45"/>' +
+    '<circle fill="#63b06a" stroke="none" cx="-.8" cy="-3.2" r=".42"/><circle fill="#63b06a" stroke="none" cx="1" cy="-2.4" r=".42"/><circle fill="#63b06a" stroke="none" cx="-2.6" cy="-1.8" r=".38"/><circle fill="#63b06a" stroke="none" cx="2.7" cy="-1.7" r=".38"/>',
+  cauliflower: '<path fill="#3e8a44" d="M-4.3,2.6C-4,-.6-2.6,-2.4-.8,-3-.8,-.4-2,1.8-4.3,2.6Z"/>' +
+    '<path fill="#35773a" d="M4.3,2.6C4,-.6 2.6,-2.4.8,-3 .8,-.4 2,1.8 4.3,2.6Z"/>' +
+    '<path fill="#2f6b33" d="M-3.4,4.2c.8-1.8 2-2.8 3.4-3 1.4.2 2.6,1.2 3.4,3-2.2,.8-4.6,.8-6.8,0Z"/>' +
+    '<circle fill="#f3ecd4" cx="-1.7" cy="-1" r="1.7"/><circle fill="#faf5e2" cx="1.7" cy="-1" r="1.7"/>' +
+    '<circle fill="#f7f1da" cx="0" cy="-2.2" r="1.95"/><circle fill="#efe5c6" cx="0" cy=".3" r="1.7"/>' +
+    '<circle fill="#ddd0a4" stroke="none" cx="-.9" cy="-2.6" r=".34"/><circle fill="#ddd0a4" stroke="none" cx="1.1" cy="-1.6" r=".34"/><circle fill="#ddd0a4" stroke="none" cx="-.4" cy="-.6" r=".34"/>',
+  cabbage: '<circle fill="#8fb39a" cx="0" cy=".2" r="3.7"/>' +
+    '<path fill="#a9c6ae" d="M-3.7,.2a3.7,3.7 0 0,1 3,-3.6c-.6,2.4-.6,4.8,0,7.2a3.7,3.7 0 0,1-3,-3.6Z"/>' +
+    '<path fill="#a9c6ae" d="M3.7,.2a3.7,3.7 0 0,0-3,-3.6c.6,2.4.6,4.8 0,7.2a3.7,3.7 0 0,0 3,-3.6Z"/>' +
+    '<circle fill="#c4dcc0" cx="0" cy=".2" r="2.15"/>' +
+    '<path fill="none" stroke="#7d9b84" stroke-width=".48" d="M-2.1,-.9c1.2,-.9 3,-.9 4.2,0M-2.3,.9c1.4,1 3.2,1 4.6,0M0,-1.9v4.2"/>',
+  kale: '<g fill="#527f8a"><circle cx="0" cy="-3.3" r="1.35"/><circle cx="2.35" cy="-2.35" r="1.35"/><circle cx="3.3" cy="0" r="1.35"/><circle cx="2.35" cy="2.35" r="1.35"/><circle cx="0" cy="3.3" r="1.35"/><circle cx="-2.35" cy="2.35" r="1.35"/><circle cx="-3.3" cy="0" r="1.35"/><circle cx="-2.35" cy="-2.35" r="1.35"/></g>' +
+    '<circle fill="#5f929c" cx="0" cy="0" r="3.15"/>' +
+    '<path fill="#7fb3b8" d="M0,3.1C-1.7,1.5-1.9,-1.4 0,-3.4 1.9,-1.4 1.7,1.5 0,3.1Z"/>' +
+    '<path fill="#6fa3a8" d="M0,3C-2.7,2.1-3.8,-.1-3.5,-2.4-1.5,-1.9-.2,.3 0,3Z"/>' +
+    '<path fill="#6fa3a8" d="M0,3C2.7,2.1 3.8,-.1 3.5,-2.4 1.5,-1.9.2,.3 0,3Z"/>' +
+    '<path fill="none" stroke="#d7e8e2" stroke-width=".42" d="M0,2.9V-3M-.2,1.4l-1.9,-.9M.2,1.4l1.9,-.9M-.2,-.4l-1.6,-1M.2,-.4l1.6,-1"/>',
+  bokchoy: '<path fill="#eef3dc" d="M-.7,4.4c-.2,-2-.1,-3.9 .2,-5.7h1c.3,1.8 .4,3.7 .2,5.7Z"/>' +
+    '<path fill="#e6eed2" d="M-1.9,4.3c-.9,-1.8-1.6,-3.6-2,-5.4l1,-.3c.6,1.7 1.3,3.4 2.2,5Z"/>' +
+    '<path fill="#e6eed2" d="M1.9,4.3c.9,-1.8 1.6,-3.6 2,-5.4l-1,-.3c-.6,1.7-1.3,3.4-2.2,5Z"/>' +
+    '<path fill="#3e9b47" d="M-3.9,-1.2c-1,-1.7-.7,-3.6 .6,-4.6 1.2,.8 1.8,2.4 1.6,4.3Z"/>' +
+    '<path fill="#35773a" d="M3.9,-1.2c1,-1.7 .7,-3.6-.6,-4.6-1.2,.8-1.8,2.4-1.6,4.3Z"/>' +
+    '<path fill="#4db35a" d="M-.9,-1.3c-.6,-2 .1,-3.9 1.5,-4.8 1.1,1.2 1.3,3 .6,4.8Z"/>',
+  lettuce: '<g fill="#8fce6e"><circle cx="0" cy="-3.15" r="1.5"/><circle cx="2.25" cy="-2.25" r="1.5"/><circle cx="3.15" cy="0" r="1.5"/><circle cx="2.25" cy="2.25" r="1.5"/><circle cx="0" cy="3.15" r="1.5"/><circle cx="-2.25" cy="2.25" r="1.5"/><circle cx="-3.15" cy="0" r="1.5"/><circle cx="-2.25" cy="-2.25" r="1.5"/></g>' +
+    '<circle fill="#a8dc86" cx="0" cy="0" r="3.05"/>' +
+    '<path fill="none" stroke="#6da856" stroke-width=".52" d="M-2.2,-1.5c1.3,-1 3.1,-1 4.4,0M-2.5,.6c1.5,1.2 3.5,1.2 5,0M-1.5,2.2c.9,.7 2.1,.7 3,0"/>' +
+    '<circle fill="#d9f0b8" cx="0" cy="-.2" r="1.35"/>' +
+    '<path fill="none" stroke="#8fce6e" stroke-width=".48" d="M-.9,-.9c.5,-.5 1.3,-.5 1.8,0M-1,.5c.6,.6 1.4,.6 2,0"/>',
+  romaine: '<path fill="#6da856" d="M0,-4.3c1.9,.4 3,2.2 3,4.3s-1.1,3.9-3,4.3c-1.9-.4-3,-2.2-3,-4.3s1.1,-3.9 3,-4.3Z"/>' +
+    '<path fill="#8fce6e" d="M0,-3.6c1.3,.4 2,1.9 2,3.6s-.7,3.2-2,3.6c-1.3-.4-2,-1.9-2,-3.6s.7,-3.2 2,-3.6Z"/>' +
+    '<path fill="none" stroke="#d9f0b8" stroke-width=".62" d="M0,-3.8V3.8"/>' +
+    '<path fill="none" stroke="#5d9b52" stroke-width=".44" d="M-.1,-2l-1.5,-.8M.1,-2l1.5,-.8M-.1,.2l-1.7,-.8M.1,.2l1.7,-.8M-.1,2.2l-1.4,-.7M.1,2.2l1.4,-.7"/>',
+  spinach: '<path fill="#2f6b3a" d="M0,3.4C-1.5,1.6-1.6,-1.8 0,-4.2 1.6,-1.8 1.5,1.6 0,3.4Z"/>' +
+    '<path fill="#35773a" d="M0,3.4C-2.9,2.7-4.1,.2-4,-2.6-1.7,-2-.2,.4 0,3.4Z"/>' +
+    '<path fill="#35773a" d="M0,3.4C2.9,2.7 4.1,.2 4,-2.6 1.7,-2 .2,.4 0,3.4Z"/>' +
+    '<path fill="#3e8a44" d="M0,3.6C-2.2,3.6-3.7,2.3-4.2,.4-2.2,.2-.5,1.5 0,3.6Z"/>' +
+    '<path fill="#3e8a44" d="M0,3.6C2.2,3.6 3.7,2.3 4.2,.4 2.2,.2.5,1.5 0,3.6Z"/>' +
+    '<path fill="none" stroke="#a8d08d" stroke-width=".44" d="M0,3.2V-3.6M-.2,2.4l-2.7,-3.4M.2,2.4l2.7,-3.4"/>',
+  arugula: '<g fill="#4d9b52"><path d="M0,3.8c-.3,-1.6-.2,-3.1 .1,-4.6-.9,-.3-1.5,-1.2-1.4,-2.2 .8,-.2 1.6,.2 2,1 .5,-.7 1.4,-1 2.2,-.7 0,1-.7,1.9-1.6,2.1 .2,1.5 .1,3-.3,4.4Z"/>' +
+    '<path d="M-.4,3.9c-1,-1.3-1.8,-2.7-2.3,-4.2-.9,.1-1.9-.4-2.3,-1.3 .7,-.5 1.6,-.5 2.3,0 .1,-.9 .7,-1.6 1.5,-1.8 .4,.9 .1,2-.6,2.6 .7,1.3 1.2,2.8 1.4,4.7Z"/>' +
+    '<path d="M.4,3.9c1,-1.3 1.8,-2.7 2.3,-4.2 .9,.1 1.9-.4 2.3,-1.3-.7,-.5-1.6,-.5-2.3,0-.1,-.9-.7,-1.6-1.5,-1.8-.4,.9-.1,2 .6,2.6-.7,1.3-1.2,2.8-1.4,4.7Z"/></g>' +
+    '<path fill="none" stroke="#d9f0b8" stroke-width=".4" d="M0,3.6V-2.6"/>',
+  chard: '<path fill="#2f6b45" d="M0,1.2C-1.9,-.4-2.2,-3.2-.9,-4.6 .9,-3.6 1.4,-.6 0,1.2Z"/>' +
+    '<path fill="#357750" d="M-.3,1.4C-3,.6-4.3,-1.7-3.9,-3.9-1.7,-3.3-.3,-.9-.3,1.4Z"/>' +
+    '<path fill="#2a6140" d="M.3,1.4C3,.6 4.3,-1.7 3.9,-3.9 1.7,-3.3 .3,-.9 .3,1.4Z"/>' +
+    '<path fill="none" stroke="#c93a4a" stroke-width=".95" d="M0,4.4V.6"/>' +
+    '<path fill="none" stroke="#e8a13a" stroke-width=".9" d="M-.2,4.4C-1.2,2.8-2,1.2-2.5,-.4"/>' +
+    '<path fill="none" stroke="#d6567a" stroke-width=".9" d="M.2,4.4C1.2,2.8 2,1.2 2.5,-.4"/>' +
+    '<path fill="none" stroke="#c93a4a" stroke-width=".4" d="M0,.4V-3.8"/>',
+  celery: '<g fill="#b9d68e"><path d="M-.55,4.4l.25,-6.2h.6l.25,6.2Z"/><path d="M-1.9,4.3c-.5,-2-.8,-4.1-.9,-6.2l.6,-.1c.3,2 .8,4 1.4,5.9Z"/><path d="M1.9,4.3c.5,-2 .8,-4.1 .9,-6.2l-.6,-.1c-.3,2-.8,4-1.4,5.9Z"/></g>' +
+    '<path fill="none" stroke="#7ba05c" stroke-width=".4" d="M0,4.2V-1.6M-2.2,4.1c-.4,-1.9-.6,-3.8-.6,-5.7M2.2,4.1c.4,-1.9 .6,-3.8 .6,-5.7"/>' +
+    '<g fill="#3e8a44"><path d="M0,-1.8c-1,-1.2-1,-2.9 0,-4.2 1,1.3 1,3 0,4.2Z"/><path d="M-2.4,-1.9c-1.4,-.7-2,-2.3-1.5,-3.9 1.3,.8 2,2.3 1.5,3.9Z"/><path d="M2.4,-1.9c1.4,-.7 2,-2.3 1.5,-3.9-1.3,.8-2,2.3-1.5,3.9Z"/></g>',
+  carrot: '<path fill="#e87c1e" d="M-1.9,-.6c.3,2 1,3.9 1.9,5.2 .9,-1.3 1.6,-3.2 1.9,-5.2-.6,-.5-1.2,-.7-1.9,-.7s-1.3,.2-1.9,.7Z"/>' +
+    '<path fill="none" stroke="#b85a10" stroke-width=".44" d="M-1.5,.9h1.6M-1.1,2.3h1.5M-.7,3.5h1.2"/>' +
+    '<ellipse fill="#f59a3d" stroke="none" cx="-.7" cy="-.2" rx=".5" ry="1.1"/>' +
+    '<path fill="none" stroke="#3e8a44" stroke-width=".5" d="M0,-1.2c-.4,-1.4-1.4,-2.6-2.8,-3.3M0,-1.2V-4.5M0,-1.2c.4,-1.5 1.3,-2.7 2.7,-3.4M0,-1.2c-.9,-1-2.1,-1.6-3.5,-1.7M0,-1.2c.9,-1.1 2.1,-1.7 3.5,-1.8"/>' +
+    '<path fill="none" stroke="#63b06a" stroke-width=".38" d="M-1.4,-2.9l-1.2,-.2M1.4,-3l1.2,-.3M0,-3l-1,-.8M0,-3l1,-.8"/>',
+  beet: '<path fill="none" stroke="#c93a5a" stroke-width=".62" d="M0,.2V-2.2M-.3,.2C-1,-1-1.9,-2-3,-2.6M.3,.2c.7,-1.2 1.6,-2.2 2.7,-2.8"/>' +
+    '<path fill="#3e8a44" d="M0,-2c-1,-1.1-1.1,-2.7-.2,-4 1,1.1 1.1,2.7 .2,4Z"/>' +
+    '<path fill="#35773a" d="M-2.9,-2.5c-1.4,-.5-2.2,-1.9-2,-3.4 1.4,.5 2.2,1.9 2,3.4Z"/>' +
+    '<path fill="#35773a" d="M2.9,-2.5c1.4,-.5 2.2,-1.9 2,-3.4-1.4,.5-2.2,1.9-2,3.4Z"/>' +
+    '<circle fill="#8e2a4a" cx="0" cy="1.9" r="2.55"/><path fill="#6e1f38" stroke="none" d="M-2.55,1.9a2.55,2.55 0 0,0 5.1,0a3.1,1.8 0 0,1-5.1,0Z"/>' +
+    '<path fill="none" stroke="#8e2a4a" stroke-width=".55" d="M0,4.4c0,.5 .1,.9 .4,1.2"/>' +
+    '<ellipse fill="#ffffff" fill-opacity=".3" stroke="none" cx="-1.1" cy="1" rx=".6" ry="1"/>',
+  turnip: '<path fill="#3e8a44" d="M0,-1.4c-1,-1.2-1.1,-2.9-.2,-4.3 1,1.2 1.1,2.9 .2,4.3Z"/>' +
+    '<path fill="#35773a" d="M-.4,-1.3C-2.2,-1.7-3.4,-3-3.6,-4.6-1.9,-4.2-.6,-2.9-.4,-1.3Z"/>' +
+    '<path fill="#35773a" d="M.4,-1.3C2.2,-1.7 3.4,-3 3.6,-4.6 1.9,-4.2 .6,-2.9 .4,-1.3Z"/>' +
+    '<circle fill="#f3ecd9" cx="0" cy="1.7" r="2.7"/>' +
+    '<path fill="#8e5aa8" d="M-2.7,1.7a2.7,2.7 0 0,1 5.4,0c-1.7,-.8-3.7,-.8-5.4,0Z"/>' +
+    '<path fill="none" stroke="#cbbfa3" stroke-width=".55" d="M0,4.4c0,.5 .1,.9 .4,1.2"/>',
+  radish: '<path fill="#3e8a44" d="M0,-1.2c-.9,-1.1-1,-2.7-.2,-4 1,1.1 1,2.7 .2,4Z"/>' +
+    '<path fill="#35773a" d="M-.3,-1.1C-2,-1.5-3.1,-2.7-3.3,-4.2-1.7,-3.9-.5,-2.7-.3,-1.1Z"/>' +
+    '<path fill="#35773a" d="M.3,-1.1C2,-1.5 3.1,-2.7 3.3,-4.2 1.7,-3.9 .5,-2.7 .3,-1.1Z"/>' +
+    '<circle fill="#d63a4a" cx="0" cy="1.5" r="2.6"/>' +
+    '<path fill="#faf3e2" d="M-2.2,2.8a2.6,2.6 0 0,0 4.4,0c-.7,1-1.4,1.5-2.2,1.5s-1.5,-.5-2.2,-1.5Z"/>' +
+    '<ellipse fill="#ffffff" fill-opacity=".38" stroke="none" cx="-1.1" cy=".7" rx=".6" ry="1"/>' +
+    '<path fill="none" stroke="#faf3e2" stroke-width=".5" d="M0,4.3v1.1"/>',
+  onion: '<path fill="#e0aa4e" d="M0,-2.2c1.9,.3 3.2,1.9 3.2,3.7 0,1.9-1.4,3.2-3.2,3.2S-3.2,3.4-3.2,1.5c0,-1.8 1.3,-3.4 3.2,-3.7Z"/>' +
+    '<path fill="none" stroke="#b9832f" stroke-width=".46" d="M-1.6,-1.6c-.7,1.7-.7,4 .1,5.7M1.6,-1.6c.7,1.7 .7,4-.1,5.7M0,-2.1v6.7"/>' +
+    '<path fill="none" stroke="#3e8a44" stroke-width=".62" d="M0,-2.2c-.2,-1.2-.9,-2.2-2,-2.8M0,-2.2V-4.8M0,-2.2c.3,-1.2 1,-2.1 2.1,-2.6"/>' +
+    '<path fill="none" stroke="#c9a86a" stroke-width=".4" d="M-.9,4.7l-.4,.7M0,4.8v.8M.9,4.7l.4,.7"/>',
+  scallion: '<path fill="#f3ecd9" d="M-1.1,4.5l.4,-3.4h1.4l.4,3.4Z"/>' +
+    '<path fill="none" stroke="#d8cdb0" stroke-width=".4" d="M-.4,4.4l.2,-3.2M.5,4.4l-.1,-3.2"/>' +
+    '<path fill="none" stroke="#3e9b47" stroke-width=".85" d="M0,1.2V-4.6M-.4,1.2C-1.2,-.8-2.2,-2.6-3.6,-3.8M.4,1.2C1.2,-.8 2.2,-2.6 3.6,-3.8"/>' +
+    '<path fill="none" stroke="#63b06a" stroke-width=".55" d="M-.2,1C-.7,-1-1.4,-2.8-2.5,-4.2M.2,1c.5,-2 1.2,-3.8 2.3,-5.2"/>',
+  pea: '<path fill="#7cc46a" d="M-3.2,-3.4C.6,-4 3.6,-1.4 3.4,1.4 3.2,3.4 1.6,4.4-.4,4 1.6,2.8 2.2,.6 1.2,-1.2 .1,-3.1-1.5,-3.8-3.2,-3.4Z"/>' +
+    '<circle fill="#a8dc86" cx="1.9" cy="2.2" r=".85"/><circle fill="#a8dc86" cx="2.3" cy=".4" r=".85"/><circle fill="#a8dc86" cx="1.6" cy="-1.4" r=".8"/>' +
+    '<path fill="none" stroke="#3e8a44" stroke-width=".5" d="M-3.2,-3.4c-1,-.4-1.9,.3-1.8,1.2 .1,.8 1.1,1.1 1.6,.4"/>' +
+    '<path fill="#3e8a44" d="M-2.6,3.6c-1.3,.1-2.4,-.7-2.9,-1.9 1.3,-.2 2.5,.6 2.9,1.9Z"/>',
+  bean: '<path fill="#3e9b47" d="M-1.6,-3.8c.7,2.4 .7,5.2-.1,7.9-.9,-2.6-1,-5.4-.5,-7.9Z"/>' +
+    '<path fill="#35773a" d="M1.2,-3.6c1,2.3 1.4,5 1,7.8-1.3,-2.4-1.8,-5.1-1.7,-7.7Z"/>' +
+    '<path fill="none" stroke="#2c7031" stroke-width=".42" d="M-1.4,-3.2c.4,2.2 .4,4.6-.1,6.9M1.4,-3c.7,2.1 1,4.4 .8,6.7"/>' +
+    '<path fill="#4db35a" d="M-3.9,-3.2c1.2,-1 2.9,-1 4.2,0-1.2,1.1-3,1.1-4.2,0Z"/>' +
+    '<path fill="#3e8a44" d="M3.9,-3.4c-1.2,-1-2.9,-1-4.2,0 1.2,1.1 3,1.1 4.2,0Z"/>' +
+    '<path fill="none" stroke="#2f6b33" stroke-width=".55" d="M-1.3,-3.8c.6,-.8 1.6,-1 2.6,-.6"/>',
+  okra: '<path fill="#f7e8a8" d="M-3.6,3.4c1,-1 2.5,-1.2 3.7,-.6-.8,1.2-2.3,1.7-3.7,.6Z"/>' +
+    '<path fill="#4d9b52" d="M.9,-4.5c1.5,2.7 2.1,5.8 1.7,8.8-1.9,-2.8-2.8,-5.9-2.7,-8.8Z"/>' +
+    '<path fill="none" stroke="#2f6b33" stroke-width=".5" d="M.9,-3.9c1,2.5 1.5,5.2 1.4,8M.2,-4c.3,2.6 .8,5.3 1.6,7.9"/>' +
+    '<path fill="#7ba05c" d="M-.3,-4.3c.8,-.6 2,-.6 2.7,.1-.7,.7-1.9,.8-2.7,-.1Z"/>' +
+    '<path fill="#3e8a44" d="M-3.9,-1.6c1.5,-.9 3.4,-.7 4.7,.5-1.5,1-3.4,.8-4.7,-.5Z"/>',
+  cucumber: '<path fill="#2f7d3e" d="M-3.9,2.6C-2.4,-.6 .6,-3.1 3.4,-3.9c.8,1 .7,2.2-.2,3.3C1.4,1.9-1.4,3.6-3.2,3.9c-.8,-.2-1.1,-.7-.7,-1.3Z"/>' +
+    '<path fill="none" stroke="#a8dc86" stroke-width=".55" d="M-3,2.2C-1.6,-.6 1,-2.7 3.2,-3.4M-1.8,3C-.4,.4 1.9,-1.6 3.5,-2.2"/>' +
+    '<circle fill="#d9f0b8" stroke="none" cx="-.6" cy="-.4" r=".3"/><circle fill="#d9f0b8" stroke="none" cx="1.2" cy="-1.6" r=".3"/><circle fill="#d9f0b8" stroke="none" cx="-2" cy="1.2" r=".3"/>' +
+    '<path fill="none" stroke="#3e8a44" stroke-width=".5" d="M3.6,-3.8c1.1,-.5 2.2,.3 2,1.3-.2,.9-1.4,1-1.9,.2"/>',
+  zucchini: '<path fill="#2c6330" d="M-4,2.9C-2.6,-.2 .2,-2.7 2.9,-3.6c.9,.8 1,2 .2,3.1C1.3,2-1.4,3.8-3.1,4.1c-.8,-.1-1.2,-.6-.9,-1.2Z"/>' +
+    '<path fill="none" stroke="#7cc46a" stroke-width=".55" d="M-3.1,2.5C-1.8,-.2 .7,-2.3 2.8,-3.1M-1.9,3.3C-.6,.8 1.6,-1.2 3.2,-1.9"/>' +
+    '<path fill="#f2b83a" d="M3.1,-3.7l.5,-1.3 .7,1.1 1.3,-.4-.7,1.2 1,1-1.4,.1-.3,1.3-.8,-1.1-1.3,.5 .5,-1.3-1.1,-.9Z"/>' +
+    '<path fill="#7ba05c" d="M-4.2,3.2l-.6,1.2 1.4,.2 .5,-1.1Z"/>',
+  squash: '<path fill="#f2c53a" d="M-3.4,3.6c-.4,-2.4 .6,-5 2.6,-6.7 1,-.8 2.3,-.6 2.9,.5 .5,1 .1,2.2-.8,2.9-.9,.7-1.2,1.7-1,2.8 .1,1-.6,1.8-1.6,1.9-.9,.1-1.8,-.5-2.1,-1.4Z"/>' +
+    '<path fill="none" stroke="#d69a1e" stroke-width=".48" d="M-2.2,3.9c-.2,-2.2 .7,-4.5 2.4,-6.1M-.6,4.4c-.1,-1.2 .3,-2.4 1.1,-3.3"/>' +
+    '<path fill="#3e8a44" d="M1.9,-3.2c.8,-.7 2,-.8 3,-.2-.7,.9-1.9,1.2-3,.2Z"/>',
+  wintersquash: '<path fill="#d9b078" d="M-.6,-3.9c1.6,0 2.6,1.2 2.7,2.9 .1,1.2 .8,2 1.4,3 .7,1.2 .4,2.7-.7,3.5-1.4,1-4,1-5.4,0-1.1-.8-1.4,-2.3-.7,-3.5 .6,-1 1.3,-1.8 1.4,-3 .1,-1.7 1,-2.9 2.3,-2.9Z"/>' +
+    '<path fill="none" stroke="#b98a5a" stroke-width=".46" d="M-.7,-3.4c-.6,2.2-.4,4.6 .4,6.8M.9,-3.2c.4,2 .9,3.9 1.7,5.6"/>' +
+    '<path fill="none" stroke="#7ba05c" stroke-width=".68" d="M-.5,-3.9c0,-.8 .4,-1.4 1.2,-1.7"/>',
+  pumpkin: '<ellipse fill="#e87c1e" cx="0" cy=".7" rx="3.9" ry="3.3"/>' +
+    '<path fill="none" stroke="#b85a10" stroke-width=".52" d="M-2,-2.3c-.9,1.9-.9,4.2 0,6.1M2,-2.3c.9,1.9 .9,4.2 0,6.1M0,-2.6v6.6"/>' +
+    '<ellipse fill="#ffffff" fill-opacity=".26" stroke="none" cx="-2" cy="-.6" rx=".8" ry="1.7"/>' +
+    '<path fill="#5d8a4a" d="M-.7,-2.6c.1,-1 .7,-1.8 1.7,-2.1 .5,.8 .3,1.8-.4,2.4Z"/>',
+  melon: '<ellipse fill="#3e8a44" cx="0" cy=".5" rx="4.2" ry="3.4"/>' +
+    '<path fill="none" stroke="#256b2e" stroke-width=".85" d="M-2.4,-2.3c-.8,1.8-.8,3.9 0,5.7M0,-2.9v6.8M2.4,-2.3c.8,1.8 .8,3.9 0,5.7"/>' +
+    '<path fill="none" stroke="#7ba05c" stroke-width=".6" d="M.4,-2.9c.2,-1 .9,-1.7 1.9,-1.9"/>',
+  cantaloupe: '<ellipse fill="#e0b878" cx="0" cy=".5" rx="4.1" ry="3.4"/>' +
+    '<path fill="none" stroke="#c49a52" stroke-width=".42" d="M-3.4,-1.4c2.2,1 4.6,1 6.8,0M-3.8,.8c2.5,1 5.1,1 7.6,0M-3.2,2.8c2.1,.9 4.3,.9 6.4,0M-1.8,-2.6c-.7,2-.7,4.2 0,6.2M.6,-2.9c-.5,2.2-.5,4.6 0,6.8M2.6,-2.2c-.6,1.8-.6,3.7 0,5.5"/>' +
+    '<path fill="none" stroke="#7ba05c" stroke-width=".6" d="M.4,-2.9c.2,-1 .9,-1.7 1.9,-1.9"/>',
+  corn: '<ellipse fill="#f2c53a" cx="0" cy="-.9" rx="1.85" ry="3.4"/>' +
+    '<path fill="none" stroke="#d69a1e" stroke-width=".42" d="M-.9,-4v6.2M.9,-4v6.2M-1.8,-2.6h3.6M-1.85,-.9h3.7M-1.7,.8h3.4M-1.3,2.2h2.6"/>' +
+    '<path fill="#3e8a44" d="M-1.7,.9C-3.2,1.8-3.9,3.1-3.8,4.5-2.4,4.3-1.1,3.6-.3,2.5Z"/>' +
+    '<path fill="#35773a" d="M1.7,.9C3.2,1.8 3.9,3.1 3.8,4.5 2.4,4.3 1.1,3.6 .3,2.5Z"/>' +
+    '<path fill="none" stroke="#e8d9a8" stroke-width=".44" d="M0,-4.3c-.4,-.7-1.1,-1.1-1.9,-1.2M.3,-4.3c.3,-.8 1,-1.3 1.9,-1.4"/>',
+  basil: '<path fill="#2f7d3e" d="M0,3.8C-2.2,3.4-3.6,1.9-3.8,-.1-2.2,-.4-.6,.7 0,2.4 .6,.7 2.2,-.4 3.8,-.1 3.6,1.9 2.2,3.4 0,3.8Z"/>' +
+    '<path fill="#3e9b47" d="M0,2.2C-1.9,1.7-3,.2-3.1,-1.7-1.5,-1.9-.2,-.7 0,1 .2,-.7 1.5,-1.9 3.1,-1.7 3,.2 1.9,1.7 0,2.2Z"/>' +
+    '<path fill="#4db35a" d="M0,.6C-1.4,.1-2.2,-1.2-2.2,-2.8-.9,-2.9 .1,-1.9 0,-.4-.1,-1.9 .9,-2.9 2.2,-2.8 2.2,-1.2 1.4,.1 0,.6Z"/>' +
+    '<path fill="#63c46e" d="M0,-1.2c-.9,-.5-1.3,-1.6-1,-2.8 .7,.4 1,1.2 1,2.1 0,-.9 .3,-1.7 1,-2.1 .3,1.2-.1,2.3-1,2.8Z"/>',
+  oregano: '<path fill="none" stroke="#5d7a4a" stroke-width=".5" d="M0,4.2C-.2,1.8-.2,-.8 .2,-3.4M-.2,2C-1.6,1-2.7,-.4-3.2,-2.2M.1,1.4c1.5,-.8 2.6,-2.1 3.1,-3.8M-.1,3.2c-1.7,-.3-3.1,-1.3-4,-2.8M.1,3c1.7,-.2 3.2,-1.1 4.1,-2.5"/>' +
+    '<g fill="#5d9b52"><circle cx=".2" cy="-3.8" r=".95"/><circle cx="-3.4" cy="-2.6" r=".9"/><circle cx="3.4" cy="-4.1" r=".9"/><circle cx="-4.2" cy=".1" r=".9"/><circle cx="4.3" cy=".2" r=".9"/><circle cx="-1.9" cy="-.9" r=".85"/><circle cx="2" cy="-1.6" r=".85"/><circle cx="-2.4" cy="2.2" r=".8"/><circle cx="2.5" cy="1.9" r=".8"/></g>',
+  thyme: '<path fill="none" stroke="#7a8a5c" stroke-width=".44" d="M0,4.3C-.1,2 0,-.4 .4,-2.8M-.1,2.6C-1.5,1.4-2.5,-.2-2.9,-2M.1,2c1.5,-1 2.5,-2.5 2.9,-4.2M-.1,3.8c-1.8,-.6-3.2,-1.9-4,-3.6M.1,3.6c1.8,-.5 3.3,-1.7 4.1,-3.3"/>' +
+    '<g fill="#7ba05c"><circle cx=".5" cy="-3.2" r=".55"/><circle cx="-3" cy="-2.4" r=".55"/><circle cx="3.1" cy="-4.5" r=".55"/><circle cx="-4.1" cy="-.1" r=".55"/><circle cx="4.3" cy=".1" r=".55"/><circle cx="-1.6" cy=".4" r=".5"/><circle cx="1.7" cy="-1" r=".5"/><circle cx="-2.2" cy="2.4" r=".5"/><circle cx="2.3" cy="2.1" r=".5"/></g>' +
+    '<g fill="#e8a8c0" stroke="none"><circle cx="1.1" cy="-3.9" r=".42"/><circle cx="-3.7" cy="-3.1" r=".42"/><circle cx="3.8" cy="-3.6" r=".42"/></g>',
+  cilantro: '<path fill="none" stroke="#5db06a" stroke-width=".5" d="M0,4.4V-1.4M-.2,4.2C-1.4,2.6-2.4,.8-2.9,-1.2M.2,4.2C1.4,2.6 2.4,.8 2.9,-1.2"/>' +
+    '<g fill="#4db35a"><path d="M0,-.9c-1.5,-.8-2.1,-2.6-1.5,-4.2 1,.3 1.7,1.1 1.9,2.1 .5,-1 1.5,-1.6 2.7,-1.6 .2,1.7-1,3.3-2.7,3.7Z"/>' +
+    '<path d="M-2.9,-.8c-1.7,-.2-2.9,-1.6-3,-3.4 1.1,0 2.1,.6 2.7,1.5 .2,-1.1 1,-2 2.1,-2.4 .7,1.5 .1,3.3-1.1,4.3Z"/>' +
+    '<path d="M2.9,-.8c1.7,-.2 2.9,-1.6 3,-3.4-1.1,0-2.1,.6-2.7,1.5-.2,-1.1-1,-2-2.1,-2.4-.7,1.5-.1,3.3 1.1,4.3Z"/></g>',
+  sprout: '<path fill="none" stroke="#3e8a44" stroke-width=".68" d="M0,4.4C0,2.2 0,.6 0,-1.2"/>' +
+    '<path fill="#4db35a" d="M0,-1C-2,-1.2-3.4,-2.4-3.9,-4.2-2,-4.2-.4,-3 0,-1Z"/>' +
+    '<path fill="#63c46e" d="M0,-1C2,-1.2 3.4,-2.4 3.9,-4.2 2,-4.2 .4,-3 0,-1Z"/>'
+};
+function glyphMarkup(p, x, y, rad, planOnly) {
+  var s = rad / 5.4;
+  return '<g class="gvp-glyph" aria-hidden="true"' + (planOnly ? ' opacity=".55"' : '') +
+    ' transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ') scale(' + s.toFixed(3) + ')"' +
+    ' style="stroke-width:' + (0.34 / s).toFixed(3) + 'px">' + GLYPHS[glyphKindOf(p)] + '</g>';
+}
+/* Deterministic per-plant variation so canopies do not look stamped. */
+function hashOf(str) {
+  var h = 0, s = String(str == null ? '' : str);
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
   var flag = {};
@@ -370,20 +617,89 @@ function svg(bed) {
    * screen without hunting; wider beds keep the full-width scale. */
   var out = '<svg id="gvp-svg"' + (d.cols <= 6 && d.rows <= 10 ? ' class="gvp-svgsmall"' : '') +
     ' viewBox="' + viewBoxOf(bed) + '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
-  out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
-    '<pattern id="gvp-furrow" width="12" height="4" patternUnits="userSpaceOnUse">' +
-    '<rect y="3.1" width="12" height="0.55" fill="rgba(43,30,18,.20)"/><rect y="3.65" width="12" height="0.3" fill="rgba(255,244,214,.10)"/></pattern>' +
+  out += '<defs>' +
+    /* Soil: theme gradient, a soft sun pool from the top-left, tilled
+     * furrow ridges and a speckle of clods and grit. All pattern/gradient
+     * fills, so the texture costs no assets and repaints cheaply. */
+    '<linearGradient id="gvp-soilg" x1="0" y1="0" x2=".35" y2="1">' +
+    '<stop offset="0" stop-color="#a37f56" style="stop-color:var(--map-soil-top,#a37f56)"/>' +
+    '<stop offset=".55" stop-color="#a37f56" style="stop-color:var(--map-soil-top,#a37f56)"/>' +
+    '<stop offset="1" stop-color="#7d5f3e" style="stop-color:var(--map-soil-bottom,#7d5f3e)"/></linearGradient>' +
+    '<radialGradient id="gvp-sun" cx=".28" cy="-.1" r="1.05">' +
+    '<stop offset="0" stop-color="#fff3d0" stop-opacity=".17"/><stop offset=".55" stop-color="#fff3d0" stop-opacity=".05"/>' +
+    '<stop offset="1" stop-color="#fff3d0" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="gvp-furrowg" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#2b1e12" stop-opacity=".28"/><stop offset=".42" stop-color="#2b1e12" stop-opacity="0"/>' +
+    '<stop offset=".68" stop-color="#fff4d6" stop-opacity=".22"/><stop offset="1" stop-color="#2b1e12" stop-opacity=".24"/></linearGradient>' +
+    '<pattern id="gvp-furrow" width="12" height="6" patternUnits="userSpaceOnUse">' +
+    '<rect width="12" height="6" fill="url(#gvp-furrowg)"/>' +
+    '<path class="gvp-furtrough" d="M0,.35H12" fill="none" stroke="rgba(43,30,18,.30)" stroke-width=".65"/>' +
+    '<path class="gvp-furcrest" d="M0,4.05H12" fill="none" stroke="rgba(255,244,214,.22)" stroke-width=".5"/></pattern>' +
+    '<pattern id="gvp-soiltex" width="12" height="12" patternUnits="userSpaceOnUse">' +
+    '<ellipse cx="2.1" cy="3.4" rx="1.15" ry=".62" fill="rgba(43,30,18,.30)"/>' +
+    '<ellipse cx="7.8" cy="1.6" rx=".8" ry=".45" fill="rgba(255,240,205,.24)"/>' +
+    '<ellipse cx="10.4" cy="6.9" rx="1.3" ry=".7" fill="rgba(43,30,18,.26)"/>' +
+    '<ellipse cx="4.6" cy="9.8" rx=".95" ry=".5" fill="rgba(255,240,205,.20)"/>' +
+    '<ellipse cx="8.9" cy="11" rx=".55" ry=".34" fill="rgba(43,30,18,.34)"/>' +
+    '<circle cx="5.9" cy="5.6" r=".34" fill="rgba(255,246,220,.28)"/>' +
+    '<circle cx="1.2" cy="10.8" r=".3" fill="rgba(43,30,18,.26)"/>' +
+    '<circle cx="11.3" cy="3.1" r=".28" fill="rgba(255,246,220,.22)"/></pattern>' +
+    /* Wood: warm plank gradient plus a grain pattern of wavy strokes. */
     '<linearGradient id="gvp-wood" x1="0" y1="0" x2="1" y2="1">' +
-    '<stop offset="0" stop-color="#9a7648"/><stop offset=".5" stop-color="#7d5a36"/><stop offset="1" stop-color="#8a683f"/></linearGradient>' +
-    '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath></defs>';
-  out += '<rect class="gvp-frame" x="-3.2" y="-3.2" width="' + (W + 6.4) + '" height="' + (H + 6.4) + '" rx="3.4" fill="none" stroke="url(#gvp-wood)" stroke-width="2.8"/>';
-  [[-3.2,-3.2],[W+3.2,-3.2],[-3.2,H+3.2],[W+3.2,H+3.2]].forEach(function (pt) {
-    out += '<circle class="gvp-post" cx="' + pt[0] + '" cy="' + pt[1] + '" r="1.7"/>';
-  });
-  out += '<rect x="-1.6" y="-1.6" width="' + (W + 3.2) + '" height="' + (H + 3.2) + '" rx="1.6" fill="none" stroke="#3a2a16" stroke-width=".5"/>';
-  out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
-  out += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-furrow)"/>';
+    '<stop offset="0" stop-color="#a67e4e"/><stop offset=".45" stop-color="#86643c"/>' +
+    '<stop offset=".72" stop-color="#75552f"/><stop offset="1" stop-color="#93703f"/></linearGradient>' +
+    '<pattern id="gvp-grain" width="16" height="3.4" patternUnits="userSpaceOnUse">' +
+    '<path d="M0,.8C4,.3 8,1.3 16,.7" fill="none" stroke="rgba(52,34,14,.30)" stroke-width=".22"/>' +
+    '<path d="M0,2.2C5,1.7 10,2.7 16,2.1" fill="none" stroke="rgba(255,238,196,.20)" stroke-width=".18"/>' +
+    '<path d="M0,3.1C6,2.7 11,3.4 16,3" fill="none" stroke="rgba(52,34,14,.20)" stroke-width=".16"/></pattern>' +
+    /* Canopy shading shared by every mark: lit top-left, shaded rim. */
+    '<radialGradient id="gvp-canopy" cx=".34" cy=".28" r=".95">' +
+    '<stop offset="0" stop-color="#ffffff" stop-opacity=".16"/>' +
+    '<stop offset=".5" stop-color="#ffffff" stop-opacity=".02"/>' +
+    '<stop offset=".82" stop-color="#14240f" stop-opacity=".10"/>' +
+    '<stop offset="1" stop-color="#14240f" stop-opacity=".34"/></radialGradient>' +
+    '<radialGradient id="gvp-softshadow" cx=".5" cy=".5" r=".5">' +
+    '<stop offset="0" stop-color="#1d1206" stop-opacity=".42"/>' +
+    '<stop offset=".7" stop-color="#1d1206" stop-opacity=".20"/>' +
+    '<stop offset="1" stop-color="#1d1206" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="gvp-innershade" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#241708" stop-opacity=".34"/>' +
+    '<stop offset="1" stop-color="#241708" stop-opacity="0"/></linearGradient>' +
+    '<pattern id="gvp-groundtex" width="14" height="14" patternUnits="userSpaceOnUse">' +
+    '<path d="M2.4,11.6c.2-1.5.8-2.6 1.8-3.4M4.6,11.8c-.1-1.4.3-2.5 1.1-3.3" fill="none" stroke="rgba(38,66,34,.30)" stroke-width=".34" stroke-linecap="round"/>' +
+    '<path d="M10.2,4.4c.2-1.3.7-2.3 1.6-3M12.2,4.6c-.1-1.2.2-2.2.9-2.9" fill="none" stroke="rgba(38,66,34,.24)" stroke-width=".3" stroke-linecap="round"/>' +
+    '<circle cx="7.6" cy="10.4" r=".4" fill="rgba(255,250,230,.20)"/></pattern>' +
+    '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath>' +
+    '<clipPath id="gvp-soilclip"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="1.1"/></clipPath></defs>';
+  /* Ground around the bed: a grassy surround the frame sits in, drawn
+   * oversize so pinch-pan overhang never shows bare canvas. */
+  out += '<rect class="gvp-ground" x="' + (-W - 24) + '" y="' + (-H - 24) + '" width="' + (3 * W + 48) +
+    '" height="' + (3 * H + 48) + '"/>';
+  out += '<rect x="' + (-W - 24) + '" y="' + (-H - 24) + '" width="' + (3 * W + 48) +
+    '" height="' + (3 * H + 48) + '" fill="url(#gvp-groundtex)"/>';
+  /* The bed casts a soft shadow onto the ground (layered, no filter). */
+  out += '<rect class="gvp-bedshadow" x="-4.6" y="-3.4" width="' + (W + 9.2) + '" height="' + (H + 9.2) + '" rx="3.6"/>' +
+    '<rect class="gvp-bedshadow2" x="-4" y="-3.1" width="' + (W + 8) + '" height="' + (H + 8) + '" rx="3"/>';
+  /* Timber frame: filled planks with grain, butt seams every two feet,
+   * a sunlit top edge and a shadow line where soil meets wood. */
+  out += '<rect class="gvp-frame" x="-3.4" y="-3.4" width="' + (W + 6.8) + '" height="' + (H + 6.8) + '" rx="2.3" fill="url(#gvp-wood)"/>';
+  out += '<rect x="-3.4" y="-3.4" width="' + (W + 6.8) + '" height="' + (H + 6.8) + '" rx="2.3" fill="url(#gvp-grain)"/>';
+  for (var sx = 24; sx < W; sx += 24) {
+    out += '<line class="gvp-seam" x1="' + sx + '" y1="-3.4" x2="' + sx + '" y2="0"/>' +
+      '<line class="gvp-seam" x1="' + sx + '" y1="' + H + '" x2="' + sx + '" y2="' + (H + 3.4) + '"/>';
+  }
+  for (var sy = 24; sy < H; sy += 24) {
+    out += '<line class="gvp-seam" x1="-3.4" y1="' + sy + '" x2="0" y2="' + sy + '"/>' +
+      '<line class="gvp-seam" x1="' + W + '" y1="' + sy + '" x2="' + (W + 3.4) + '" y2="' + sy + '"/>';
+  }
+  out += '<rect class="gvp-framehi" x="-3.15" y="-3.15" width="' + (W + 6.3) + '" height="' + (H + 6.3) + '" rx="2"/>';
+  out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '" rx="1.1" fill="#a37f56"/>';
+  out += '<g clip-path="url(#gvp-soilclip)">' +
+    '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-furrow)"/>' +
+    '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-soiltex)"/>' +
+    '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-sun)"/>' +
+    '<rect x="0" y="0" width="' + W + '" height="3.4" fill="url(#gvp-innershade)"/>' +
+    '<rect class="gvp-soiledge" x=".45" y=".45" width="' + (W - .9) + '" height="' + (H - .9) + '" rx=".9"/></g>';
   for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
   for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
   out += '<g clip-path="url(#gvp-clip)">';
@@ -398,8 +714,13 @@ function svg(bed) {
   /* The cell whose card is open stays marked, so the actions below the bed
    * always say which cell they act on. */
   if (selC != null && selR != null) {
-    out += '<rect class="gvp-selcell" x="' + (selC * CELL + 0.4) + '" y="' + (selR * CELL + 0.4) +
-      '" width="' + (CELL - 0.8) + '" height="' + (CELL - 0.8) + '" rx="1.6"/>';
+    var selX = selC * CELL, selY = selR * CELL;
+    out += '<rect class="gvp-selcell" x="' + (selX + 0.4) + '" y="' + (selY + 0.4) +
+      '" width="' + (CELL - 0.8) + '" height="' + (CELL - 0.8) + '" rx="1.6"/>' +
+      '<path class="gvp-selticks" d="M' + (selX + .4) + ',' + (selY + 3) + 'V' + (selY + .4) + 'H' + (selX + 3) +
+      'M' + (selX + CELL - 3) + ',' + (selY + .4) + 'H' + (selX + CELL - .4) + 'V' + (selY + 3) +
+      'M' + (selX + CELL - .4) + ',' + (selY + CELL - 3) + 'V' + (selY + CELL - .4) + 'H' + (selX + CELL - 3) +
+      'M' + (selX + 3) + ',' + (selY + CELL - .4) + 'H' + (selX + .4) + 'V' + (selY + CELL - 3) + '"/>';
   }
   /* Drag-drop target highlight (hidden until a long-press lift moves it). */
   out += '<rect class="gvp-dropcell" x="0" y="0" width="' + CELL + '" height="' + CELL + '" style="display:none"/>';
@@ -438,15 +759,21 @@ function svg(bed) {
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
     var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2), dp.n === 2 ? 3.1 : dp.n === 3 ? 2.7 : 5.6);
-    var fillOp = planOnly ? (many ? .5 : .3) : .88;
-    /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
-     * so a bed of plans never looks planted. */
+    var fillOp = planOnly ? (many ? .5 : .3) : .96;
+    var mound = canopyOf(p);
+    /* Growing plants are solid in their own crop colour with a dark rim
+     * that never washes them white; a plan is dashed and faded so a bed
+     * of plans never looks planted. */
     var planStroke = planOnly
       ? ' stroke="' + col + '" stroke-width=".5" stroke-dasharray="1.6 1.1"'
-      : ' stroke="rgba(255,252,244,.85)" stroke-width=".55"';
+      : ' stroke="rgba(28,44,20,.55)" stroke-width=".45"';
     if (gvpOverlay === 'spacing' && !many) {
-      out += '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
-        '" fill="none" stroke="rgba(240,234,216,.75)" stroke-width=".35" stroke-dasharray="1.8 1.2"/>';
+      /* A tinted disc plus a dark-underlined dash, so the ring stays
+       * readable on pale dry soil and on the night theme alike. */
+      out += '<circle class="gvp-ringfill" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
+        '" fill="' + col + '"/>' +
+        '<circle class="gvp-ring-under" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) + '"/>' +
+        '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) + '"/>';
     }
     if (gvpOverlay === 'harvest') {
       var hb = harvestBucket(p);
@@ -455,46 +782,109 @@ function svg(bed) {
         var hstroke = hb === 'ready' ? 'stroke="#ffb020" stroke-width=".8"' :
           hb === 'soon' ? 'stroke="#8fd694" stroke-width=".5" stroke-dasharray="1.8 1.2"' :
           'stroke="rgba(240,234,216,.35)" stroke-width=".35"';
+        if (hb === 'ready') {
+          out += '<circle class="gvp-hhalo" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 1.7).toFixed(2) + '"/>';
+        }
         out += '<circle class="' + hcls + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 0.9).toFixed(2) +
           '" fill="none" ' + hstroke + '/>';
       }
     }
+    /* Ground shadow first, then a scalloped leaf canopy (lobes rotated by
+     * a per-plant hash), the mark disc itself, shared canopy shading and
+     * finally the kind glyph. The mark keeps its centre and radius, so
+     * tap, drag and alignment behaviour are unchanged. */
+    out += '<ellipse class="gvp-markshadow" cx="' + (pos.x + rad * .16).toFixed(2) + '" cy="' + (pos.y + rad * .52).toFixed(2) +
+      '" rx="' + (rad * 1.02).toFixed(2) + '" ry="' + (rad * .44).toFixed(2) + '"' +
+      (planOnly ? ' opacity=".45"' : '') + '/>';
+    if (!many) {
+      var rot = hashOf(p.id || p.name) % 60, lobes = '';
+      for (var li = 0; li < 6; li++) {
+        var ang = (rot + li * 60) * Math.PI / 180;
+        lobes += '<circle class="gvp-lobe" cx="' + (pos.x + Math.cos(ang) * rad * .6).toFixed(2) +
+          '" cy="' + (pos.y + Math.sin(ang) * rad * .6).toFixed(2) + '" r="' + (rad * .48).toFixed(2) +
+          '" fill="' + shade(mound, li % 2 ? .13 : -.14) + '" fill-opacity="' + fillOp + '"/>';
+      }
+      out += lobes;
+    }
     out += '<circle class="gvp-mark ' + state + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
       '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
-      '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
+      '" fill="' + mound + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
+    out += '<circle class="gvp-canopy" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) + '"' +
+      (planOnly ? ' opacity=".55"' : '') + '/>';
     if (!many) {
-      /* Glyphs stay unclipped so an edge plant is not cut in half. */
-      var fs = Math.min(6.8, rad * (dp.n > 1 ? 1.45 : 1.25));
-      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px"' + (planOnly ? ' opacity=".65"' : '') +
-        ' x="' + pos.x + '" y="' + pos.y + '">' + esc(p.emoji || '🌱') + '</text>';
+      labels += glyphMarkup(p, pos.x, pos.y, rad, planOnly);
       if (flag[p.id]) labels += '<text class="gvp-conflict" x="' + (pos.x + rad*0.72).toFixed(2) + '" y="' + (pos.y - rad*0.72).toFixed(2) + '" text-anchor="middle" dominant-baseline="central">⚠</text>';
     }
   });
-  /* Above three plants a cell drops the emoji for coloured dots and a count. */
+  /* Above three plants a cell drops the glyph for coloured dots and a count. */
   Object.keys(cellCount).forEach(function (key) {
     if (cellCount[key] <= 3) return;
     var xy = key.split(','), c = +xy[0], r = +xy[1];
-    var bx = c * CELL + CELL - 4.2, by = r * CELL + 0.8;
-    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="3.4" height="3.4" rx=".8"/>';
-    out += '<text class="gvp-count" x="' + (bx + 1.7) + '" y="' + (by + 1.7) + '" text-anchor="middle" dominant-baseline="central">' +
+    var bx = c * CELL + CELL - 4.6, by = r * CELL + 0.6;
+    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="4" height="4" rx="1.1"/>';
+    out += '<text class="gvp-count" x="' + (bx + 2) + '" y="' + (by + 2) + '" text-anchor="middle" dominant-baseline="central">' +
       cellCount[key] + '</text>';
   });
   (ghost || []).forEach(function (p) {
     var gs = (ghost || []).filter(function (q) { return q.plotCell && p.plotCell && q.plotCell[0] === p.plotCell[0] && q.plotCell[1] === p.plotCell[1]; });
     var gi = Math.max(0, gs.indexOf(p)), gn = gs.length, gc = p.plotCell[0] * CELL, gr = p.plotCell[1] * CELL;
     var pos = gn === 1 ? { x: gc + 6, y: gr + 6 } : gn === 2 ? { x: gc + (gi ? 8.6 : 3.4), y: gr + 6 } : gn === 3 ? { x: gc + [6, 3.2, 8.8][gi], y: gr + [3.4, 8.6, 8.6][gi] } : posOf(p);
-    out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + Math.max(0.62, Math.min(spOf(p) / 2, 4.6)).toFixed(2) +
-      '" fill="' + cropColor(p) + '" stroke="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
+    var grad = Math.max(0.62, Math.min(spOf(p) / 2, 4.6));
+    out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + grad.toFixed(2) +
+      '" fill="' + canopyOf(p) + '" stroke="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
+    if (gn <= 3 && grad >= 2.4) labels += glyphMarkup(p, pos.x, pos.y, grad, true);
   });
-  /* An empty bed says what to do next, so the first tap is not a guess. */
+  /* An empty bed says what to do next, so the first tap is not a guess:
+   * dashed planting guides in every cell and a seed-packet card whose
+   * two lines never overflow the bed, however narrow it is. */
   if (!items.length && !(ghost && ghost.length)) {
-    out += '<rect class="gvp-emptybg" x="' + Math.max(2, W / 2 - 34) + '" y="' + (H / 2 - 4.4) + '" width="' + Math.min(W - 4, 68) + '" height="8.8" rx="4.4"/>' +
-      '<text class="gvp-emptyhint" x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" dominant-baseline="central">' +
-      esc('Tap a cell to plant ' + ((kit() && kit().flat[pick] && kit().flat[pick].n) || 'your crop')) + '</text>';
+    for (var ec = 0; ec < d.cols; ec++) {
+      for (var er = 0; er < d.rows; er++) {
+        out += '<circle class="gvp-guide" cx="' + (ec * CELL + 6) + '" cy="' + (er * CELL + 6) + '" r="2.6"/>';
+      }
+    }
+    var picked = (kit() && kit().flat[pick] && kit().flat[pick].n) || 'your crop';
+    var cardW = Math.min(W - 4, 62), cardH = 15, cardX = (W - cardW) / 2, cardY = Math.max(1.5, H / 2 - cardH / 2);
+    /* Type shrinks to the card, so a narrow bed or a long variety name
+     * never spills past the seed packet. */
+    var hintFs = Math.max(2, Math.min(4.3, (cardW - 4) / (19 * .52)));
+    var subFs = Math.max(1.9, Math.min(3.5, (cardW - 4) / (Math.max(8, picked.length) * .52)));
+    out += '<rect class="gvp-emptybg" x="' + cardX.toFixed(2) + '" y="' + cardY.toFixed(2) +
+      '" width="' + cardW.toFixed(2) + '" height="' + cardH + '" rx="2.6"/>' +
+      '<g class="gvp-glyph gvp-emptyglyph" aria-hidden="true" transform="translate(' + (W / 2).toFixed(2) + ' ' +
+      (cardY + 4.6).toFixed(2) + ') scale(.62)" style="stroke-width:.94px">' + GLYPHS.sprout + '</g>' +
+      '<text class="gvp-emptyhint" style="font-size:' + hintFs.toFixed(2) + 'px" x="' + (W / 2) + '" y="' + (cardY + 10.2).toFixed(2) + '" text-anchor="middle">Tap a cell to plant</text>' +
+      '<text class="gvp-emptysub" style="font-size:' + subFs.toFixed(2) + 'px" x="' + (W / 2) + '" y="' + (cardY + 13.6).toFixed(2) + '" text-anchor="middle">' +
+      esc(picked) + '</text>';
   }
   out += '</g>';
   out += labels;
+  /* Corner posts: squared timbers with end-grain rings and a screw head,
+   * drawn over the rails so the joints read as carpentry, not a border. */
+  [[-3.4, -3.4], [W + 3.4, -3.4], [-3.4, H + 3.4], [W + 3.4, H + 3.4]].forEach(function (pt) {
+    out += '<rect class="gvp-post" x="' + (pt[0] - 2.5) + '" y="' + (pt[1] - 2.5) + '" width="5" height="5" rx="1.1"/>' +
+      '<circle class="gvp-postring" cx="' + pt[0] + '" cy="' + pt[1] + '" r="1.55"/>' +
+      '<circle class="gvp-postring" cx="' + pt[0] + '" cy="' + pt[1] + '" r=".85"/>' +
+      '<circle class="gvp-screw" cx="' + pt[0] + '" cy="' + pt[1] + '" r=".34"/>';
+  });
+  /* A cream name plate screwed to the bottom rail, like a garden label. */
+  var plateName = String(bed.name || '');
+  if (plateName.length > 22) plateName = plateName.slice(0, 21) + '…';
+  var plateW = Math.min(W - 2, Math.max(14, plateName.length * 1.72 + 5));
+  if (W >= 24) {
+    out += '<rect class="gvp-plate" x="' + ((W - plateW) / 2).toFixed(2) + '" y="' + (H + .35) +
+      '" width="' + plateW.toFixed(2) + '" height="2.7" rx=".7"/>' +
+      '<text class="gvp-platetext" x="' + (W / 2) + '" y="' + (H + 1.72) +
+      '" text-anchor="middle" dominant-baseline="central">' + esc(plateName) + '</text>';
+  }
+  /* North compass in the top-left ground corner: the placer and the shade
+   * overlay both key off this edge, so it should be visible, not implied. */
+  var nv = northOf(bed).vec, nAng = Math.atan2(nv.y, nv.x) * 180 / Math.PI + 90;
+  out += '<g class="gvp-compass" aria-hidden="true"><circle cx="-5.1" cy="-5.1" r="2.45"/>' +
+    '<g transform="translate(-5.1 -5.1) rotate(' + nAng.toFixed(1) + ')">' +
+    '<path class="gvp-compassneedle" d="M0,-1.85L.62,.55L0,.1L-.62,.55Z"/></g>' +
+    '<text class="gvp-compassn" x="-5.1" y="-3.55" text-anchor="middle">N</text></g>';
   for (var rc = 0; rc < d.cols; rc++) out += '<text class="gvp-ruler" x="' + (rc * CELL + 6) + '" y="-2.2" text-anchor="middle">' + (rc + 1) + '</text>';
   for (var rr = 0; rr < d.rows; rr++) out += '<text class="gvp-ruler" x="-2.3" y="' + (rr * CELL + 6) + '" text-anchor="end">' + (rr + 1) + '</text>';
   return out + '</svg>';
@@ -1743,7 +2133,7 @@ function openPlot(bed) {
     '<span class="gvp-key"><span class="gvp-dot plan"></span> planned</span>' +
     '<span class="gvp-key"><span class="gvp-dot space"></span> too close</span>' +
     '<span class="gvp-key"><span class="gvp-dot keep"></span> keep apart</span>' +
-    '<span>Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count.</span>' +
+    '<span>Each plant is drawn as the crop it is. Hollow marks are plans, solid are planted; cells with four or more plants show dots and a count.</span>' +
     '<span>Spacing and neighbour notes are planning hints, not guarantees. Undo lasts until you close this bed.</span></p>';
   h += '<div id="gvp-report" aria-live="polite">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
@@ -1873,28 +2263,57 @@ function css() {
   var s = document.createElement('style');
   s.id = 'gv7-css';
   s.textContent =
-    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:18px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
+    /* Bed-scene tokens live here, scoped to the canvas, so the garden view
+     * carries its own light/night palette without touching the app tokens.
+     * Soil itself still reads the shared --map-soil-* theme tokens. */
+    '.gvp-canvas{--gvp-ground:#a9bd8a;--gvp-ground2:#8aa96e;--gvp-ruler-ink:rgba(30,46,24,.72);--gvp-plate:#f7efdb;--gvp-plate-ink:#4a3a20;--gvp-compass-bg:rgba(255,252,244,.88);--gvp-compass-ink:#40512f;margin:12px 0 6px;border:1px solid var(--line2);border-radius:18px;overflow:hidden;background:linear-gradient(160deg,var(--gvp-ground),var(--gvp-ground2));box-shadow:0 10px 26px var(--map-shadow),inset 0 1px 0 rgba(255,255,255,.35)}' +
+    '[data-theme="night"] .gvp-furtrough{stroke:rgba(0,0,0,.55)}' +
+    '[data-theme="night"] .gvp-furcrest{stroke:rgba(255,240,205,.20)}' +
+    '[data-theme="night"] .gvp-canvas{--gvp-ground:#22331f;--gvp-ground2:#16241a;--gvp-ruler-ink:rgba(226,238,210,.66);--gvp-plate:#e8dcbc;--gvp-plate-ink:#3d2f18;--gvp-compass-bg:rgba(20,30,20,.88);--gvp-compass-ink:#cfe0b8}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
     '.gvp-canvas svg.gvp-svgsmall{width:auto;height:min(58dvh,560px);max-width:100%;margin:0 auto}' +
     '.gvp-plantbar select{font-size:14px}' +
     /* Narrow phones: the buttons give up padding so the variety name fits. */
     '@media (max-width:400px){.gvp-plantbar{gap:6px}.gvp-plantbar .gxbtn{padding:9px 10px}}' +
-    '.gvp-frame{fill:none}' +
+    '.gvp-ground{fill:var(--gvp-ground)}' +
+    '.gvp-bedshadow{fill:rgba(24,36,16,.20)}' +
+    '.gvp-bedshadow2{fill:rgba(24,36,16,.22)}' +
+    '.gvp-frame{stroke:rgba(46,30,14,.55);stroke-width:.35}' +
+    '.gvp-framehi{fill:none;stroke:rgba(255,240,200,.34);stroke-width:.3;pointer-events:none}' +
+    '.gvp-seam{stroke:rgba(46,30,14,.42);stroke-width:.3}' +
+    '.gvp-soiledge{fill:none;stroke:rgba(40,26,12,.38);stroke-width:.9;pointer-events:none}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:var(--map-grid);stroke-width:.18}' +
-    '.gvp-post{fill:#6e4f2e;stroke:rgba(255,244,214,.35);stroke-width:.35}' +
-    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
-    '.gvp-selcell{fill:none;stroke:var(--gold);stroke-width:.7;pointer-events:none}' +
+    '.gvp-grid{stroke:rgba(52,36,18,.20);stroke-width:.16}' +
+    '.gvp-post{fill:#7d5a34;stroke:rgba(46,30,14,.6);stroke-width:.35}' +
+    '.gvp-postring{fill:none;stroke:rgba(52,34,14,.45);stroke-width:.22}' +
+    '.gvp-screw{fill:#3c2a12}' +
+    '.gvp-plate{fill:var(--gvp-plate);stroke:rgba(74,58,32,.45);stroke-width:.22}' +
+    '.gvp-platetext{font-size:2.15px;font-weight:700;letter-spacing:.24px;font-family:var(--font-ui);fill:var(--gvp-plate-ink)}' +
+    '.gvp-compass circle{fill:var(--gvp-compass-bg);stroke:rgba(64,81,47,.4);stroke-width:.24}' +
+    '.gvp-compassneedle{fill:var(--gvp-compass-ink)}' +
+    '.gvp-compassn{font-size:1.85px;font-weight:800;font-family:var(--font-ui);fill:var(--gvp-compass-ink)}' +
+    '.gvp-cell{fill:rgba(255,246,220,.035);stroke:rgba(255,246,220,.13);stroke-width:.14}' +
+    '.gvp-guide{fill:none;stroke:rgba(255,248,230,.42);stroke-width:.34;stroke-dasharray:1.1 .9;pointer-events:none}' +
+    '.gvp-selcell{fill:rgba(227,178,60,.16);stroke:var(--gold);stroke-width:.55;pointer-events:none}' +
+    '.gvp-selticks{fill:none;stroke:#ffb020;stroke-width:.85;stroke-linecap:round;pointer-events:none}' +
     '.gvp-tint{opacity:.55;stroke:none}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
     '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +
-    '.gvp-count{font-size:2.6px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
-    '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
-    '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:var(--map-ruler)}' +
-    '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
+    '.gvp-count{font-size:2.7px;font-weight:800;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
+    '.gvp-countbg{fill:var(--map-count-bg);stroke:rgba(52,36,18,.35);stroke-width:.24}' +
+    '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:var(--gvp-ruler-ink)}' +
+    /* Crop glyphs carry their own colours inline; the shared rule only
+     * gives every shape a soft dark outline so pale crops (cauliflower,
+     * turnip) still read on pale soil. */
+    '.gvp-glyph{fill:none;stroke:rgba(24,36,16,.5);stroke-linecap:round;stroke-linejoin:round;pointer-events:none}' +
+    '.gvp-lobe{stroke:rgba(20,36,15,.20);stroke-width:.3;pointer-events:none}' +
+    '.gvp-canopy{fill:url(#gvp-canopy);pointer-events:none}' +
+    '.gvp-markshadow{fill:url(#gvp-softshadow);pointer-events:none}' +
     '.gvp-conflict{font-size:4.5px;fill:#ffb020;stroke:#201609;stroke-width:.4px;paint-order:stroke}' +
-    '.gvp-emptybg{fill:rgba(30,42,27,.45);stroke:rgba(255,244,214,.25);stroke-width:.3;pointer-events:none}' +
-    '.gvp-emptyhint{font-size:4.4px;font-weight:600;font-family:var(--font-ui);fill:#fff8e6;pointer-events:none}' +
+    '.gvp-emptybg{fill:rgba(255,250,236,.94);stroke:rgba(122,82,0,.4);stroke-width:.32;pointer-events:none}' +
+    '.gvp-emptyhint{font-size:4.3px;font-weight:700;font-family:var(--font-ui);fill:#33401f;pointer-events:none}' +
+    '.gvp-emptysub{font-size:3.5px;font-weight:600;font-family:var(--font-ui);fill:#7a5200;pointer-events:none}' +
+    '.gvp-emptyglyph{stroke:rgba(51,64,31,.5)}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
@@ -1909,7 +2328,11 @@ function css() {
     '.gvp-selcard .gvp-actions{margin:8px 0 0}' +
     '.gvp-addline{margin:5px 0 0;color:var(--gold)}' +
     '.gvp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0 0}' +
-    '.gvp-stat{padding:7px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-stat{padding:7px 8px 8px;border:1px solid var(--line2);border-top:3px solid var(--line2);border-radius:12px;background:linear-gradient(180deg,var(--panel),var(--panel-sunk));box-shadow:var(--shadow-1)}' +
+    '.gvp-stat.grow{border-top-color:var(--green2)}' +
+    '.gvp-stat.plan{border-top-color:var(--gold)}' +
+    '.gvp-stat.bad{border-top-color:var(--red-soft)}' +
+    '.gvp-stat.ok{border-top-color:var(--green2)}' +
     '.gvp-stat b{display:block;font-family:var(--font-display);font-size:19px;line-height:1.15}' +
     '.gvp-stat.grow b{color:var(--green2)}' +
     '.gvp-stat.plan b{color:var(--text-soft)}' +
@@ -1950,7 +2373,10 @@ function css() {
     '.gvp-shadedate[hidden]{display:none}' +
     '.gvp-shadedate .small{font-size:12px;color:var(--text-soft)}' +
     '.gvp-shadedate input{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-sunk);color:inherit;font-size:15px}' +
-    '.gvp-ring-spacing{fill:none;stroke:rgba(240,234,216,.75);stroke-width:.35;stroke-dasharray:1.8 1.2}' +
+    '.gvp-ringfill{fill-opacity:.09;stroke:none;pointer-events:none}' +
+    '.gvp-ring-under{fill:none;stroke:rgba(36,24,10,.5);stroke-width:.72;stroke-dasharray:1.8 1.2;pointer-events:none}' +
+    '.gvp-ring-spacing{fill:none;stroke:rgba(255,248,230,.92);stroke-width:.38;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hhalo{fill:rgba(255,176,32,.16);stroke:rgba(255,176,32,.4);stroke-width:.3;pointer-events:none}' +
     '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +
     '.gvp-hsoon{fill:none;stroke:#8fd694;stroke-width:.5;stroke-dasharray:1.8 1.2}' +
     '.gvp-hgrow{fill:none;stroke:rgba(240,234,216,.35);stroke-width:.35}' +
@@ -1960,7 +2386,7 @@ function css() {
     '.gvp-legend .gvp-key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}' +
     '.gvp-previewline{margin:0 0 8px;color:var(--gold)}' +
     '.gvp-reporthead{margin:2px 0 6px}' +
-    '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
+    '.gvp-dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid;box-shadow:inset 0 -2px 3px rgba(20,36,15,.28),0 1px 2px var(--map-shadow)}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
     '.gvp-dot.plan{background:transparent;border-color:var(--map-dot-ok-border);border-style:dashed}' +
     '.gvp-dot.space{background:var(--map-dot-space-bg);border-color:var(--map-dot-space-border)}' +
@@ -2114,7 +2540,7 @@ window.gv7RenameBed = function (id, oldName, newName) {
   if (changed) saveH();
 };
 
-window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings,harvestBucket:harvestBucket};
+window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings,harvestBucket:harvestBucket,svg:svg,glyphKindOf:glyphKindOf};
 css();
 window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();

@@ -260,7 +260,7 @@ assert(soilWorkspace.includes('function verdictPanel()')&&soilWorkspace.includes
 assert(read('sw.js').includes('./garden-bed-verdict.js'),'offline shell must precache the bed verdict module');
 assert(read('garden-enhancements.js').includes('window.gxQuickHarvest')&&read('garden-enhancements.js').includes('window.gxRecentFor'),'one-tap capture must write into and read the existing harvest and pest records');
 const plotSource = read('garden-plot.js');
-assert(plotSource.includes('stop-color="var(--map-soil-top)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens');
+assert(plotSource.includes('style="stop-color:var(--map-soil-top,#a37f56)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens (soil token via style with fallback, never var() in a presentation attribute)');
 assert(!plotSource.includes('fill="#2f2418"') && plotSource.includes('gvp-post'), 'bed furrows must stay a soft overlay and the frame keeps its corner posts');
 
 
