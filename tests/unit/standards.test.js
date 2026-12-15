@@ -85,5 +85,5 @@ test('tap targets meet the 44px floor and reduced motion covers JS scrolling', (
 });
 
 test('service worker cache was bumped for the changed shell', () => {
-  assert.ok(read('sw.js').includes("const CACHE = 'garden-ai-v87';"));
+  assert.ok(read('sw.js').includes("const CACHE = 'garden-ai-v88';"));
 });

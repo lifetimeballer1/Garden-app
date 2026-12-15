@@ -15,18 +15,29 @@ var MAP=[
  ['Alliums',/onion|garlic|leek|shallot|chive/i],
  ['Brassicas',/broccoli|cauliflower|cabbage|brussels|kale|bok choy|turnip|radicchio/i],
  ['Roots',/carrot|beet|radish|parsnip|potato|salsify/i],
- ['Leafy',/lettuce|spinach|arugula|endive|escarole|mustard|mizuna/i],
+ ['Leafy',/lettuce|spinach|arugula|endive|escarole|mustard|mizuna|chard|celery/i],
  ['Fruiting',/tomato|pepper|eggplant|cucumber|zucchini|squash|pumpkin|okra|cantaloupe|watermelon|melon/i]
 ];
 function category(name){for(var i=0;i<MAP.length;i++)if(MAP[i][1].test(name))return MAP[i][0];return 'Other'}
+/* Forgiving search: case/diacritic/punctuation-insensitive, every word must
+ * match somewhere (any order), plurals stemmed, common synonyms expanded. */
+function norm(s){return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()}
+function stem(w){if(w.length>4&&/ies$/.test(w))return w.slice(0,-3)+'y';if(w.length>4&&/oes$/.test(w))return w.slice(0,-2);if(w.length>4&&/(ches|shes|sses|xes|zes)$/.test(w))return w.slice(0,-2);if(w.length>3&&/s$/.test(w)&&!/ss$/.test(w))return w.slice(0,-1);return w}
+var PHRASES=[['green onion','bunching onion'],['spring onion','bunching onion'],['pak choi','bok choy'],['sweet pepper','bell pepper']];
+var SYN={aubergine:'eggplant',courgette:'zucchini',capsicum:'pepper',beetroot:'beet',rocket:'arugula',coriander:'cilantro',chilli:'pepper',chili:'pepper',maize:'corn',sweetcorn:'corn',scallion:'bunching onion',salad:'lettuce'};
+function queryTokens(q){var n=' '+norm(q)+' ';PHRASES.forEach(function(p){n=n.split(' '+p[0]+' ').join(' '+p[1]+' ')});
+ var out=[];n.trim().split(' ').forEach(function(w){if(!w)return;(SYN[w]||SYN[stem(w)]||w).split(' ').forEach(function(t){out.push(stem(t))})});return out}
+function searchMatches(hay,q){var h=norm(hay);return queryTokens(q).every(function(t){return h.indexOf(t)>=0})}
+var CAT_ALIAS={Leafy:'greens salad',Fruiting:'fruit',Roots:'root vegetable',Herbs:'herb',Legumes:'pea bean pod',Brassicas:'cabbage family cruciferous',Alliums:'onion family','Small fruits':'berry fruit',Other:''};
 function db(){return (window.GV4&&Array.isArray(window.GV4.DB))?window.GV4.DB:[]}
 function flat(){return (window.GV6&&Array.isArray(window.GV6.flat))?window.GV6.flat:[]}
 function entries(){
  var f=flat(),out=[];
  db().forEach(function(r,i){
   var seed=-1;for(var j=0;j<f.length;j++)if(f[j].k===r[0]){seed=j;break}
-  var name=String(r[1]||''),days=Number(r[9]);
-  out.push({key:String(r[0]),name:name,emoji:String(r[2]||'🌱'),category:category(name),row:r,v4Index:i,seedIndex:seed,
+  var name=String(r[1]||''),days=Number(r[9]),cat=category(name),seedRow=seed>=0?f[seed]:null;
+  out.push({key:String(r[0]),name:name,emoji:String(r[2]||'🌱'),category:cat,row:r,v4Index:i,seedIndex:seed,
+   hay:name+' '+cat+' '+(CAT_ALIAS[cat]||'')+' '+(seedRow?String(seedRow.c||'')+' '+String(seedRow.fam||''):'')+' '+String(r[5]||''),
    summary:String(r[3])+'” roots · '+String(r[5])+' · '+(Number.isFinite(days)?days+'d':'—')});
  });
  return out;
@@ -42,11 +53,14 @@ function add(key){
  else toast('Plant tools not loaded');
 }
 var state={cat:'All',q:''};
+function countHtml(shown,total){
+ var ctx=(state.cat!=='All'?' in '+esc(state.cat):'')+(state.q.trim()?' for \u201c'+esc(state.q.trim())+'\u201d':'');
+ return '<p class="small pp-count" role="status">Showing '+shown+' of '+total+' plants'+ctx+'</p>';
+}
 function listHtml(es){
- var q=state.q.trim().toLowerCase();
- var rows=es.filter(function(e){return (state.cat==='All'||e.category===state.cat)&&(!q||e.name.toLowerCase().indexOf(q)>=0||e.category.toLowerCase().indexOf(q)>=0)});
- if(!rows.length)return '<div class="empty"><b>No plants match</b><p>Try another search or category.</p></div>';
- return rows.map(function(e){var have=isAdded(e.name),verdict=seasonLabel(e.name);
+ var rows=es.filter(function(e){return (state.cat==='All'||e.category===state.cat)&&searchMatches(e.hay,state.q)});
+ if(!rows.length)return countHtml(0,es.length)+'<div class="empty"><b>No plants match'+(state.q.trim()?' \u201c'+esc(state.q.trim())+'\u201d':'')+(state.cat!=='All'?' in '+esc(state.cat):'')+'</b><p>Nothing in the plant list fits that. Try fewer words, another name (aubergine, courgette and coriander work), or clear the search.</p><button type="button" class="btn" data-pp-clear>Clear search'+(state.cat!=='All'?' and category':'')+'</button></div>';
+ return countHtml(rows.length,es.length)+rows.map(function(e){var have=isAdded(e.name),verdict=seasonLabel(e.name);
   return '<div class="pp-row"><div class="pp-emoji">'+esc(e.emoji)+'</div><div class="pp-info"><b>'+esc(e.name)+'</b>'+(verdict?' <span class="small">'+esc(verdict)+'</span>':'')+'<div class="small">'+esc(e.summary)+'</div></div>'+
    '<div class="pp-actions"><button type="button" class="btn" data-details="'+esc(e.key)+'">Details</button>'+
    '<button type="button" class="btn primary" data-add="'+esc(e.key)+'"'+(have?' disabled':'')+'>'+(have?'Added':'Add')+'</button></div></div>';
@@ -56,19 +70,23 @@ function bindList(){
  var sh=document.getElementById('sheet');if(!sh)return;
  sh.querySelectorAll('[data-details]').forEach(function(b){b.onclick=function(){details(b.getAttribute('data-details'))}});
  sh.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){add(b.getAttribute('data-add'))}});
+ sh.querySelectorAll('[data-pp-clear]').forEach(function(b){b.onclick=function(){state.q='';state.cat='All';open();var q=document.getElementById('pp-q');if(q)q.focus()}});
 }
 function bind(){
  var sh=document.getElementById('sheet');if(!sh)return;
- var q=sh.querySelector('#pp-q');
- if(q)q.addEventListener('input',function(){state.q=q.value;var l=sh.querySelector('.pp-list');if(l)l.innerHTML=listHtml(entries());bindList()});
- sh.querySelectorAll('[data-cat]').forEach(function(b){b.onclick=function(){state.cat=b.getAttribute('data-cat');open()}});
+ var q=sh.querySelector('#pp-q'),clear=sh.querySelector('#pp-clear');
+ function refresh(){var l=sh.querySelector('.pp-list');if(l)l.innerHTML=listHtml(entries());if(clear)clear.hidden=!state.q;bindList()}
+ if(q)q.addEventListener('input',function(){state.q=q.value;refresh()});
+ if(clear)clear.onclick=function(){state.q='';if(q){q.value='';q.focus()}refresh()};
+ sh.querySelectorAll('[data-cat]').forEach(function(b){b.onclick=function(){state.cat=b.getAttribute('data-cat');
+  sh.querySelectorAll('[data-cat]').forEach(function(x){var on=x===b;x.classList.toggle('active',on);x.setAttribute('aria-pressed',String(on))});refresh()}});
  bindList();
 }
 function open(){
  var es=entries();
  if(!es.length)return modal('<h3>Add a plant</h3><p class="small">Plant data is still loading. Try again in a moment.</p><div class="actions"><button class="btn" onclick="gardenModalClose()">Close</button></div>');
  var h='<h3>Add a plant</h3><p class="small">Pick from '+es.length+' crops and varieties. Everything is filled in for you.</p>';
- h+='<div class="field"><label for="pp-q">Search plants</label><input id="pp-q" type="search" placeholder="Tomato, basil, roots…" value="'+esc(state.q)+'"></div>';
+ h+='<div class="field"><label for="pp-q">Search plants</label><div class="pp-searchrow"><input id="pp-q" type="search" autocomplete="off" placeholder="Tomato, basil, roots…" value="'+esc(state.q)+'"><button type="button" class="btn" id="pp-clear" aria-label="Clear plant search"'+(state.q?'':' hidden')+'>Clear</button></div></div>';
  h+='<div class="pillrow pp-cats">'+CATS.map(function(c){return '<button type="button" class="pill'+(c===state.cat?' active':'')+'" aria-pressed="'+(c===state.cat)+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('')+'</div>';
  h+='<div class="pp-list">'+listHtml(es)+'</div>';
  h+='<div class="actions" style="margin-top:14px"><button class="btn" onclick="plantModal()">Can\'t find it? Add custom</button>'+
@@ -98,7 +116,7 @@ function details(key){
     '<button class="btn" onclick="PlantPicker.open()">Back</button></div>';
  modal(h);
 }
-window.PlantPicker={open:open,details:details,add:add,isAdded:isAdded,entries:entries,categories:function(){return CATS.slice()}};
+window.PlantPicker={open:open,details:details,add:add,isAdded:isAdded,entries:entries,searchMatches:searchMatches,normalizeSearch:norm,categories:function(){return CATS.slice()}};
 window.gv4Lib=function(){open()};
 window.gv6Kit=function(){open()};
 window.addEventListener('load',function(){if(entries().length)return;setTimeout(open,0)});
