@@ -60,10 +60,16 @@
   }
 
   // RFC 4180-ish escaping, plus a leading apostrophe guard so a note that
-  // starts with = or + cannot become a spreadsheet formula.
+  // starts with = or + cannot become a spreadsheet formula. Spreadsheets
+  // trim leading spaces/tabs before deciding a cell is a formula, so
+  // " =2+2" and "\t@SUM(A1)" need the guard too; a plain number like
+  // -2.5 or +3 is data, not a formula, and stays numeric.
   function csvCell(v) {
     var s = v == null ? '' : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    var trimmed = s.replace(/^[ \t\r\n]+/, '');
+    if (/^[=+\-@|%]/.test(trimmed) && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(trimmed)) {
+      s = "'" + s;
+    }
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function csv(rows) {

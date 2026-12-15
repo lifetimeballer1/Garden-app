@@ -30,6 +30,7 @@ function withIds(b){
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast('Could not save soil records. Export a backup or free device storage.');}}
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function jsArg(v){return esc(JSON.stringify(String(v==null?'':v)));}
 function n(x,d){var v=Number(x);return Number.isFinite(v)?v:d||0;}
 function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function daysSince(d){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d||''));if(!m)return 0;var t=Date.UTC(+m[1],+m[2]-1,+m[3]),now=new Date(),n=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());return Math.max(0,Math.floor((n-t)/86400000));}
@@ -127,7 +128,7 @@ function soilConditionPanel(){
 }
 function seasonPanel(){
  var p=seasonProfile(),done=state.seasonChecks[p.key]||{},count=p.tasks.filter(function(t){return !!done[t[0]];}).length;
- function rows(items){return items.map(function(t){var checked=!!done[t[0]];return '<div class="gs-season-task '+(checked?'is-done':'')+'"><button class="gs-check" aria-label="'+(checked?'Mark incomplete':'Mark complete')+'" onclick="gsSeasonToggle(\''+t[0]+'\')">'+(checked?'✓':'○')+'</button><div><b>'+esc(t[1])+'</b><p class="gs-muted">'+esc(t[2])+'</p></div></div>'}).join('')}
+ function rows(items){return items.map(function(t){var checked=!!done[t[0]];return '<div class="gs-season-task '+(checked?'is-done':'')+'"><button class="gs-check" aria-label="'+(checked?'Mark incomplete':'Mark complete')+'" onclick="gsSeasonToggle('+jsArg(t[0])+')">'+(checked?'✓':'○')+'</button><div><b>'+esc(t[1])+'</b><p class="gs-muted">'+esc(t[2])+'</p></div></div>'}).join('')}
  var list=rows(p.tasks.slice(0,3)),more=rows(p.tasks.slice(3));
  return '<div class="section">What to do now · '+esc(p.phase)+'</div><div class="card"><div class="row"><div><div class="eyebrow">'+esc(p.city)+' · '+esc(p.zone)+'</div><h3 style="margin:5px 0">'+esc(p.date.toLocaleDateString(undefined,{month:'long',year:'numeric'}))+' soil-prep plan</h3></div><span class="gs-chip">'+count+'/'+p.tasks.length+' done</span></div><div class="gs-progress"><span style="width:'+(p.tasks.length?count/p.tasks.length*100:0)+'%"></span></div><p class="gs-muted">Start with these three practical jobs. Timing still depends on actual soil and weather conditions.</p>'+soilConditionPanel()+'<div class="gs-season-list">'+list+'</div>'+(more?'<details class="gs-guidance"><summary>More seasonal jobs · '+p.tasks.slice(3).length+'</summary><div class="gs-season-list">'+more+'</div></details>':'')+'<div class="gs-actions">'+btn('Reset this month','gsSeasonReset()')+'</div></div>'+
  '<div class="gs-note"><b>Manure safety:</b> Confirm the cows’ hay and pasture history. Persistent herbicides can pass through livestock and remain active in manure or compost, potentially damaging tomatoes, peppers, beans and other vegetables.</div>'+

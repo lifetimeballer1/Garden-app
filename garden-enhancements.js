@@ -283,7 +283,7 @@ function logForm(kind) {
     '<div class="field"><label for="gx2">' + esc(c[2]) + '</label><input id="gx2"></div>' +
     '<div class="field"><label for="gx3">' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
     '<div class="field"><label for="gxdate">Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
-    '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'' + kind + '\')">Save</button>' +
+    '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(' + jsArg(kind) + ')">Save</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
 }
 window.gxSaveLog = function (kind) {
@@ -341,7 +341,7 @@ function harvestSummary(list) {
 function records(kind, title, emoji) {
   var list = arr(X[kind]).slice().sort(function (a, b) { return num(b && b.ts) - num(a && a.ts); });
   modal('<h3>' + emoji + ' ' + esc(title) + '</h3><div class="actions">' +
-    '<button class="gxbtn primary" onclick="gxForm(\'' + kind + '\')">＋ Add record</button></div>' +
+    '<button class="gxbtn primary" onclick="gxForm(' + jsArg(kind) + ')">＋ Add record</button></div>' +
     (kind === 'harvest' ? harvestSummary(list) : '') +
     '<div class="gxlist" style="margin-top:10px">' + (list.length ? list.map(function (x) {
       var actualIndex = X[kind].indexOf(x);
@@ -351,7 +351,7 @@ function records(kind, title, emoji) {
       return '<div><div class="row"><b>' + esc(x.crop || x.a) + '</b><span class="small">' + esc(x.date) + '</span></div>' +
         '<div class="small">' + detail + '</div>' +
         (kind === 'harvest' ? '<button class="gxbtn" style="margin-top:7px" onclick="gxEditHarvest(' + actualIndex + ')">Edit</button> ' : '') +
-        '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(\'' + kind + '\',' + actualIndex + ')">Delete</button></div>';
+        '<button class="gxbtn" style="margin-top:7px" onclick="gxDelete(' + jsArg(kind) + ',' + actualIndex + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No records yet. Log a harvest or add a garden observation to start your history.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
@@ -768,6 +768,12 @@ window.gxImport = function () {
   i.onchange = function () {
     var f = i.files && i.files[0];
     if (!f) return;
+    /* A real backup is kilobytes of JSON (local storage itself caps around
+     * 5 MB); refuse absurd files before reading them into memory. */
+    if (f.size > 10 * 1024 * 1024) {
+      toastMsg('That file is too large to be a Garden AI backup (over 10 MB). Nothing was imported.');
+      return;
+    }
     f.text().then(function (t) {
       var j;
       try { j = JSON.parse(t); } catch (e) { toastMsg('Invalid backup: the file is not valid JSON.'); return; }
