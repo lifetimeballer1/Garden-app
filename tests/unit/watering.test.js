@@ -190,11 +190,11 @@ test('no tap/watering -> p.moisture anchor, high band SKIP (threshold 45)', () =
   assert.strictEqual(r.action, 'SKIP'); // 80 >= 45+15
 });
 
-test('no tap/watering and no p.moisture -> 50, CHECK', () => {
+test('no tap/watering and no p.moisture -> unknown (null), CHECK', () => {
   const s = clone(base); s.soilChecks = []; s.water = [];
   const p = { ...plant }; delete p.moisture;
   const r = load().predict(s, p, NOW); // Flowering thr 50
-  assert.strictEqual(r.moisturePct, 50);
+  assert.strictEqual(r.moisturePct, null);
   assert.strictEqual(r.action, 'CHECK'); // 50 is between 50-10 and 50+15
 });
 

@@ -145,7 +145,8 @@
 
     // Anchor moisture: freshest tap (mapped, then decayed) else last watering
     // (80 at its ts, decayed; live records are {id, ts}) else plant.moisture
-    // (no timestamp, so no decay) else 50. Freshness (<36h) gates only the
+    // (no timestamp, so no decay) else unknown (null): missing data is
+    // never a mid-range reading, so the action is CHECK. Freshness (<36h) gates only the
     // priority rules below, not the decay.
     var moisture;
     if (tap) {
@@ -159,7 +160,7 @@
         if (!lastWater || ts > lastWater) lastWater = ts;
       });
       var anchor = fin(plant.moisture, NaN);
-      moisture = lastWater != null ? decayFrom(80, lastWater) : (isFinite(anchor) ? clamp100(anchor) : 50);
+      moisture = lastWater != null ? decayFrom(80, lastWater) : (isFinite(anchor) ? clamp100(anchor) : null);
     }
 
     var fresh = !!tap && tapAgeHrs < FRESH_HRS;
@@ -171,6 +172,8 @@
       action = 'SKIP';
     } else if (fresh && tap.level === 'dry') {
       action = (rainDowngrade && !thirstSensitive) ? 'CHECK' : 'WATER';
+    } else if (moisture == null) {
+      action = 'CHECK';
     } else if (moisture >= thr + 15) {
       action = 'SKIP';
     } else if (moisture <= thr - 10) {

@@ -63,7 +63,7 @@ var state={cat:'All',q:''};
 function listHtml(es){
  var q=state.q.trim().toLowerCase();
  var rows=es.filter(function(e){return (state.cat==='All'||e.category===state.cat)&&(!q||e.name.toLowerCase().indexOf(q)>=0||e.category.toLowerCase().indexOf(q)>=0)});
- if(!rows.length)return '<div class="empty"><b>No plants match</b><p>Try another search or category.</p></div>';
+ if(!rows.length)return '<div class="empty"><b>No plants match</b><p>Nothing in the plant list matches '+(q?'“'+esc(state.q.trim())+'”':'this category')+(state.cat!=='All'?' in '+esc(state.cat):'')+'. Try another search or category, or add it as a custom crop below.</p></div>';
  var seeds=seedRecords();
  return rows.map(function(e){var have=isAdded(e.name),verdict=seasonLabel(e.name);
   return '<div class="pp-row"><div class="pp-emoji">'+esc(e.emoji)+'</div><div class="pp-info"><b>'+esc(e.name)+'</b>'+(verdict?' <span class="small">'+esc(verdict)+'</span>':'')+'<div class="small">'+esc(e.summary)+'</div>'+seedBadge(e.name,seeds)+'</div>'+
@@ -85,7 +85,7 @@ function bind(){
 }
 function open(){
  var es=entries();
- if(!es.length)return modal('<h3>Add a plant</h3><p class="small">Plant data is still loading. Try again in a moment.</p><div class="actions"><button class="btn" onclick="gardenModalClose()">Close</button></div>');
+ if(!es.length)return modal('<h3>Add a plant</h3><p class="small" role="status">The plant list is not available yet — it may still be loading, or part of the app did not load. Your garden records are unchanged. Try again, or add a custom crop meanwhile.</p><div class="actions"><button class="btn primary" onclick="PlantPicker.open()">Try again</button><button class="btn" onclick="plantModal()">Add custom crop</button><button class="btn" onclick="gardenModalClose()">Close</button></div>');
  var h='<h3>Add a plant</h3><p class="small">Pick from '+es.length+' crops and varieties. Everything is filled in for you.</p>';
  h+='<div class="field"><label for="pp-q">Search plants</label><input id="pp-q" type="search" placeholder="Tomato, basil, roots…" value="'+esc(state.q)+'"></div>';
  h+='<div class="pillrow pp-cats">'+CATS.map(function(c){return '<button type="button" class="pill'+(c===state.cat?' active':'')+'" aria-pressed="'+(c===state.cat)+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>'}).join('')+'</div>';

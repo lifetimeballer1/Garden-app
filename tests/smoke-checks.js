@@ -296,6 +296,32 @@ assert(read('garden-soil.js').includes('function compostOn()') &&
   read('garden-todo.js').includes('compostOn'),
   'every compost surface must respect the compost switch');
 
+/* Empty / error / loading states: missing data is unknown, never positive. */
+assert(html.includes('Loading your garden') && html.includes('<noscript>') &&
+  html.includes('Garden AI needs JavaScript'),
+  'first paint must show a loading state and a no-JavaScript message, not blank screens');
+assert(html.includes('This screen could not be shown') && html.includes('Saved garden data could not be read'),
+  'a failing screen and an unreadable store must surface as errors, not blank/empty');
+assert(html.includes('Could not save on this device') &&
+  read('garden-enhancements.js').includes('Could not save toolkit records'),
+  'storage write failures must be told to the gardener, not swallowed');
+assert(!html.includes('finNum(p.moisture,50') && html.includes("return['Not recorded','']") &&
+  !read('garden-v4.js').includes('moisture:55') && !read('garden-seedkit.js').includes('moisture:55') &&
+  !read('garden-plot.js').includes('moisture: 55'),
+  'new/unrecorded crops must carry unknown moisture, never an invented percentage');
+assert(read('garden-enhancements.js').includes('Not enough recorded yet') &&
+  read('garden-enhancements.js').includes('function forecastRainIn()') &&
+  read('garden-enhancements.js').includes('return null;'),
+  'garden health and forecast rain must be unknown without recorded data');
+assert(html.includes('weatherRefreshFailed') && html.includes('Could not refresh') &&
+  html.includes("addEventListener('offline'"),
+  'weather refresh failure and going offline must be visible on the Weather screen');
+assert(read('garden-soil.js').includes('Saved soil records could not be read') &&
+  read('garden-soil.js').includes('Bed verdicts could not be worked out'),
+  'soil store/verdict failures must surface instead of a blank panel');
+assert(read('plant-picker.js').includes('Try again') && read('plant-picker.js').includes('Add custom crop'),
+  'plant picker data failure must offer retry and a custom-crop fallback');
+
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');
