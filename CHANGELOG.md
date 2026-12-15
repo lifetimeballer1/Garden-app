@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Typography: no UI label below 12px any more — eyebrows, section and field labels, tags, crop facts/status, forecast days, stat labels and bottom-nav labels all rise to a rem-based scale (0.75rem floor) that follows your browser text-size setting, body copy gets a steadier 1.5 line-height, and the Garden AI brand is now the page's single h1. Inputs stay at 1rem so iOS does not zoom on focus. Service worker cache: garden-ai-v88.
+
 - Season memory: wrap up a season from More → Records (or the dismissible Nov–Jan card on Today, hidden for the basics preset) into a frozen archive — what grew in each bed, harvest totals pre-filled from the log, and an optional great/ok/skip verdict per variety. Confirming deletes nothing; clearing finished plants is a separate, off-by-default choice. Next season the plot planner warns (never blocks) before a family repeats in the same bed, and the variety picker shows last verdicts ("★ great in 2026", "skipped after 2026"). Custom crops keep an honest unknown family and never trigger rotation warnings. The seasonMemory switch in More → Settings → Your garden hides it all while keeping archives; backups carry seasons additively and old backups still import. Service worker cache: garden-ai-v87.
 
 - First run says the quiet part: free, no account, no ads, records stay on this device, works offline (only weather/place lookup leaves the device, when asked). Setup and More → Settings → Your garden also offer one-tap presets — "Just the basics" (seed kit on, compost and journal hidden) or "Everything" — and show "custom" honestly once a switch is flipped by hand. Presets only set the switches; saved records are never deleted. Service worker cache: garden-ai-v85.

@@ -1913,8 +1913,8 @@ function css() {
     '.gvp-stat b{display:block;font-family:var(--font-display);font-size:19px;line-height:1.15}' +
     '.gvp-stat.grow b{color:var(--green2)}' +
     '.gvp-stat.plan b{color:var(--text-soft)}' +
-    '.gvp-stat b small{font-family:var(--font-ui);font-size:11px;color:var(--muted)}' +
-    '.gvp-stat span{display:block;font-size:9.5px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.gvp-stat b small{font-family:var(--font-ui);font-size:.75rem;color:var(--muted)}' +
+    '.gvp-stat span{display:block;font-size:.75rem;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.gvp-stat.bad b{color:var(--red-soft)}' +
     '.gvp-stat.ok b{color:var(--green2)}' +
     /* Pinned below the sheet's own sticky header (65 px tall) so the variety
