@@ -56,8 +56,8 @@
     return dayOf(new Date(n));
   }
   function daysBetween(a, b) { return Math.round((b.getTime() - a.getTime()) / DAY); }
-  function fmt(d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
-  function inches(v) { return (Math.round(v * 100) / 100).toFixed(2) + '″'; }
+  function fmt(d) { var u = typeof globalThis !== 'undefined' && globalThis.GardenUnits; return d.toLocaleDateString(u ? u.locale() : undefined, { month: 'short', day: 'numeric' }); }
+  function inches(v, units) { var u = typeof globalThis !== 'undefined' && globalThis.GardenUnits; return u ? u.rainIn(v, units) : (Math.round(v * 100) / 100).toFixed(2) + '″'; }
   function line(key, label, status, message) { return { key: key, label: label, status: status, text: message }; }
   function recordDay(record) { return parseDay(record && record.date) || stampDay(record && record.ts); }
   /* A record covers the bed when it names it, or when it was logged garden-wide. */
@@ -105,17 +105,17 @@
     return days ? { status: 'ok', inches: total } : { status: 'missing', inches: null };
   }
 
-  function workable(garden, today) {
+  function workable(garden, today, units) {
     var rain = loggedRain(garden, today);
     var forecast = forecastRain(garden, today);
     if (rain.inches >= WET_3DAY_IN) {
       return line('workable', 'Workable?', 'watch',
-        inches(rain.inches) + ' of rain was logged in the last 3 days' + (rain.date ? ' (latest ' + fmt(rain.date) + ')' : '') +
+        inches(rain.inches, units) + ' of rain was logged in the last 3 days' + (rain.date ? ' (latest ' + fmt(rain.date) + ')' : '') +
         '. Stay off wet beds and use the squeeze test before digging or topdressing.');
     }
     if (forecast.status === 'ok' && forecast.inches >= RAIN_AHEAD_IN) {
       return line('workable', 'Workable?', 'watch',
-        'About ' + inches(forecast.inches) + ' of rain is forecast over the next 3 days. Delay digging and loose amendments until the beds drain.');
+        'About ' + inches(forecast.inches, units) + ' of rain is forecast over the next 3 days. Delay digging and loose amendments until the beds drain.');
     }
     if (forecast.status !== 'ok') {
       return line('workable', 'Workable?', 'unknown',
@@ -248,7 +248,7 @@
 
     var verdicts = beds.map(function (bed) {
       var name = text(bed.name) || 'Bed';
-      var lines = [workable(garden, today), covered(inputs, name, today), fed(tests, inputs, name, today)];
+      var lines = [workable(garden, today, obj(garden.settings) ? garden.settings.units : undefined), covered(inputs, name, today), fed(tests, inputs, name, today)];
       if (compostOn) lines.push(compostReady(compostRecords));
       var manure = manureSafe(manureRecords, name, today);
       if (manure) lines.push(manure);
