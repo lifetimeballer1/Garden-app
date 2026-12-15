@@ -362,6 +362,62 @@ function harvestBucket(p, today) {
   return left <= 0 ? 'ready' : left <= 7 ? 'soon' : 'growing';
 }
 
+/* Drawn crop glyphs, one per kind group, so a bed reads at phone size
+ * without depending on emoji fonts (kale, lettuce, chard and celery all
+ * share one emoji; carrot, beet, turnip and radish share another).
+ * Coordinates live in a -4..4 box and are scaled to the mark radius. */
+var GLYPH_KINDS = {
+  tomato: 'fruit', pepper: 'fruit', eggplant: 'fruit',
+  cucumber: 'vine', melon: 'vine', squash: 'vine', wintersquash: 'vine',
+  brassica: 'leafy', bokchoy: 'leafy', lettuce: 'leafy', spinach: 'leafy',
+  arugula: 'leafy', chard: 'leafy',
+  carrot: 'root', beet: 'root', turnip: 'root', radish: 'root',
+  onion: 'allium', pea: 'pod', bean: 'pod', okra: 'pod', corn: 'corn',
+  basil: 'herb', oregano: 'herb', thyme: 'herb', cilantro: 'herb', celery: 'herb'
+};
+function glyphKindOf(p) {
+  return GLYPH_KINDS[kindOfPlant(p)] || 'sprout';
+}
+var GLYPHS = {
+  fruit: '<circle class="gvp-gf" cx="0" cy="1" r="2.7"/><path d="M0,-1.6C0,-2.9.8,-3.6 1.9,-3.9"/>' +
+    '<path class="gvp-gf" d="M0,-2.1C-1.7,-3.4-3.2,-3.2-3.8,-2.1C-2.5,-1.2-1,-1.4 0,-2.1Z"/>',
+  vine: '<ellipse class="gvp-gf" cx="-.4" cy=".8" rx="3.5" ry="1.9" transform="rotate(-28 -.4 .8)"/>' +
+    '<path d="M2.2,-1.6c1.3-.7 2.4.2 2.1,1.2-.2.9-1.4,1-1.8.2"/>' +
+    '<path d="M-2.6,2.4c1,.5 2.2.4 3.2-.2"/>',
+  leafy: '<path d="M0,3.6C-2,1.6-2,-1.8 0,-3.9C2,-1.8 2,1.6 0,3.6Z"/>' +
+    '<path d="M0,3.4C-2.9,2.4-4,.2-3.9,-2.2C-1.7,-1.8-.4,.4 0,3.4Z"/>' +
+    '<path d="M0,3.4C2.9,2.4 4,.2 3.9,-2.2C1.7,-1.8.4,.4 0,3.4Z"/><path d="M0,3.4V-3.2"/>',
+  root: '<path class="gvp-gf" d="M-2.1,-.7C-1.7,1.6-.7,3.2 0,4.1C.7,3.2 1.7,1.6 2.1,-.7C.9,-1.5-.9,-1.5-2.1,-.7Z"/>' +
+    '<path d="M0,-1.3C-.5,-2.7-1.6,-3.5-2.9,-3.9M0,-1.3V-3.9M0,-1.3C.4,-2.8 1.3,-3.7 2.6,-4.1"/>',
+  allium: '<circle class="gvp-gf" cx="0" cy="1.7" r="2.3"/>' +
+    '<path d="M0,-.4C-.3,-2-1.2,-3.2-2.4,-3.9M0,-.4V-4M0,-.4C.4,-2 1.3,-3.2 2.5,-3.8"/>',
+  pod: '<path class="gvp-gf" d="M-2.8,-3.5C1,-4 3.5,-1.2 3.3,1.5C3.1,3.5 1.5,4.3-.3,3.9C1.7,2.7 2.2,.5 1.2,-1.3C.2,-3-1.3,-3.7-2.8,-3.5Z"/>' +
+    '<circle class="gvp-gd" cx="1.6" cy="1.9" r=".55"/><circle class="gvp-gd" cx="2" cy=".2" r=".55"/>',
+  corn: '<ellipse class="gvp-gf" cx="0" cy="-.6" rx="1.8" ry="3.3"/>' +
+    '<path d="M-1.6,1.2C-3,2-3.6,3.2-3.5,4.2C-2.2,4-1,3.4-.3,2.4"/>' +
+    '<path d="M1.6,1.2C3,2 3.6,3.2 3.5,4.2C2.2,4 1,3.4.3,2.4"/><path d="M0,-3.8V2.2"/>',
+  herb: '<path d="M0,4.1V-3.6"/>' +
+    '<path class="gvp-gf" d="M0,-.6C-1.8,-.8-3,-1.8-3.4,-3.4C-1.8,-3.4-.5,-2.4 0,-.6Z"/>' +
+    '<path class="gvp-gf" d="M0,-.6C1.8,-.8 3,-1.8 3.4,-3.4C1.8,-3.4.5,-2.4 0,-.6Z"/>' +
+    '<path class="gvp-gf" d="M0,1.6C-1.9,1.5-3.2,.6-3.8,-.9C-2.1,-1-.7,.1 0,1.6Z"/>' +
+    '<path class="gvp-gf" d="M0,1.6C1.9,1.5 3.2,.6 3.8,-.9C2.1,-1 .7,.1 0,1.6Z"/>',
+  sprout: '<path d="M0,4.1C0,2 0,.4 0,-1.2"/>' +
+    '<path class="gvp-gf" d="M0,-1C-1.9,-1.2-3.2,-2.3-3.7,-4C-1.9,-4-.4,-2.9 0,-1Z"/>' +
+    '<path class="gvp-gf" d="M0,-1C1.9,-1.2 3.2,-2.3 3.7,-4C1.9,-4 .4,-2.9 0,-1Z"/>'
+};
+function glyphMarkup(p, x, y, rad, planOnly) {
+  var s = rad / 6;
+  return '<g class="gvp-glyph" aria-hidden="true"' + (planOnly ? ' opacity=".6"' : '') +
+    ' transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ') scale(' + s.toFixed(3) + ')"' +
+    ' style="stroke-width:' + (0.58 / s).toFixed(3) + 'px">' + GLYPHS[glyphKindOf(p)] + '</g>';
+}
+/* Deterministic per-plant variation so canopies do not look stamped. */
+function hashOf(str) {
+  var h = 0, s = String(str == null ? '' : str);
+  for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
 function svg(bed) {
   var d = dims(bed), W = d.cols * CELL, H = d.rows * CELL, items = placed(bed), conf = conflicts(bed);
   var flag = {};
@@ -370,20 +426,86 @@ function svg(bed) {
    * screen without hunting; wider beds keep the full-width scale. */
   var out = '<svg id="gvp-svg"' + (d.cols <= 6 && d.rows <= 10 ? ' class="gvp-svgsmall"' : '') +
     ' viewBox="' + viewBoxOf(bed) + '" role="img" aria-label="Plot of ' + esc(bed.name) + '">';
-  out += '<defs><linearGradient id="gvp-soilg" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
-    '<pattern id="gvp-furrow" width="12" height="4" patternUnits="userSpaceOnUse">' +
-    '<rect y="3.1" width="12" height="0.55" fill="rgba(43,30,18,.20)"/><rect y="3.65" width="12" height="0.3" fill="rgba(255,244,214,.10)"/></pattern>' +
+  out += '<defs>' +
+    /* Soil: theme gradient, a soft sun pool from the top-left, tilled
+     * furrow ridges and a speckle of clods and grit. All pattern/gradient
+     * fills, so the texture costs no assets and repaints cheaply. */
+    '<linearGradient id="gvp-soilg" x1="0" y1="0" x2=".35" y2="1">' +
+    '<stop offset="0" stop-color="var(--map-soil-top)"/><stop offset=".55" stop-color="var(--map-soil-top)"/>' +
+    '<stop offset="1" stop-color="var(--map-soil-bottom)"/></linearGradient>' +
+    '<radialGradient id="gvp-sun" cx=".28" cy="-.1" r="1.05">' +
+    '<stop offset="0" stop-color="#fff3d0" stop-opacity=".30"/><stop offset=".55" stop-color="#fff3d0" stop-opacity=".08"/>' +
+    '<stop offset="1" stop-color="#fff3d0" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="gvp-furrowg" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="rgba(43,30,18,.20)"/><stop offset=".38" stop-color="rgba(43,30,18,0)"/>' +
+    '<stop offset=".62" stop-color="rgba(255,244,214,.13)"/><stop offset="1" stop-color="rgba(43,30,18,.16)"/></linearGradient>' +
+    '<pattern id="gvp-furrow" width="12" height="6" patternUnits="userSpaceOnUse">' +
+    '<rect width="12" height="6" fill="url(#gvp-furrowg)"/></pattern>' +
+    '<pattern id="gvp-soiltex" width="12" height="12" patternUnits="userSpaceOnUse">' +
+    '<ellipse cx="2.1" cy="3.4" rx="1.15" ry=".62" fill="rgba(43,30,18,.20)"/>' +
+    '<ellipse cx="7.8" cy="1.6" rx=".8" ry=".45" fill="rgba(255,240,205,.16)"/>' +
+    '<ellipse cx="10.4" cy="6.9" rx="1.3" ry=".7" fill="rgba(43,30,18,.16)"/>' +
+    '<ellipse cx="4.6" cy="9.8" rx=".95" ry=".5" fill="rgba(255,240,205,.13)"/>' +
+    '<ellipse cx="8.9" cy="11" rx=".55" ry=".34" fill="rgba(43,30,18,.24)"/>' +
+    '<circle cx="5.9" cy="5.6" r=".34" fill="rgba(255,246,220,.28)"/>' +
+    '<circle cx="1.2" cy="10.8" r=".3" fill="rgba(43,30,18,.26)"/>' +
+    '<circle cx="11.3" cy="3.1" r=".28" fill="rgba(255,246,220,.22)"/></pattern>' +
+    /* Wood: warm plank gradient plus a grain pattern of wavy strokes. */
     '<linearGradient id="gvp-wood" x1="0" y1="0" x2="1" y2="1">' +
-    '<stop offset="0" stop-color="#9a7648"/><stop offset=".5" stop-color="#7d5a36"/><stop offset="1" stop-color="#8a683f"/></linearGradient>' +
-    '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath></defs>';
-  out += '<rect class="gvp-frame" x="-3.2" y="-3.2" width="' + (W + 6.4) + '" height="' + (H + 6.4) + '" rx="3.4" fill="none" stroke="url(#gvp-wood)" stroke-width="2.8"/>';
-  [[-3.2,-3.2],[W+3.2,-3.2],[-3.2,H+3.2],[W+3.2,H+3.2]].forEach(function (pt) {
-    out += '<circle class="gvp-post" cx="' + pt[0] + '" cy="' + pt[1] + '" r="1.7"/>';
-  });
-  out += '<rect x="-1.6" y="-1.6" width="' + (W + 3.2) + '" height="' + (H + 3.2) + '" rx="1.6" fill="none" stroke="#3a2a16" stroke-width=".5"/>';
-  out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '"/>';
-  out += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-furrow)"/>';
+    '<stop offset="0" stop-color="#a67e4e"/><stop offset=".45" stop-color="#86643c"/>' +
+    '<stop offset=".72" stop-color="#75552f"/><stop offset="1" stop-color="#93703f"/></linearGradient>' +
+    '<pattern id="gvp-grain" width="16" height="3.4" patternUnits="userSpaceOnUse">' +
+    '<path d="M0,.8C4,.3 8,1.3 16,.7" fill="none" stroke="rgba(52,34,14,.30)" stroke-width=".22"/>' +
+    '<path d="M0,2.2C5,1.7 10,2.7 16,2.1" fill="none" stroke="rgba(255,238,196,.20)" stroke-width=".18"/>' +
+    '<path d="M0,3.1C6,2.7 11,3.4 16,3" fill="none" stroke="rgba(52,34,14,.20)" stroke-width=".16"/></pattern>' +
+    /* Canopy shading shared by every mark: lit top-left, shaded rim. */
+    '<radialGradient id="gvp-canopy" cx=".34" cy=".28" r=".95">' +
+    '<stop offset="0" stop-color="#ffffff" stop-opacity=".42"/>' +
+    '<stop offset=".5" stop-color="#ffffff" stop-opacity=".05"/>' +
+    '<stop offset=".82" stop-color="#14240f" stop-opacity=".10"/>' +
+    '<stop offset="1" stop-color="#14240f" stop-opacity=".34"/></radialGradient>' +
+    '<radialGradient id="gvp-softshadow" cx=".5" cy=".5" r=".5">' +
+    '<stop offset="0" stop-color="#1d1206" stop-opacity=".42"/>' +
+    '<stop offset=".7" stop-color="#1d1206" stop-opacity=".20"/>' +
+    '<stop offset="1" stop-color="#1d1206" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="gvp-innershade" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#241708" stop-opacity=".34"/>' +
+    '<stop offset="1" stop-color="#241708" stop-opacity="0"/></linearGradient>' +
+    '<pattern id="gvp-groundtex" width="14" height="14" patternUnits="userSpaceOnUse">' +
+    '<path d="M2.4,11.6c.2-1.5.8-2.6 1.8-3.4M4.6,11.8c-.1-1.4.3-2.5 1.1-3.3" fill="none" stroke="rgba(38,66,34,.30)" stroke-width=".34" stroke-linecap="round"/>' +
+    '<path d="M10.2,4.4c.2-1.3.7-2.3 1.6-3M12.2,4.6c-.1-1.2.2-2.2.9-2.9" fill="none" stroke="rgba(38,66,34,.24)" stroke-width=".3" stroke-linecap="round"/>' +
+    '<circle cx="7.6" cy="10.4" r=".4" fill="rgba(255,250,230,.20)"/></pattern>' +
+    '<clipPath id="gvp-clip"><rect x="-3" y="-3" width="' + (W + 6) + '" height="' + (H + 6) + '"/></clipPath>' +
+    '<clipPath id="gvp-soilclip"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="1.1"/></clipPath></defs>';
+  /* Ground around the bed: a grassy surround the frame sits in, drawn
+   * oversize so pinch-pan overhang never shows bare canvas. */
+  out += '<rect class="gvp-ground" x="' + (-W - 24) + '" y="' + (-H - 24) + '" width="' + (3 * W + 48) +
+    '" height="' + (3 * H + 48) + '"/>';
+  out += '<rect x="' + (-W - 24) + '" y="' + (-H - 24) + '" width="' + (3 * W + 48) +
+    '" height="' + (3 * H + 48) + '" fill="url(#gvp-groundtex)"/>';
+  /* The bed casts a soft shadow onto the ground (layered, no filter). */
+  out += '<rect class="gvp-bedshadow" x="-4.6" y="-3.4" width="' + (W + 9.2) + '" height="' + (H + 9.2) + '" rx="3.6"/>' +
+    '<rect class="gvp-bedshadow2" x="-4" y="-3.1" width="' + (W + 8) + '" height="' + (H + 8) + '" rx="3"/>';
+  /* Timber frame: filled planks with grain, butt seams every two feet,
+   * a sunlit top edge and a shadow line where soil meets wood. */
+  out += '<rect class="gvp-frame" x="-3.4" y="-3.4" width="' + (W + 6.8) + '" height="' + (H + 6.8) + '" rx="2.3" fill="url(#gvp-wood)"/>';
+  out += '<rect x="-3.4" y="-3.4" width="' + (W + 6.8) + '" height="' + (H + 6.8) + '" rx="2.3" fill="url(#gvp-grain)"/>';
+  for (var sx = 24; sx < W; sx += 24) {
+    out += '<line class="gvp-seam" x1="' + sx + '" y1="-3.4" x2="' + sx + '" y2="0"/>' +
+      '<line class="gvp-seam" x1="' + sx + '" y1="' + H + '" x2="' + sx + '" y2="' + (H + 3.4) + '"/>';
+  }
+  for (var sy = 24; sy < H; sy += 24) {
+    out += '<line class="gvp-seam" x1="-3.4" y1="' + sy + '" x2="0" y2="' + sy + '"/>' +
+      '<line class="gvp-seam" x1="' + W + '" y1="' + sy + '" x2="' + (W + 3.4) + '" y2="' + sy + '"/>';
+  }
+  out += '<rect class="gvp-framehi" x="-3.15" y="-3.15" width="' + (W + 6.3) + '" height="' + (H + 6.3) + '" rx="2"/>';
+  out += '<rect class="gvp-soil" x="0" y="0" width="' + W + '" height="' + H + '" rx="1.1"/>';
+  out += '<g clip-path="url(#gvp-soilclip)">' +
+    '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-furrow)"/>' +
+    '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-soiltex)"/>' +
+    '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="url(#gvp-sun)"/>' +
+    '<rect x="0" y="0" width="' + W + '" height="3.4" fill="url(#gvp-innershade)"/>' +
+    '<rect class="gvp-soiledge" x=".45" y=".45" width="' + (W - .9) + '" height="' + (H - .9) + '" rx=".9"/></g>';
   for (var c = 1; c < d.cols; c++) out += '<line class="gvp-grid" x1="' + (c * CELL) + '" y1="0" x2="' + (c * CELL) + '" y2="' + H + '"/>';
   for (var r = 1; r < d.rows; r++) out += '<line class="gvp-grid" x1="0" y1="' + (r * CELL) + '" x2="' + W + '" y2="' + (r * CELL) + '"/>';
   out += '<g clip-path="url(#gvp-clip)">';
@@ -398,8 +520,13 @@ function svg(bed) {
   /* The cell whose card is open stays marked, so the actions below the bed
    * always say which cell they act on. */
   if (selC != null && selR != null) {
-    out += '<rect class="gvp-selcell" x="' + (selC * CELL + 0.4) + '" y="' + (selR * CELL + 0.4) +
-      '" width="' + (CELL - 0.8) + '" height="' + (CELL - 0.8) + '" rx="1.6"/>';
+    var selX = selC * CELL, selY = selR * CELL;
+    out += '<rect class="gvp-selcell" x="' + (selX + 0.4) + '" y="' + (selY + 0.4) +
+      '" width="' + (CELL - 0.8) + '" height="' + (CELL - 0.8) + '" rx="1.6"/>' +
+      '<path class="gvp-selticks" d="M' + (selX + .4) + ',' + (selY + 3) + 'V' + (selY + .4) + 'H' + (selX + 3) +
+      'M' + (selX + CELL - 3) + ',' + (selY + .4) + 'H' + (selX + CELL - .4) + 'V' + (selY + 3) +
+      'M' + (selX + CELL - .4) + ',' + (selY + CELL - 3) + 'V' + (selY + CELL - .4) + 'H' + (selX + CELL - 3) +
+      'M' + (selX + 3) + ',' + (selY + CELL - .4) + 'H' + (selX + .4) + 'V' + (selY + CELL - 3) + '"/>';
   }
   /* Drag-drop target highlight (hidden until a long-press lift moves it). */
   out += '<rect class="gvp-dropcell" x="0" y="0" width="' + CELL + '" height="' + CELL + '" style="display:none"/>';
@@ -438,15 +565,19 @@ function svg(bed) {
      * draw a ring across two and a half cells and drown the bed. */
     var planOnly = /^planned$/i.test(String(p.stage || '').trim());
     var rad = many ? 1.15 : Math.min(5.6, Math.max(4.2, spOf(p) / 2), dp.n === 2 ? 3.1 : dp.n === 3 ? 2.7 : 5.6);
-    var fillOp = planOnly ? (many ? .5 : .3) : .88;
+    var fillOp = planOnly ? (many ? .5 : .3) : .92;
     /* Growing plants get a solid crop-colour rim; a plan is dashed and faded
      * so a bed of plans never looks planted. */
     var planStroke = planOnly
       ? ' stroke="' + col + '" stroke-width=".5" stroke-dasharray="1.6 1.1"'
-      : ' stroke="rgba(255,252,244,.85)" stroke-width=".55"';
+      : ' stroke="rgba(255,252,244,.9)" stroke-width=".55"';
     if (gvpOverlay === 'spacing' && !many) {
-      out += '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
-        '" fill="none" stroke="rgba(240,234,216,.75)" stroke-width=".35" stroke-dasharray="1.8 1.2"/>';
+      /* A tinted disc plus a dark-underlined dash, so the ring stays
+       * readable on pale dry soil and on the night theme alike. */
+      out += '<circle class="gvp-ringfill" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) +
+        '" fill="' + col + '"/>' +
+        '<circle class="gvp-ring-under" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) + '"/>' +
+        '<circle class="gvp-ring-spacing" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (spOf(p) / 2) + '"/>';
     }
     if (gvpOverlay === 'harvest') {
       var hb = harvestBucket(p);
@@ -455,46 +586,109 @@ function svg(bed) {
         var hstroke = hb === 'ready' ? 'stroke="#ffb020" stroke-width=".8"' :
           hb === 'soon' ? 'stroke="#8fd694" stroke-width=".5" stroke-dasharray="1.8 1.2"' :
           'stroke="rgba(240,234,216,.35)" stroke-width=".35"';
+        if (hb === 'ready') {
+          out += '<circle class="gvp-hhalo" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 1.7).toFixed(2) + '"/>';
+        }
         out += '<circle class="' + hcls + '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + (rad + 0.9).toFixed(2) +
           '" fill="none" ' + hstroke + '/>';
       }
+    }
+    /* Ground shadow first, then a scalloped leaf canopy (lobes rotated by
+     * a per-plant hash), the mark disc itself, shared canopy shading and
+     * finally the kind glyph. The mark keeps its centre and radius, so
+     * tap, drag and alignment behaviour are unchanged. */
+    out += '<ellipse class="gvp-markshadow" cx="' + (pos.x + rad * .16).toFixed(2) + '" cy="' + (pos.y + rad * .52).toFixed(2) +
+      '" rx="' + (rad * 1.02).toFixed(2) + '" ry="' + (rad * .44).toFixed(2) + '"' +
+      (planOnly ? ' opacity=".45"' : '') + '/>';
+    if (!many) {
+      var rot = hashOf(p.id || p.name) % 60, lobes = '';
+      for (var li = 0; li < 6; li++) {
+        var ang = (rot + li * 60) * Math.PI / 180;
+        lobes += '<circle class="gvp-lobe" cx="' + (pos.x + Math.cos(ang) * rad * .56).toFixed(2) +
+          '" cy="' + (pos.y + Math.sin(ang) * rad * .56).toFixed(2) + '" r="' + (rad * .46).toFixed(2) +
+          '" fill="' + col + '" fill-opacity="' + fillOp + '"/>';
+      }
+      out += lobes;
     }
     out += '<circle class="gvp-mark ' + state + '" data-pid="' + esc(p.id) + '" data-cell="' + p.plotCell[0] + ',' + p.plotCell[1] +
       '" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) +
       '" fill="' + col + '" fill-opacity="' + fillOp + '"' + planStroke + '><title>' + esc(p.name) + (planOnly ? ' · planned' : '') +
       ' · needs ' + spOf(p) + ' in</title></circle>';
+    out += '<circle class="gvp-canopy" cx="' + pos.x + '" cy="' + pos.y + '" r="' + rad.toFixed(2) + '"' +
+      (planOnly ? ' opacity=".55"' : '') + '/>';
     if (!many) {
-      /* Glyphs stay unclipped so an edge plant is not cut in half. */
-      var fs = Math.min(6.8, rad * (dp.n > 1 ? 1.45 : 1.25));
-      labels += '<text class="gvp-emoji" style="font-size:' + fs.toFixed(2) + 'px"' + (planOnly ? ' opacity=".65"' : '') +
-        ' x="' + pos.x + '" y="' + pos.y + '">' + esc(p.emoji || '🌱') + '</text>';
+      labels += glyphMarkup(p, pos.x, pos.y, rad, planOnly);
       if (flag[p.id]) labels += '<text class="gvp-conflict" x="' + (pos.x + rad*0.72).toFixed(2) + '" y="' + (pos.y - rad*0.72).toFixed(2) + '" text-anchor="middle" dominant-baseline="central">⚠</text>';
     }
   });
-  /* Above three plants a cell drops the emoji for coloured dots and a count. */
+  /* Above three plants a cell drops the glyph for coloured dots and a count. */
   Object.keys(cellCount).forEach(function (key) {
     if (cellCount[key] <= 3) return;
     var xy = key.split(','), c = +xy[0], r = +xy[1];
-    var bx = c * CELL + CELL - 4.2, by = r * CELL + 0.8;
-    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="3.4" height="3.4" rx=".8"/>';
-    out += '<text class="gvp-count" x="' + (bx + 1.7) + '" y="' + (by + 1.7) + '" text-anchor="middle" dominant-baseline="central">' +
+    var bx = c * CELL + CELL - 4.6, by = r * CELL + 0.6;
+    out += '<rect class="gvp-countbg" x="' + bx + '" y="' + by + '" width="4" height="4" rx="1.1"/>';
+    out += '<text class="gvp-count" x="' + (bx + 2) + '" y="' + (by + 2) + '" text-anchor="middle" dominant-baseline="central">' +
       cellCount[key] + '</text>';
   });
   (ghost || []).forEach(function (p) {
     var gs = (ghost || []).filter(function (q) { return q.plotCell && p.plotCell && q.plotCell[0] === p.plotCell[0] && q.plotCell[1] === p.plotCell[1]; });
     var gi = Math.max(0, gs.indexOf(p)), gn = gs.length, gc = p.plotCell[0] * CELL, gr = p.plotCell[1] * CELL;
     var pos = gn === 1 ? { x: gc + 6, y: gr + 6 } : gn === 2 ? { x: gc + (gi ? 8.6 : 3.4), y: gr + 6 } : gn === 3 ? { x: gc + [6, 3.2, 8.8][gi], y: gr + [3.4, 8.6, 8.6][gi] } : posOf(p);
-    out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + Math.max(0.62, Math.min(spOf(p) / 2, 4.6)).toFixed(2) +
+    var grad = Math.max(0.62, Math.min(spOf(p) / 2, 4.6));
+    out += '<circle class="gvp-ghost" cx="' + pos.x + '" cy="' + pos.y + '" r="' + grad.toFixed(2) +
       '" fill="' + cropColor(p) + '" stroke="' + cropColor(p) + '"><title>Planned ' + esc(p.name) + '</title></circle>';
+    if (gn <= 3 && grad >= 2.4) labels += glyphMarkup(p, pos.x, pos.y, grad, true);
   });
-  /* An empty bed says what to do next, so the first tap is not a guess. */
+  /* An empty bed says what to do next, so the first tap is not a guess:
+   * dashed planting guides in every cell and a seed-packet card whose
+   * two lines never overflow the bed, however narrow it is. */
   if (!items.length && !(ghost && ghost.length)) {
-    out += '<rect class="gvp-emptybg" x="' + Math.max(2, W / 2 - 34) + '" y="' + (H / 2 - 4.4) + '" width="' + Math.min(W - 4, 68) + '" height="8.8" rx="4.4"/>' +
-      '<text class="gvp-emptyhint" x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" dominant-baseline="central">' +
-      esc('Tap a cell to plant ' + ((kit() && kit().flat[pick] && kit().flat[pick].n) || 'your crop')) + '</text>';
+    for (var ec = 0; ec < d.cols; ec++) {
+      for (var er = 0; er < d.rows; er++) {
+        out += '<circle class="gvp-guide" cx="' + (ec * CELL + 6) + '" cy="' + (er * CELL + 6) + '" r="2.6"/>';
+      }
+    }
+    var picked = (kit() && kit().flat[pick] && kit().flat[pick].n) || 'your crop';
+    var cardW = Math.min(W - 4, 62), cardH = 15, cardX = (W - cardW) / 2, cardY = Math.max(1.5, H / 2 - cardH / 2);
+    /* Type shrinks to the card, so a narrow bed or a long variety name
+     * never spills past the seed packet. */
+    var hintFs = Math.max(2, Math.min(4.3, (cardW - 4) / (19 * .52)));
+    var subFs = Math.max(1.9, Math.min(3.5, (cardW - 4) / (Math.max(8, picked.length) * .52)));
+    out += '<rect class="gvp-emptybg" x="' + cardX.toFixed(2) + '" y="' + cardY.toFixed(2) +
+      '" width="' + cardW.toFixed(2) + '" height="' + cardH + '" rx="2.6"/>' +
+      '<g class="gvp-glyph gvp-emptyglyph" aria-hidden="true" transform="translate(' + (W / 2).toFixed(2) + ' ' +
+      (cardY + 4.6).toFixed(2) + ') scale(.62)" style="stroke-width:.94px">' + GLYPHS.sprout + '</g>' +
+      '<text class="gvp-emptyhint" style="font-size:' + hintFs.toFixed(2) + 'px" x="' + (W / 2) + '" y="' + (cardY + 10.2).toFixed(2) + '" text-anchor="middle">Tap a cell to plant</text>' +
+      '<text class="gvp-emptysub" style="font-size:' + subFs.toFixed(2) + 'px" x="' + (W / 2) + '" y="' + (cardY + 13.6).toFixed(2) + '" text-anchor="middle">' +
+      esc(picked) + '</text>';
   }
   out += '</g>';
   out += labels;
+  /* Corner posts: squared timbers with end-grain rings and a screw head,
+   * drawn over the rails so the joints read as carpentry, not a border. */
+  [[-3.4, -3.4], [W + 3.4, -3.4], [-3.4, H + 3.4], [W + 3.4, H + 3.4]].forEach(function (pt) {
+    out += '<rect class="gvp-post" x="' + (pt[0] - 2.5) + '" y="' + (pt[1] - 2.5) + '" width="5" height="5" rx="1.1"/>' +
+      '<circle class="gvp-postring" cx="' + pt[0] + '" cy="' + pt[1] + '" r="1.55"/>' +
+      '<circle class="gvp-postring" cx="' + pt[0] + '" cy="' + pt[1] + '" r=".85"/>' +
+      '<circle class="gvp-screw" cx="' + pt[0] + '" cy="' + pt[1] + '" r=".34"/>';
+  });
+  /* A cream name plate screwed to the bottom rail, like a garden label. */
+  var plateName = String(bed.name || '');
+  if (plateName.length > 22) plateName = plateName.slice(0, 21) + '…';
+  var plateW = Math.min(W - 2, Math.max(14, plateName.length * 1.72 + 5));
+  if (W >= 24) {
+    out += '<rect class="gvp-plate" x="' + ((W - plateW) / 2).toFixed(2) + '" y="' + (H + .35) +
+      '" width="' + plateW.toFixed(2) + '" height="2.7" rx=".7"/>' +
+      '<text class="gvp-platetext" x="' + (W / 2) + '" y="' + (H + 1.72) +
+      '" text-anchor="middle" dominant-baseline="central">' + esc(plateName) + '</text>';
+  }
+  /* North compass in the top-left ground corner: the placer and the shade
+   * overlay both key off this edge, so it should be visible, not implied. */
+  var nv = northOf(bed).vec, nAng = Math.atan2(nv.y, nv.x) * 180 / Math.PI + 90;
+  out += '<g class="gvp-compass" aria-hidden="true"><circle cx="-5.1" cy="-5.1" r="2.45"/>' +
+    '<g transform="translate(-5.1 -5.1) rotate(' + nAng.toFixed(1) + ')">' +
+    '<path class="gvp-compassneedle" d="M0,-1.85L.62,.55L0,.1L-.62,.55Z"/></g>' +
+    '<text class="gvp-compassn" x="-5.1" y="-3.55" text-anchor="middle">N</text></g>';
   for (var rc = 0; rc < d.cols; rc++) out += '<text class="gvp-ruler" x="' + (rc * CELL + 6) + '" y="-2.2" text-anchor="middle">' + (rc + 1) + '</text>';
   for (var rr = 0; rr < d.rows; rr++) out += '<text class="gvp-ruler" x="-2.3" y="' + (rr * CELL + 6) + '" text-anchor="end">' + (rr + 1) + '</text>';
   return out + '</svg>';
@@ -1726,7 +1920,7 @@ function openPlot(bed) {
     '<span class="gvp-key"><span class="gvp-dot plan"></span> planned</span>' +
     '<span class="gvp-key"><span class="gvp-dot space"></span> too close</span>' +
     '<span class="gvp-key"><span class="gvp-dot keep"></span> keep apart</span>' +
-    '<span>Hollow marks are plans, solid are planted. Colour marks the crop; cells with four or more plants show dots and a count.</span>' +
+    '<span>Hollow marks are plans, solid are planted. Colour and the drawn symbol mark the crop kind; cells with four or more plants show dots and a count.</span>' +
     '<span>Spacing and neighbour notes are planning hints, not guarantees. Undo lasts until you close this bed.</span></p>';
   h += '<div id="gvp-report" aria-live="polite">' + report(bed) + '</div>';
   h += '<div class="gvp-actions"><button class="gxbtn" onclick="gv7Beds()">Change bed</button><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>';
@@ -1854,28 +2048,57 @@ function css() {
   var s = document.createElement('style');
   s.id = 'gv7-css';
   s.textContent =
-    '.gvp-canvas{margin:12px 0 6px;border:1px solid var(--line2);border-radius:18px;overflow:hidden;background:var(--panel-sunk);box-shadow:inset 0 2px 12px var(--map-shadow)}' +
+    /* Bed-scene tokens live here, scoped to the canvas, so the garden view
+     * carries its own light/night palette without touching the app tokens.
+     * Soil itself still reads the shared --map-soil-* theme tokens. */
+    '.gvp-canvas{--gvp-ground:#a9bd8a;--gvp-ground2:#8aa96e;--gvp-ruler-ink:rgba(30,46,24,.72);--gvp-plate:#f7efdb;--gvp-plate-ink:#4a3a20;--gvp-compass-bg:rgba(255,252,244,.88);--gvp-compass-ink:#40512f;margin:12px 0 6px;border:1px solid var(--line2);border-radius:18px;overflow:hidden;background:linear-gradient(160deg,var(--gvp-ground),var(--gvp-ground2));box-shadow:0 10px 26px var(--map-shadow),inset 0 1px 0 rgba(255,255,255,.35)}' +
+    '[data-theme="night"] .gvp-canvas{--gvp-ground:#22331f;--gvp-ground2:#16241a;--gvp-ruler-ink:rgba(226,238,210,.66);--gvp-plate:#e8dcbc;--gvp-plate-ink:#3d2f18;--gvp-compass-bg:rgba(20,30,20,.88);--gvp-compass-ink:#cfe0b8}' +
     '.gvp-canvas svg{display:block;width:100%;height:auto;touch-action:manipulation}' +
     '.gvp-canvas svg.gvp-svgsmall{width:auto;height:min(58dvh,560px);max-width:100%;margin:0 auto}' +
     '.gvp-plantbar select{font-size:14px}' +
     /* Narrow phones: the buttons give up padding so the variety name fits. */
     '@media (max-width:400px){.gvp-plantbar{gap:6px}.gvp-plantbar .gxbtn{padding:9px 10px}}' +
-    '.gvp-frame{fill:none}' +
+    '.gvp-ground{fill:var(--gvp-ground)}' +
+    '.gvp-bedshadow{fill:rgba(24,36,16,.20)}' +
+    '.gvp-bedshadow2{fill:rgba(24,36,16,.22)}' +
+    '.gvp-frame{stroke:rgba(46,30,14,.55);stroke-width:.35}' +
+    '.gvp-framehi{fill:none;stroke:rgba(255,240,200,.34);stroke-width:.3;pointer-events:none}' +
+    '.gvp-seam{stroke:rgba(46,30,14,.42);stroke-width:.3}' +
+    '.gvp-soiledge{fill:none;stroke:rgba(40,26,12,.38);stroke-width:.9;pointer-events:none}' +
     '.gvp-soil{fill:url(#gvp-soilg);stroke:var(--map-soil-border);stroke-width:.3}' +
-    '.gvp-grid{stroke:var(--map-grid);stroke-width:.18}' +
-    '.gvp-post{fill:#6e4f2e;stroke:rgba(255,244,214,.35);stroke-width:.35}' +
-    '.gvp-cell{fill:var(--map-cell);stroke:var(--map-cell-border);stroke-width:.12}' +
-    '.gvp-selcell{fill:none;stroke:var(--gold);stroke-width:.7;pointer-events:none}' +
+    '.gvp-grid{stroke:rgba(52,36,18,.20);stroke-width:.16}' +
+    '.gvp-post{fill:#7d5a34;stroke:rgba(46,30,14,.6);stroke-width:.35}' +
+    '.gvp-postring{fill:none;stroke:rgba(52,34,14,.45);stroke-width:.22}' +
+    '.gvp-screw{fill:#3c2a12}' +
+    '.gvp-plate{fill:var(--gvp-plate);stroke:rgba(74,58,32,.45);stroke-width:.22}' +
+    '.gvp-platetext{font-size:2.15px;font-weight:700;letter-spacing:.24px;font-family:var(--font-ui);fill:var(--gvp-plate-ink)}' +
+    '.gvp-compass circle{fill:var(--gvp-compass-bg);stroke:rgba(64,81,47,.4);stroke-width:.24}' +
+    '.gvp-compassneedle{fill:var(--gvp-compass-ink)}' +
+    '.gvp-compassn{font-size:1.85px;font-weight:800;font-family:var(--font-ui);fill:var(--gvp-compass-ink)}' +
+    '.gvp-cell{fill:rgba(255,246,220,.07);stroke:rgba(255,246,220,.16);stroke-width:.14}' +
+    '.gvp-guide{fill:none;stroke:rgba(255,248,230,.42);stroke-width:.34;stroke-dasharray:1.1 .9;pointer-events:none}' +
+    '.gvp-selcell{fill:rgba(227,178,60,.16);stroke:var(--gold);stroke-width:.55;pointer-events:none}' +
+    '.gvp-selticks{fill:none;stroke:#ffb020;stroke-width:.85;stroke-linecap:round;pointer-events:none}' +
     '.gvp-tint{opacity:.55;stroke:none}' +
     '.gvp-space{stroke:var(--map-space);stroke-width:.7}' +
     '.gvp-keep{stroke:var(--gold);stroke-width:.7}' +
-    '.gvp-count{font-size:2.6px;font-weight:700;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
-    '.gvp-countbg{fill:var(--map-count-bg);stroke:none}' +
-    '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:var(--map-ruler)}' +
-    '.gvp-emoji{text-anchor:middle;dominant-baseline:central;pointer-events:none}' +
+    '.gvp-count{font-size:2.7px;font-weight:800;font-family:var(--font-ui);fill:var(--map-count-ink)}' +
+    '.gvp-countbg{fill:var(--map-count-bg);stroke:rgba(52,36,18,.35);stroke-width:.24}' +
+    '.gvp-ruler{font-size:3.4px;font-weight:700;font-family:var(--font-ui);fill:var(--gvp-ruler-ink)}' +
+    /* Kind glyphs: cream line/fill with a dark halo (paint-order) so they
+     * stay readable on pale crops like corn as well as deep greens. */
+    '.gvp-glyph{fill:none;stroke:#fff8e6;stroke-linecap:round;stroke-linejoin:round;paint-order:stroke;pointer-events:none}' +
+    '.gvp-glyph .gvp-gf{fill:#fff8e6;stroke:rgba(24,36,16,.55);stroke-width:inherit}' +
+    '.gvp-glyph .gvp-gd{fill:rgba(24,36,16,.5);stroke:none}' +
+    '.gvp-lobe{stroke:rgba(20,36,15,.20);stroke-width:.3;pointer-events:none}' +
+    '.gvp-canopy{fill:url(#gvp-canopy);pointer-events:none}' +
+    '.gvp-markshadow{fill:url(#gvp-softshadow);pointer-events:none}' +
     '.gvp-conflict{font-size:4.5px;fill:#ffb020;stroke:#201609;stroke-width:.4px;paint-order:stroke}' +
-    '.gvp-emptybg{fill:rgba(30,42,27,.45);stroke:rgba(255,244,214,.25);stroke-width:.3;pointer-events:none}' +
-    '.gvp-emptyhint{font-size:4.4px;font-weight:600;font-family:var(--font-ui);fill:#fff8e6;pointer-events:none}' +
+    '.gvp-emptybg{fill:rgba(255,250,236,.94);stroke:rgba(122,82,0,.4);stroke-width:.32;pointer-events:none}' +
+    '.gvp-emptyhint{font-size:4.3px;font-weight:700;font-family:var(--font-ui);fill:#33401f;pointer-events:none}' +
+    '.gvp-emptysub{font-size:3.5px;font-weight:600;font-family:var(--font-ui);fill:#7a5200;pointer-events:none}' +
+    '.gvp-emptyglyph{stroke:#5c7a3a}' +
+    '.gvp-emptyglyph .gvp-gf{fill:#7fae56;stroke:rgba(51,64,31,.5)}' +
     '.gvp-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 2px}' +
     '#gvp-sel{position:sticky;bottom:10px;z-index:6;margin:10px 0 0}' +
     '#gvp-sel:empty{display:none}' +
@@ -1890,7 +2113,11 @@ function css() {
     '.gvp-selcard .gvp-actions{margin:8px 0 0}' +
     '.gvp-addline{margin:5px 0 0;color:var(--gold)}' +
     '.gvp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0 0}' +
-    '.gvp-stat{padding:7px 8px;border:1px solid var(--line2);border-radius:12px;background:var(--panel-sunk)}' +
+    '.gvp-stat{padding:7px 8px 8px;border:1px solid var(--line2);border-top:3px solid var(--line2);border-radius:12px;background:linear-gradient(180deg,var(--panel),var(--panel-sunk));box-shadow:var(--shadow-1)}' +
+    '.gvp-stat.grow{border-top-color:var(--green2)}' +
+    '.gvp-stat.plan{border-top-color:var(--gold)}' +
+    '.gvp-stat.bad{border-top-color:var(--red-soft)}' +
+    '.gvp-stat.ok{border-top-color:var(--green2)}' +
     '.gvp-stat b{display:block;font-family:var(--font-display);font-size:19px;line-height:1.15}' +
     '.gvp-stat.grow b{color:var(--green2)}' +
     '.gvp-stat.plan b{color:var(--text-soft)}' +
@@ -1931,7 +2158,10 @@ function css() {
     '.gvp-shadedate[hidden]{display:none}' +
     '.gvp-shadedate .small{font-size:12px;color:var(--text-soft)}' +
     '.gvp-shadedate input{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-sunk);color:inherit;font-size:15px}' +
-    '.gvp-ring-spacing{fill:none;stroke:rgba(240,234,216,.75);stroke-width:.35;stroke-dasharray:1.8 1.2}' +
+    '.gvp-ringfill{fill-opacity:.13;stroke:none;pointer-events:none}' +
+    '.gvp-ring-under{fill:none;stroke:rgba(36,24,10,.5);stroke-width:.72;stroke-dasharray:1.8 1.2;pointer-events:none}' +
+    '.gvp-ring-spacing{fill:none;stroke:rgba(255,248,230,.92);stroke-width:.38;stroke-dasharray:1.8 1.2}' +
+    '.gvp-hhalo{fill:rgba(255,176,32,.16);stroke:rgba(255,176,32,.4);stroke-width:.3;pointer-events:none}' +
     '.gvp-hready{fill:none;stroke:#ffb020;stroke-width:.8}' +
     '.gvp-hsoon{fill:none;stroke:#8fd694;stroke-width:.5;stroke-dasharray:1.8 1.2}' +
     '.gvp-hgrow{fill:none;stroke:rgba(240,234,216,.35);stroke-width:.35}' +
@@ -1941,7 +2171,7 @@ function css() {
     '.gvp-legend .gvp-key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}' +
     '.gvp-previewline{margin:0 0 8px;color:var(--gold)}' +
     '.gvp-reporthead{margin:2px 0 6px}' +
-    '.gvp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid}' +
+    '.gvp-dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid;box-shadow:inset 0 -2px 3px rgba(20,36,15,.28),0 1px 2px var(--map-shadow)}' +
     '.gvp-dot.ok{background:var(--map-dot-ok-bg);border-color:var(--map-dot-ok-border)}' +
     '.gvp-dot.plan{background:transparent;border-color:var(--map-dot-ok-border);border-style:dashed}' +
     '.gvp-dot.space{background:var(--map-dot-space-bg);border-color:var(--map-dot-space-border)}' +
@@ -2095,7 +2325,7 @@ window.gv7RenameBed = function (id, oldName, newName) {
   if (changed) saveH();
 };
 
-window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings,harvestBucket:harvestBucket};
+window.GV7={cropColor:cropColor,cropKind:cropKind,colors:CROP_COLORS,northOf:northOf,sunAt:sunAt,sunVectors:sunVectors,shadeZones:shadeZones,shadeWarnings:shadeWarnings,harvestBucket:harvestBucket,svg:svg,glyphKindOf:glyphKindOf};
 css();
 window.GardenSections&&window.GardenSections.register('visual-garden-entry',50,inject);
 })();
