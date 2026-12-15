@@ -1,5 +1,11 @@
 const { test, expect } = require('@playwright/test');
 
+/* The service worker's fetch handler re-fetches cross-origin requests
+ * itself, bypassing page.route, so the geocoding mock below would race
+ * SW activation and could hit the real API instead (see auto-rain.spec.js).
+ * Block SW here so both Open-Meteo routes stay mockable. */
+test.use({ serviceWorkers: 'block' });
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/api.open-meteo.com/**', route => route.abort());
   await page.addInitScript(() => {
