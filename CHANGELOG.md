@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Documentation brought current with the shipped app: README now covers location/frost, watering, backup/restore, season archive, honest limits and what is still in development (open PRs are not documented as shipped); PRIVACY lists everything stored; the historical release plan is labelled dated. No app behaviour changed.
+- Standards pass: handler-argument escaping hardened, toasts announced to screen readers, tasks keyboard-operable, form labels associated, 44px tap-target floor. Service worker cache: garden-ai-v86.
+
 - Season memory: wrap up a season from More → Records (or the dismissible Nov–Jan card on Today, hidden for the basics preset) into a frozen archive — what grew in each bed, harvest totals pre-filled from the log, and an optional great/ok/skip verdict per variety. Confirming deletes nothing; clearing finished plants is a separate, off-by-default choice. Next season the plot planner warns (never blocks) before a family repeats in the same bed, and the variety picker shows last verdicts ("★ great in 2026", "skipped after 2026"). Custom crops keep an honest unknown family and never trigger rotation warnings. The seasonMemory switch in More → Settings → Your garden hides it all while keeping archives; backups carry seasons additively and old backups still import. Service worker cache: garden-ai-v87.
 
 - First run says the quiet part: free, no account, no ads, records stay on this device, works offline (only weather/place lookup leaves the device, when asked). Setup and More → Settings → Your garden also offer one-tap presets — "Just the basics" (seed kit on, compost and journal hidden) or "Everything" — and show "custom" honestly once a switch is flipped by hand. Presets only set the switches; saved records are never deleted. Service worker cache: garden-ai-v85.

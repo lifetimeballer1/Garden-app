@@ -1,5 +1,7 @@
 # Garden AI: master plan to release
 
+> **Historical (2026-12-15):** most steps below have landed — CI runs smoke + unit tests on every PR, the privacy note exists, and the service-worker cache has moved well past the version named here. Kept for the reasoning and checks; do not trust its status claims without verifying against the code and [CHANGELOG.md](../CHANGELOG.md).
+
 Audience: an engineering agent who will finish this app. The repo is `Garden-app` (a clone of `lifetimeballer1/Garden-app`, branch `main`). It is a static, offline-first PWA, with no build step and no server. Read this whole file before changing anything.
 
 ## 0. Ground rules
