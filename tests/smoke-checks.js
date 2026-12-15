@@ -286,6 +286,17 @@ assert(read('garden-layout.js').includes('generateFromKit') &&
   !/localStorage|document\./.test(read('garden-layout.js').replace(/\/\*[\s\S]*?\*\//g, '')),
   'the auto-layout engine must stay pure: no DOM, no storage');
 
+/* Generator screen: loaded, precached, and honest about deletion. */
+assert(html.includes('./garden-generator.js') && read('sw.js').includes('./garden-generator.js'),
+  'the generator screen must load and be precached for offline use');
+assert(read('garden-generator.js').includes('generateFromKit') &&
+  read('garden-generator.js').includes('Confirm replacement') &&
+  read('garden-generator.js').includes("existingMode: 'keep'"),
+  'the generator must preview via the engine, default to keeping plants, and confirm replacements');
+assert(read('garden-soil.js').includes('window.gsAddBed') &&
+  read('garden-generator.js').includes('gsAddBed'),
+  'generator-created beds must go through the soil module so its cached state stays consistent');
+
 console.log('Garden AI static checks passed.');
 console.log('- Inline app and all referenced local JavaScript parse');
 console.log('- Local script references and PWA shell are present');

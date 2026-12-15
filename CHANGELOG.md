@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Generate my garden: enter the seeds you have (seed inventory, seed-kit varieties or the whole 40-variety kit, or varieties typed in by hand with optional packet spacing) plus your beds or one garden size, and preview a spaced, neighbour-aware layout before anything is saved. What does not fit is listed with the reason in plain words; an unknown variety is left out, never guessed. Accepting adds ordinary planned plants you can then move or remove in the bed editor; existing plants are kept by default, and replacing them asks a specific confirmation first. A typed-in garden size is saved as a new bed on accept, and the whole apply can be undone straight away. Service worker cache: garden-ai-v88.
+
 - First run says the quiet part: free, no account, no ads, records stay on this device, works offline (only weather/place lookup leaves the device, when asked). Setup and More → Settings → Your garden also offer one-tap presets — "Just the basics" (seed kit on, compost and journal hidden) or "Everything" — and show "custom" honestly once a switch is flipped by hand. Presets only set the switches; saved records are never deleted. Service worker cache: garden-ai-v85.
 
 - The bed looks like a bed: warm topsoil instead of a near-black slab (the furrow texture is now a soft overlay, not an opaque fill), lighter wood frame with corner posts, theme-aware grid and rulers, solid cream-rimmed plant markers, and a readable empty-bed hint. Service worker cache: garden-ai-v84.
