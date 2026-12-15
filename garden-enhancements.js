@@ -64,24 +64,26 @@ function adoptLegacy() {
   }
   return null;
 }
+function parseX(raw) {
+  var st = baseState();
+  var parsed = JSON.parse(raw);
+  if (!isObj(parsed)) return null;
+  Object.keys(st).forEach(function (k) {
+    if (k === 'plantsMeta') {
+      if (isObj(parsed[k])) st[k] = parsed[k];
+    } else if (k in parsed) {
+      st[k] = arr(parsed[k]);
+    }
+  });
+  if (window.GardenSeasons) st.seasons = window.GardenSeasons.normalizeSeasons(st.seasons);
+  return st;
+}
 function loadX() {
   var st = baseState();
   try {
     var raw = null;
     try { raw = localStorage.getItem(STORE_KEY); } catch (e) { raw = null; }
-    if (raw) {
-      var parsed = JSON.parse(raw);
-      if (isObj(parsed)) {
-        Object.keys(st).forEach(function (k) {
-          if (k === 'plantsMeta') {
-            if (isObj(parsed[k])) st[k] = parsed[k];
-          } else if (k in parsed) {
-            st[k] = arr(parsed[k]);
-          }
-        });
-        if (window.GardenSeasons) st.seasons = window.GardenSeasons.normalizeSeasons(st.seasons);
-      }
-    }
+    if (raw) st = parseX(raw) || baseState();
     /* Adopt legacy v2/v3 payloads when consolidated state is empty. */
     if (isEmptyState(st)) {
       var mig = adoptLegacy();
@@ -321,6 +323,7 @@ window.gxSaveHarvest = function (index) {
   if (index >= 0 && X.harvest[index]) X.harvest[index] = item;
   else X.harvest.push(item);
   saveX();
+  rerender();
   records('harvest', 'Harvest', '🧺');
   toastMsg(index >= 0 ? 'Harvest updated' : 'Harvest saved');
 };
@@ -373,6 +376,32 @@ window.gxSeasonStore = {
     return X.seasons;
   }
 };
+/* Single-source bridge for other modules (e.g. the v4 inputs guide):
+ * appends through the in-memory X so the next saveX() cannot clobber a
+ * record another module wrote straight to localStorage. */
+window.gxAppendRecord = function (kind, record) {
+  if (!Array.isArray(X[kind]) || !isObj(record)) return false;
+  X[kind].push(record);
+  saveX();
+  return true;
+};
+/* Cross-tab / restore sync: another tab (or a restore) replaced the store;
+ * adopt it instead of overwriting it with this tab's stale copy on the
+ * next saveX(). Invalid payloads keep the current records. */
+window.gxReloadFromStorage = function () {
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (raw == null) { X = baseState(); return true; }
+    var next = parseX(raw);
+    if (!next) return false;
+    X = next;
+    return true;
+  } catch (e) { return false; }
+};
+window.addEventListener('storage', function (e) {
+  if (e.key !== null && e.key !== STORE_KEY) return;
+  if (window.gxReloadFromStorage()) rerender();
+});
 window.gxEditHarvest = function (index) {
   if (index < 0 || !X.harvest[index]) return;
   harvestForm(X.harvest[index]);
@@ -443,6 +472,7 @@ window.gxDelete = function (k, i) {
   if (!target) return;
   X[k] = X[k].filter(function (x) { return x !== target; });
   saveX();
+  rerender();
   toastMsg('Record deleted');
   records(k, k, '📋');
 };
@@ -493,6 +523,7 @@ window.gxSeedSave = function () {
 window.gxSeedDel = function (i) {
   X.seeds.splice(i, 1);
   saveX();
+  rerender();
   seedInventory();
 };
 
@@ -846,8 +877,16 @@ window.gxImport = function () {
           });
           throw writeError;
         }
-        if (hasGarden) window.S = JSON.parse(changes.filter(function (x) { return x.key === 'garden-ai-v6'; })[0].value);
+        if (hasGarden) {
+          var restoredGarden = JSON.parse(changes.filter(function (x) { return x.key === 'garden-ai-v6'; })[0].value);
+          /* Replace the host's own state copy too: assigning window.S alone
+           * left the host rendering/saving its pre-restore state until the
+           * reload, and a save in that window would undo the restore. */
+          if (typeof window.gardenReplaceState === 'function') window.gardenReplaceState(restoredGarden);
+          else window.S = restoredGarden;
+        }
         if (hasEnh) X = nextEnh;
+        if (hasSoil && typeof window.gsReloadFromStorage === 'function') window.gsReloadFromStorage();
         if (hasEnh) LEGACY_KEYS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
         toastMsg('Backup restored. Reloading garden…');
         setTimeout(function () { window.location.reload(); }, 350);
@@ -879,17 +918,26 @@ function inject() {
         '<button class="gxbtn" onclick="gxRain()">'+lineIcon('rain')+'Rain report</button></div>';
       more.prepend(box);
     }
-    if (more && !document.getElementById('gx-health-card')) {
-      var healthBox = document.createElement('div');
-      healthBox.id = 'gx-health-card';
-      healthBox.className = 'card';
+    if (more) {
+      var healthBox = document.getElementById('gx-health-card');
+      var isNewHealth = !healthBox;
+      if (isNewHealth) {
+        healthBox = document.createElement('div');
+        healthBox.id = 'gx-health-card';
+        healthBox.className = 'card';
+      }
+      /* Recompute on every render: creating this card once left the score
+       * frozen at whatever it was when More first rendered. */
+      var score = health();
       healthBox.innerHTML = '<div class="row"><div><div class="label">Garden health</div>' +
-        '<div class="gxscore">' + health() + '/100</div>' +
+        '<div class="gxscore ' + (score >= 75 ? 'gxgood' : score >= 50 ? 'gxwarn' : 'gxbad') + '">' + score + '/100</div>' +
         '<div class="small">Based on recorded moisture, care activity and garden records.</div></div>' +
         '<button class="gxbtn" onclick="gxCenter()" style="white-space:nowrap">Open center</button></div>';
-      var command = document.getElementById('gx-command');
-      if (command && command.parentNode === more) more.insertBefore(healthBox, command.nextSibling);
-      else more.appendChild(healthBox);
+      if (isNewHealth) {
+        var command = document.getElementById('gx-command');
+        if (command && command.parentNode === more) more.insertBefore(healthBox, command.nextSibling);
+        else more.appendChild(healthBox);
+      }
     }
   } catch (e) { /* never break host render */ }
 }

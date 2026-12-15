@@ -508,7 +508,14 @@ function finNum(x,fb,min,max,strictMin){if(x==null||x==='')return fb;const n=Num
 function num(x,fb=0){const n=Number(x);return Number.isFinite(n)?n:(fb===undefined?0:fb)}
 function sanitizeState(s){if(!s||typeof s!=='object')return structuredClone(defaults);for(const k of ['rain','water','journal','soilChecks'])if(!Array.isArray(s[k]))s[k]=[];if(!Array.isArray(s.plants))s.plants=[];s.plants.forEach(p=>{p.moisture=finNum(p.moisture,50,0,100);p.depth=finNum(p.depth,12,1,60,true);p.interval=finNum(p.interval,3,1,30,true)});if(!s.settings||typeof s.settings!=='object')s.settings=structuredClone(defaults.settings);if(!Number.isFinite(Number(s.settings.lat)))s.settings.lat=defaults.settings.lat;if(!Number.isFinite(Number(s.settings.lon)))s.settings.lon=defaults.settings.lon;s.settings.features=window.GardenFeatures?window.GardenFeatures.normalize(s.settings):{compost:true,seedKit:true,journal:true,seasonMemory:true};if(typeof s.settings.setupDone!=='boolean')s.settings.setupDone=false;if(window.GardenLocation){const fl=window.GardenLocation.normalizeMD(s.settings.frostLast),ff=window.GardenLocation.normalizeMD(s.settings.frostFirst);if(fl)s.settings.frostLast=fl;else delete s.settings.frostLast;if(ff)s.settings.frostFirst=ff;else delete s.settings.frostFirst;s.settings.frostLog=window.GardenLocation.cleanLog(s.settings.frostLog)}if(!s.done||typeof s.done!=='object')s.done={};return s}
 function deepMerge(a,b){const o=structuredClone(a);for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&o[k])o[k]=deepMerge(o[k],b[k]);else o[k]=b[k]}return o}
-function save(){try{window.S=S;localStorage.setItem(KEY,JSON.stringify(S))}catch{}} const $=x=>document.getElementById(x); const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function save(){try{window.S=S;localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+/* Single copy of the primary store: modules read window.S, the host reads
+ * its closure S, so anything replacing the garden (backup restore) must go
+ * through here or the two copies split and the next host save undoes it. */
+window.gardenReplaceState=function(next){S=sanitizeState(deepMerge(defaults,next&&typeof next==='object'?next:{}));window.S=S;applyTheme();render();return S};
+/* Cross-tab sync: another tab saved the garden — adopt it and re-render
+ * instead of overwriting it with this tab's stale copy on the next save(). */
+window.addEventListener('storage',e=>{if(e.key!==null&&e.key!==KEY)return;S=load();window.S=S;applyTheme();render()}); const $=x=>document.getElementById(x); const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* Argument for an inline handler: esc() alone is NOT safe inside onclick="fn('...')"
  * because the browser decodes &#39;/&quot; before parsing the handler, so an imported
  * id containing a quote could break out. JSON-encode first, then HTML-escape. */
