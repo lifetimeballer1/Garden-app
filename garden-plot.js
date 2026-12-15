@@ -661,14 +661,26 @@ function recordFor(bed, v, c, r, n, slot) {
   };
 }
 
+/* Planting delight: the new mark pops once (260ms, transform only) so the
+ * tap visibly lands in the soil. Reduced motion is covered by the host's
+ * global rule, which collapses animation durations document-wide. */
+function popPlanted(ids) {
+  (ids || []).forEach(function (id) {
+    var safe = window.CSS && CSS.escape ? CSS.escape(String(id)) : String(id).replace(/["\\]/g, '');
+    var mark = document.querySelector('.gvp-mark[data-pid="' + safe + '"]');
+    if (mark) mark.classList.add('gvp-just-planted');
+  });
+}
+
 function place(bed, v, c, r) {
   var s = S();
   if (!s) return;
   var free = freeSlotsIn(bed, c, r, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
   pushUndo();
-  s.plants.push(recordFor(bed, v, c, r, null, free[0]));
-  saveH(); rer(); refresh(bed);
+  var rec = recordFor(bed, v, c, r, null, free[0]);
+  s.plants.push(rec);
+  saveH(); rer(); refresh(bed); popPlanted([rec.id]);
   var n = plantsInCell(bed, c, r).length;
   toast(v.n + ' in ' + bed.name + ' · ' + n + ' plant' + (n === 1 ? '' : 's') + ' in this cell');
 }
@@ -1211,13 +1223,13 @@ function addHere(all) {
   if (!v || !group.length || !s) return;
   var free = freeSlotsIn(bed, selC, selR, v);
   if (!free.length) { toast('No room for ' + v.n + ' in this cell'); return; }
-  var n = all ? free.length : 1;
+  var n = all ? free.length : 1, added = [];
   pushUndo();
-  for (var i = 0; i < n; i++) s.plants.push(recordFor(bed, v, selC, selR, null, free[i]));
-  saveH(); rer(); refresh(bed);
+  for (var i = 0; i < n; i++) { var rec = recordFor(bed, v, selC, selR, null, free[i]); added.push(rec.id); s.plants.push(rec); }
+  saveH(); rer(); refresh(bed); popPlanted(added);
   var now = plantsInCell(bed, selC, selR).length;
   toast('Added ' + n + ' ' + v.n + ' · ' + now + ' plant' + (now === 1 ? '' : 's') + ' in cell ' + (selC + 1) + ',' + (selR + 1));
-  selectCell(selC, selR, bed);
+  selectCell(selC, selR, bed); popPlanted(added);
 }
 function markCell() {
   var bed = currentBed, group = bed ? plantsInCell(bed, selC, selR) : [], changed = 0;
@@ -1231,6 +1243,7 @@ function markCell() {
   saveH(); rer(); refresh(bed);
   toast(changed + ' plant' + (changed === 1 ? '' : 's') + ' marked as planted');
   selectCell(selC, selR, bed);
+  popPlanted(group.map(function (p) { return p.id; }));
 }
 function removeOne() {
   var bed = currentBed;
@@ -1970,7 +1983,13 @@ function css() {
     '.gvp-conflicts li.space{color:var(--red-soft)}' +
     '.gvp-conflicts li.keep{color:var(--gold)}' +
     '.gvp-conflicts li.shade{color:var(--gold)}' +
-    '.gvp-okline{color:var(--green2)}';
+    '.gvp-okline{color:var(--green2)}' +
+    '.gvp-just-planted{transform-box:fill-box;transform-origin:center;animation:gvpPlantPop 260ms cubic-bezier(.2,.7,.2,1)}' +
+    '@keyframes gvpPlantPop{0%{transform:scale(.25);opacity:.4}55%{transform:scale(1.22);opacity:1}100%{transform:scale(1)}}' +
+    '.gvp-selcard{animation:gvpCardIn 180ms ease}' +
+    '.gvp-drawer:not([hidden]){animation:gvpCardIn 180ms ease}' +
+    '@keyframes gvpCardIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}' +
+    '@media (prefers-reduced-motion: reduce){.gvp-just-planted,.gvp-selcard,.gvp-drawer:not([hidden]){animation:none}}';
   document.head.appendChild(s);
 }
 
