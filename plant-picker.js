@@ -4,6 +4,7 @@
 (function(){'use strict';if(window.__plantPicker)return;window.__plantPicker=true;
 function S(){return (window.S&&typeof window.S==='object')?window.S:null}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function jsArg(s){return esc(JSON.stringify(String(s==null?'':s)))}
 function toast(x){try{if(typeof window.toast==='function')window.toast(x)}catch(e){}}
 function modal(h){try{if(typeof window.gardenModalOpen==='function')window.gardenModalOpen(h);else if(typeof window.openSheet==='function')window.openSheet(h)}catch(e){}}
 var CATS=['All','Fruiting','Leafy','Roots','Herbs','Legumes','Brassicas','Alliums','Small fruits','Other'];
@@ -90,7 +91,7 @@ function details(key){
  h+='<div class="card"><div class="label">Care notes</div><p class="small">'+esc(r[13]||'No notes saved.')+'</p>'+
     (seed&&seed.harv?'<p class="small"><b>Harvest:</b> '+esc(seed.harv)+'</p>':'')+
     (seed&&seed.note?'<p class="small">'+esc(seed.note)+'</p>':'')+'</div>';
- h+='<div class="actions"><button class="btn primary" onclick="PlantPicker.add(\''+esc(e.key)+'\')"'+(have?' disabled':'')+'>'+(have?'Added':'Add to garden')+'</button>'+
+ h+='<div class="actions"><button class="btn primary" onclick="PlantPicker.add('+jsArg(e.key)+')"'+(have?' disabled':'')+'>'+(have?'Added':'Add to garden')+'</button>'+
     '<button class="btn" onclick="PlantPicker.open()">Back</button></div>';
  modal(h);
 }
