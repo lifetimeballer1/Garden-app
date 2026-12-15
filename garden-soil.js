@@ -8,6 +8,7 @@ if (window.__gardenSoilLoaded) return;
 window.__gardenSoilLoaded = true;
 var KEY = 'garden-ai-soil-v1';
 var bidSeq = 0;
+var loadError = false;
 var state = load();
 function base(){return {beds:[],tests:[],inputs:[],compost:[],manure:[],seasonChecks:{}};}
 function obj(x){return x&&typeof x==='object'&&!Array.isArray(x);}
@@ -15,11 +16,12 @@ function arr(x){return Array.isArray(x)?x:[];}
 function bid(){bidSeq=(Number(bidSeq)||0)+1;return 'bed-'+Date.now().toString(36)+'-'+bidSeq.toString(36)+Math.random().toString(36).slice(2,6)}
 function load(){
   try {
-    var x=JSON.parse(localStorage.getItem(KEY)||'null');
-    if(!obj(x)) return base();
+    var raw=localStorage.getItem(KEY);
+    var x=JSON.parse(raw||'null');
+    if(!obj(x)){ if(raw) loadError=true; return base(); }
     var b=base(); Object.keys(b).forEach(function(k){b[k]=Array.isArray(b[k])?(Array.isArray(x[k])?x[k]:[]):(obj(x[k])?x[k]:b[k]);});
     return withIds(b);
-  } catch(e){return base();}
+  } catch(e){ loadError=true; return base(); }
 }
 /* Beds get a stable id once, so renaming a bed cannot orphan what is plotted in it. */
 function withIds(b){
@@ -174,7 +176,9 @@ function bedPlanner(){
 /* One glance per bed — workable, covered, fed, compost, manure — from the saved
  * records only. The rules live in garden-bed-verdict.js; this only renders them. */
 function verdictPanel(){
- if(!window.GardenBedVerdict||typeof window.GardenBedVerdict.build!=='function')return '';
+ if(!window.GardenBedVerdict||typeof window.GardenBedVerdict.build!=='function'){
+   return state.beds.length ? '<div class="section">Bed verdicts</div><div class="gs-empty" role="status">Bed verdicts are still loading. Your bed records below are unchanged; reopen Soil in a moment if this stays.</div>' : '';
+ }
  var host=typeof S!=='undefined'?S:null,stamp=host&&host.lastWeather?Number(host.lastWeather):NaN;
  var age=Number.isFinite(stamp)&&stamp>0?Date.now()-stamp:null;
  var stale=age===null||age>36*60*60*1000;
@@ -184,8 +188,8 @@ function verdictPanel(){
    soil:{beds:state.beds,tests:state.tests,inputs:state.inputs,compostRecords:state.compost,manureRecords:state.manure},
    garden:{rain:arr(host&&host.rain),weather:host&&host.weather?{payload:host.weather,stale:stale}:null,weatherAgeMs:age,settings:host&&host.settings?host.settings:{}}
   },{now:new Date()});
- }catch(e){return '';}
- if(!report||!Array.isArray(report.beds))return '';
+ }catch(e){return '<div class="section">Bed verdicts</div><div class="gs-empty" role="alert">Bed verdicts could not be worked out from the saved records just now — that is unknown, not all-clear. Your records are unchanged.</div>';}
+ if(!report||!Array.isArray(report.beds))return '<div class="section">Bed verdicts</div><div class="gs-empty" role="alert">Bed verdicts are unavailable right now — that is unknown, not all-clear.</div>';
  if(!report.beds.length)return '<div class="section">Bed verdicts</div><div class="gs-empty">Add a bed profile to see a one-glance verdict for it.</div>';
  return '<div class="section">Bed verdicts</div><div class="card"><p class="gs-muted">One glance per bed from your saved records only. Missing records stay unknown, and rain alone never proves a bed is workable.</p><div class="gs-list">'+report.beds.map(function(v){
   return '<div><div class="row"><b>'+esc(v.name)+'</b><span class="gs-chip">'+esc(v.headline)+'</span></div>'+v.lines.map(function(l){
@@ -195,9 +199,9 @@ function verdictPanel(){
 }
 function render(){
  styles();
- var screen=el('soil');if(!screen)return;
+ var screen=el('soil');if(!screen)return;screen.removeAttribute('aria-busy');
  var t=totals();
- screen.innerHTML=seasonPanel()+'<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Use observations, crop history and saved inputs to guide soil care. Lab reports are optional; the plan does not depend on having one.</p></div>'+
+ screen.innerHTML=(loadError?'<div class="card" role="alert"><b>Saved soil records could not be read</b><p class="gs-muted">This workspace may look empty, but that does not prove your beds and inputs are gone. Do not reset the app. Restore a backup from More if you have one, or reload to try again.</p></div>':'')+seasonPanel()+'<div class="hero"><div class="eyebrow">Soil-first organic growing</div><h2>Build the soil. Feed the biology. Grow stronger crops.</h2><p>Use observations, crop history and saved inputs to guide soil care. Lab reports are optional; the plan does not depend on having one.</p></div>'+
  '<div class="gsgrid"><div class="gsstat"><span class="label">Garden beds</span><b>'+state.beds.length+'</b><span class="gs-muted">'+t.area.toFixed(0)+' sq ft recorded</span></div>'+(compostOn()?'<div class="gsstat"><span class="label">Compost batches</span><b>'+t.active+'</b><span class="gs-muted">in progress</span></div>':'<div class="gsstat"><span class="label">Soil tests</span><b>'+state.tests.length+'</b><span class="gs-muted">lab reports saved</span></div>')+'<div class="gsstat"><span class="label">Input records</span><b>'+state.inputs.length+'</b><span class="gs-muted">amendments & feeds</span></div></div>'+
  verdictPanel()+'<div class="section">Bed-by-bed soil planner</div>'+bedPlanner()+'<div class="section">Manage your soil</div><div class="card"><p class="gs-muted">Start with bed profiles, crop history and observations. The calculator estimates material volume only; use product analysis, crop needs and reliable local guidance before applying nutrients.</p><div class="gs-actions">'+btn('Bed profiles','gsBeds()',true)+btn('Amendment calculator','gsCalc()')+'</div></div><div class="section">'+(compostOn()?'Compost & organic inputs':'Organic inputs')+'</div><div class="card"><p class="gs-muted">'+(compostOn()?'Track what goes into each bed, how compost is developing and any raw-manure safety intervals.':'Track what goes into each bed and any raw-manure safety intervals.')+'</p><div class="gs-actions">'+(compostOn()?btn('Compost manager','gsCompost()'):'')+btn('Organic input log','gsInputs()')+btn('Manure safety tracker','gsManure()')+'</div></div><details class="gs-guidance"><summary>Latest soil intelligence</summary>'+insights()+'</details><details class="gs-guidance"><summary>Recent activity</summary><div class="card"><div class="gs-list">'+recent()+'</div></div></details>'+
  '<div class="gs-note"><b>Important:</b> Organic does not automatically mean harmless or balanced. Compost and manure can add phosphorus and salts; fish products can supply nutrients quickly. Review material analysis, crop response, application history and product labels; avoid pH-changing amendments when pH is unknown.</div><div class="card"><div class="row"><div><b>Keep a copy of your soil records</b><div class="gs-muted">'+(compostOn()?'Export beds, compost, inputs and any historical soil-test records.':'Export beds, inputs and any historical soil-test records.')+'</div></div>'+btn('Export records','gsExport()')+'</div></div>';

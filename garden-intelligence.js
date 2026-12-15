@@ -198,7 +198,7 @@
       return text(plant && plant.stage).toLowerCase() !== 'planned';
     });
     var dryPlants = activePlants.filter(function (plant) {
-      var moisture = Number(plant && plant.moisture);
+      var moisture = plant && plant.moisture != null && plant.moisture !== '' ? Number(plant.moisture) : NaN;
       return Number.isFinite(moisture) && moisture >= 0 && moisture <= 100 && moisture < 40;
     });
     if (dryPlants.length) {
@@ -216,7 +216,7 @@
     var weatherPayload = obj(context.garden && context.garden.weather && context.garden.weather.payload);
     var daily = obj(weatherPayload.daily);
     var forecastRain = arr(daily.rain).slice(0, 7).reduce(function (sum, value) {
-      var amount = Number(value);
+      var amount = value != null && value !== '' ? Number(value) : NaN;
       return sum + (Number.isFinite(amount) ? amount : 0);
     }, 0);
     if (weatherFresh && forecastRain >= 0.5 && !dryPlants.length) {
@@ -225,7 +225,7 @@
         'The saved forecast totals at least 0.5 inches over seven days and no active crop is below 40% moisture.',
         [evidence('garden.weather', null, 'rain7', forecastRain, 'Seven-day forecast rain (inches)')], 'moderate');
     }
-    var high = Number(daily.hi && daily.hi[0]);
+    var high = daily.hi && daily.hi[0] != null ? Number(daily.hi[0]) : NaN;
     if (weatherFresh && Number.isFinite(high) && high >= 90) {
       add('heat-water-demand', 58, 'info', 'Heat is raising water demand',
         'Check root-zone moisture more often during heat, and water the soil rather than the leaves.',

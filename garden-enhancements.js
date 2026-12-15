@@ -89,12 +89,20 @@ function loadX() {
       X = st;
       saveX();
     }
-  } catch (e) { st = baseState(); }
+  } catch (e) {
+    st = baseState();
+    try {
+      if (localStorage.getItem(STORE_KEY)) {
+        setTimeout(function () { toastMsg('Saved toolkit records could not be read — lists may look empty, but that does not prove they are gone. Restore a backup from More if you have one.'); }, 600);
+      }
+    } catch (ignored) {}
+  }
   return st;
 }
 var X = loadX();
 function persist() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(X)); } catch (e) { /* private mode / quota */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(X)); }
+  catch (e) { toastMsg('Could not save toolkit records on this device. Export a backup or free storage, then try again.'); }
 }
 function saveX() {
   persist();
@@ -137,43 +145,53 @@ function rerender() {
 function saveHost() {
   if (typeof window.save === 'function') { try { window.save(); } catch (e) { /* ignore */ } }
 }
+/* Forecast rain is unknown (null) without a fresh forecast — never 0.00in,
+ * which would read as a dry forecast nobody made. */
 function forecastRainIn() {
-  if (typeof window.forecastRain === 'function') {
-    try { return num(window.forecastRain(), 0); } catch (e) { return 0; }
-  }
   try {
     var s = S();
-    var r = s && s.weather && s.weather.daily && Array.isArray(s.weather.daily.rain)
+    if (!s || !s.weather || !s.lastWeather || Date.now() - Number(s.lastWeather) > 36 * 60 * 60 * 1000) return null;
+    var r = s.weather.daily && Array.isArray(s.weather.daily.rain)
       ? s.weather.daily.rain.slice(0, 7) : [];
-    return r.reduce(function (a, x) { return a + num(x, 0); }, 0);
-  } catch (e) { return 0; }
+    if (!r.length || r.some(function (x) { return x == null || x === '' || !Number.isFinite(Number(x)); })) return null;
+    return r.reduce(function (a, x) { return a + Number(x); }, 0);
+  } catch (e) { return null; }
 }
 function plantScoreIn(p) {
   if (typeof window.plantScore === 'function') {
-    try { var score = window.plantScore(p); return score == null ? 50 : num(score, 50); } catch (e) { return 50; }
+    try { var score = window.plantScore(p); return score == null || !Number.isFinite(Number(score)) ? null : Number(score); } catch (e) { return null; }
   }
-  return 50;
+  return null;
 }
 
 /* ---------- garden health (hardened) ---------- */
+/* Health is computed only from recorded signals. No crops, no recorded
+ * moisture and no watering history means unknown (null) — never 0/100 for
+ * an empty garden and never a mid-range score invented from defaults. */
 function health() {
   try {
-    var ps = plants();
-    if (!ps.length) return 0;
-    var moisture = ps.reduce(function (a, p) {
-      var m = num(p && p.moisture, 50);
-      return a + (m >= 40 && m <= 80 ? 100 : m < 25 ? 20 : 65);
-    }, 0) / ps.length;
-    var waterQ = ps.reduce(function (a, p) {
-      return a + Math.max(0, 100 - plantScoreIn(p));
-    }, 0) / ps.length;
-    var s = S() || {};
-    var recent = Math.min(100,
-      arr(s.rain).length * 6 + arr(s.water).length * 3 +
-      arr(s.journal).length * 2 + X.harvest.length * 3 +
-      X.pests.length * 2 + X.fertilizer.length * 2 + X.amendments.length * 2);
-    return Math.max(0, Math.min(100, Math.round(moisture * 0.55 + waterQ * 0.25 + recent * 0.20)));
-  } catch (e) { return 0; }
+    var ps = plants().filter(function (p) { return String(p && p.stage || '').toLowerCase() !== 'planned'; });
+    var parts = [];
+    var recorded = ps.filter(function (p) { return p && p.moisture != null && p.moisture !== '' && Number.isFinite(Number(p.moisture)); });
+    if (recorded.length) {
+      parts.push({ weight: 0.65, value: recorded.reduce(function (a, p) {
+        var m = Number(p.moisture);
+        return a + (m >= 40 && m <= 80 ? 100 : m < 25 ? 20 : 65);
+      }, 0) / recorded.length });
+    }
+    var scored = ps.map(plantScoreIn).filter(function (v) { return v != null; });
+    if (scored.length) {
+      parts.push({ weight: 0.35, value: scored.reduce(function (a, v) { return a + Math.max(0, 100 - v); }, 0) / scored.length });
+    }
+    if (!parts.length) return null;
+    var totalWeight = parts.reduce(function (a, p) { return a + p.weight; }, 0);
+    var value = parts.reduce(function (a, p) { return a + p.value * p.weight; }, 0) / totalWeight;
+    return Math.max(0, Math.min(100, Math.round(value)));
+  } catch (e) { return null; }
+}
+function healthText() {
+  var h = health();
+  return h == null ? 'Not enough recorded yet' : h + '/100';
 }
 
 /* ---------- styles ---------- */
@@ -204,7 +222,8 @@ function plantTimeline() {
     ps.map(function (p) {
       var m = X.plantsMeta[p.id] || {};
       return '<div><div class="row"><b>' + esc(p.emoji) + ' ' + esc(p.name) + '</b><span class="' +
-        (num(p.moisture, 50) < 40 ? 'gxwarn' : 'gxgood') + '">' + num(p.moisture, 50) + '% moisture</span></div>' +
+        (p.moisture == null || p.moisture === '' || !Number.isFinite(Number(p.moisture)) ? '' : Number(p.moisture) < 40 ? 'gxwarn' : 'gxgood') + '">' +
+        (p.moisture == null || p.moisture === '' || !Number.isFinite(Number(p.moisture)) ? 'moisture not recorded' : Math.round(Number(p.moisture)) + '% moisture') + '</span></div>' +
         '<div class="field"><label for="gxstage-' + esc(p.id) + '">Growth stage</label><select id="gxstage-' + esc(p.id) + '">' +
         ['Seedling', 'Transplant', 'Vegetative', 'Flowering', 'Fruit set', 'Harvest', 'Finished'].map(function (o) {
           return '<option' + (stageOf(p) === o ? ' selected' : '') + '>' + o + '</option>';
@@ -508,7 +527,8 @@ function rainReport() {
     '<div class="gxstat"><span class="label">7-day logged</span><b class="blue">' + tot(7).toFixed(2) + '”</b></div>' +
     '<div class="gxstat"><span class="label">30-day logged</span><b class="blue">' + tot(30).toFixed(2) + '”</b></div>' +
     '<div class="gxstat"><span class="label">Waterings logged</span><b>' + arr(s.water).length + '</b></div>' +
-    '<div class="gxstat"><span class="label">Forecast 7-day</span><b class="blue">' + forecastRainIn().toFixed(2) + '”</b></div></div>' +
+    '<div class="gxstat"><span class="label">Forecast 7-day</span><b class="blue">' + (forecastRainIn() == null ? 'Not available' : forecastRainIn().toFixed(2) + '”') + '</b></div></div>' +
+    (arr(s.rain).length ? '' : '<p class="small">No rain is logged yet, so the logged totals above are records of nothing entered — not proof that no rain fell.</p>') +
     '<p class="small">Use this as a water-balance record. Forecast ET₀ is also available when weather data supplies it; ET₀ is a reference estimate, not a command to irrigate.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="rainHistory()">Open rain history</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
@@ -539,20 +559,27 @@ function alerts() {
   var list = [];
   var s = S();
   var w = s && s.weather && s.weather.daily;
-  if (w) {
-    var hi = num(w.hi && w.hi[0], NaN);
+  var fresh = !!(s && s.weather && s.lastWeather && Date.now() - Number(s.lastWeather) <= 36 * 60 * 60 * 1000);
+  if (w && fresh) {
+    var hi = w.hi && w.hi[0] != null ? Number(w.hi[0]) : NaN;
     if (Number.isFinite(hi) && hi >= 95) list.push('🔥 Extreme heat: check moisture more often and protect plants from heat stress.');
     if (Number.isFinite(hi) && hi <= 35) list.push('🥶 Cold risk: protect sensitive warm-season crops if your local forecast warrants it.');
-    if (forecastRainIn() >= 2) list.push('🌧️ Heavy rain potential: improve drainage and avoid adding irrigation before rain.');
+    var fr = forecastRainIn();
+    if (fr != null && fr >= 2) list.push('🌧️ Heavy rain potential: improve drainage and avoid adding irrigation before rain.');
   }
   plants().forEach(function (p) {
-    var m = num(p.moisture, 50);
+    if (!p || p.moisture == null || p.moisture === '' || !Number.isFinite(Number(p.moisture))) return;
+    var m = Number(p.moisture);
     if (m < 30) list.push('💧 ' + p.name + ' is very dry in the recorded soil estimate — verify the root zone.');
     if (m > 85) list.push('🌊 ' + p.name + ' is very wet in the recorded estimate — avoid adding water.');
   });
   modal('<h3>'+lineIcon('snow')+'Garden Alerts</h3>' + (list.length
     ? list.map(function (x) { return '<div class="card">' + esc(x) + '</div>'; }).join('')
-    : '<div class="empty">No major alerts from the data currently available. Keep recording observations; alerts appear when saved records show a concern.</div>') +
+    : '<div class="empty">' + (!plants().length && !fresh
+        ? 'No alerts can be assessed yet: no crops are recorded and there is no current forecast. That is unknown, not all-clear.'
+        : !fresh
+          ? 'No alerts from your saved crop records, and the forecast is missing or out of date, so weather alerts are unknown. Refresh weather to check.'
+          : 'No major alerts from the data currently available. Keep recording observations; alerts appear when saved records show a concern.') + '</div>') +
     '<div class="actions"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxAlerts = alerts;
@@ -562,7 +589,7 @@ function dashboard() {
   var h = health(), s = S() || {};
   modal('<h3>'+lineIcon('soil')+'Garden Command Center</h3><div class="gxgrid">' +
     '<div class="gxstat"><span class="label">Garden health</span><b class="' +
-    (h >= 75 ? 'gxgood' : h >= 50 ? 'gxwarn' : 'gxbad') + '">' + h + '/100</b></div>' +
+    (h == null ? '' : h >= 75 ? 'gxgood' : h >= 50 ? 'gxwarn' : 'gxbad') + '">' + healthText() + '</b></div>' +
     '<div class="gxstat"><span class="label">Crops</span><b>' + plants().length + '</b></div>' +
     '<div class="gxstat"><span class="label">Harvest records</span><b>' + X.harvest.length + '</b></div>' +
     '<div class="gxstat"><span class="label">Pest records</span><b>' + X.pests.length + '</b></div>' +
@@ -884,8 +911,10 @@ function inject() {
       healthBox.id = 'gx-health-card';
       healthBox.className = 'card';
       healthBox.innerHTML = '<div class="row"><div><div class="label">Garden health</div>' +
-        '<div class="gxscore">' + health() + '/100</div>' +
-        '<div class="small">Based on recorded moisture, care activity and garden records.</div></div>' +
+        '<div class="gxscore">' + healthText() + '</div>' +
+        '<div class="small">' + (health() == null
+          ? 'Record soil moisture or log a watering and this becomes a score. Until then it stays unknown, not zero.'
+          : 'Based only on recorded moisture and watering history.') + '</div></div>' +
         '<button class="gxbtn" onclick="gxCenter()" style="white-space:nowrap">Open center</button></div>';
       var command = document.getElementById('gx-command');
       if (command && command.parentNode === more) more.insertBefore(healthBox, command.nextSibling);

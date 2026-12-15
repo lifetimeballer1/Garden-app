@@ -653,7 +653,7 @@ function recordFor(bed, v, c, r, n, slot) {
   return {
     id: 'plot-' + Date.now().toString(36) + '-' + c + '-' + r + '-' + at + (n != null ? '-' + n : ''),
     name: v.n, emoji: v.e, depth: v.d, interval: +v.w >= 1.5 ? 3 : 2,
-    sun: v.sun, stage: 'Planned', moisture: 55,
+    sun: v.sun, stage: 'Planned', moisture: null,
     plantedDate: iso(pl.out), harvestDate: iso(pl.h0),
     plotBedId: bed.id, plotBed: bed.name, plotCell: [c, r], plotSlot: at, plotSlotV: 2, plotKey: v.k, plotSpacing: +v.sp,
     notes: 'Plotted in ' + bed.name + ' at ' + v.sp + '" in-row spacing' + (n != null ? ' by row fill' : '') +
