@@ -19,7 +19,7 @@ var LEGACY_KEYS = ['garden-ai-toolkit-v3', 'garden-ai-toolkit-v2'];
 
 function baseState() {
   return { fertilizer: [], amendments: [], pests: [], harvest: [], seeds: [],
-           reminders: [], photos: [], journal: [], plantsMeta: {} };
+           reminders: [], photos: [], journal: [], seasons: [], plantsMeta: {} };
 }
 function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
 function arr(x) { return Array.isArray(x) ? x : []; }
@@ -32,6 +32,7 @@ function fromLegacy(g) {
   b.amendments = arr(g.amendments).concat(arr(g.soil));
   b.pests = arr(g.pests);
   b.harvest = arr(g.harvest);
+  b.seasons = arr(g.seasons);
   b.seeds = arr(g.seeds).map(function (s) {
     if (!isObj(s)) return s;
     if (s.note != null && s.notes == null) s.notes = s.note;
@@ -45,7 +46,7 @@ function fromLegacy(g) {
 }
 function isEmptyState(st) {
   if (!isObj(st)) return true;
-  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'];
+  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal', 'seasons'];
   for (var i = 0; i < keys.length; i++) if (arr(st[keys[i]]).length) return false;
   return Object.keys(isObj(st.plantsMeta) ? st.plantsMeta : {}).length === 0;
 }
@@ -78,6 +79,7 @@ function loadX() {
             st[k] = arr(parsed[k]);
           }
         });
+        if (window.GardenSeasons) st.seasons = window.GardenSeasons.normalizeSeasons(st.seasons);
       }
     }
     /* Adopt legacy v2/v3 payloads when consolidated state is empty. */
@@ -106,6 +108,7 @@ function num(x, fb) {
   var n = Number(x);
   return Number.isFinite(n) ? n : (fb === undefined ? 0 : fb);
 }
+function jsArg(v) { return esc(JSON.stringify(String(v == null ? '' : v))); }
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c;
@@ -202,12 +205,12 @@ function plantTimeline() {
       var m = X.plantsMeta[p.id] || {};
       return '<div><div class="row"><b>' + esc(p.emoji) + ' ' + esc(p.name) + '</b><span class="' +
         (num(p.moisture, 50) < 40 ? 'gxwarn' : 'gxgood') + '">' + num(p.moisture, 50) + '% moisture</span></div>' +
-        '<div class="field"><label>Growth stage</label><select id="gxstage-' + esc(p.id) + '">' +
+        '<div class="field"><label for="gxstage-' + esc(p.id) + '">Growth stage</label><select id="gxstage-' + esc(p.id) + '">' +
         ['Seedling', 'Transplant', 'Vegetative', 'Flowering', 'Fruit set', 'Harvest', 'Finished'].map(function (o) {
           return '<option' + (stageOf(p) === o ? ' selected' : '') + '>' + o + '</option>';
         }).join('') + '</select></div>' +
-        '<div class="field"><label>Expected first harvest</label><input id="gxharv-' + esc(p.id) + '" type="date" value="' + esc(m.harvest || '') + '"></div>' +
-        '<button class="gxbtn primary" onclick="gxSaveStage(\'' + esc(p.id) + '\')">Save ' + esc(p.name) + '</button></div>';
+        '<div class="field"><label for="gxharv-' + esc(p.id) + '">Expected first harvest</label><input id="gxharv-' + esc(p.id) + '" type="date" value="' + esc(m.harvest || '') + '"></div>' +
+        '<button class="gxbtn primary" onclick="gxSaveStage('+jsArg(p.id)+')">Save ' + esc(p.name) + '</button></div>';
     }).join('') + '</div><div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
 }
 window.gxSaveStage = function (id) {
@@ -249,12 +252,12 @@ function harvestForm(record, prefill) {
   var note = h.notes != null ? h.notes : (h.c || '');
   var bed = h.bed || 'Whole garden';
   modal('<h3>'+lineIcon('leaf') + (record ? 'Edit harvest' : 'Log harvest') + '</h3>' +
-    '<div class="field"><label>Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
-    '<div class="field"><label>Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
-    '<div class="grid"><div class="field"><label>Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
-    '<div class="field"><label>Unit</label><select id="gh-unit">' + units.map(function (x) { return '<option ' + (x === unit ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>' +
-    '<div class="field"><label>Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
-    '<div class="field"><label>Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
+    '<div class="field"><label for="gh-crop">Crop</label><input id="gh-crop" maxlength="120" value="' + esc(crop) + '" placeholder="Tomatoes, peppers, strawberries…"></div>' +
+    '<div class="field"><label for="gh-bed">Garden bed</label><select id="gh-bed">' + bedOptions.map(function (x) { return '<option value="' + esc(x) + '" ' + (x === bed ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="grid"><div class="field"><label for="gh-amount">Harvest amount</label><input id="gh-amount" type="number" min="0.0001" step="any" value="' + esc(amount) + '" placeholder="e.g. 2.5"></div>' +
+    '<div class="field"><label for="gh-unit">Unit</label><select id="gh-unit">' + units.map(function (x) { return '<option ' + (x === unit ? 'selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="field"><label for="gh-date">Harvest date</label><input id="gh-date" type="date" value="' + esc(date) + '"></div>' +
+    '<div class="field"><label for="gh-notes">Notes (optional)</label><textarea id="gh-notes" maxlength="2000">' + esc(note) + '</textarea></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveHarvest(' + (record ? X.harvest.indexOf(record) : -1) + ')">Save harvest</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
 }
@@ -266,20 +269,20 @@ function logForm(kind) {
   if (kind === 'pests') {
     var tol = ['None - act now', 'Light damage', 'Some damage', 'Heavy damage'];
     modal('<h3>' + c[0] + '</h3>' +
-      '<div class="field"><label>' + esc(c[1]) + '</label><input id="gx1" placeholder="Aphids on kale, slug damage..."></div>' +
-      '<div class="field"><label>Severity (1-5)</label><input id="gx2" inputmode="numeric" placeholder="e.g. 2"></div>' +
-      '<div class="field"><label>Damage you will accept before acting</label><select id="gxtol">' +
+      '<div class="field"><label for="gx1">' + esc(c[1]) + '</label><input id="gx1" placeholder="Aphids on kale, slug damage..."></div>' +
+      '<div class="field"><label for="gx2">Severity (1-5)</label><input id="gx2" inputmode="numeric" placeholder="e.g. 2"></div>' +
+      '<div class="field"><label for="gxtol">Damage you will accept before acting</label><select id="gxtol">' +
       tol.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
-      '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
+      '<div class="field"><label for="gx3">' + esc(c[3]) + '</label><textarea id="gx3" placeholder="Least first: hand-pick, barrier, airflow and spacing, then a labelled organic product."></textarea></div>' +
+      '<div class="field"><label for="gxdate">Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'pests\')">Save</button>' +
       '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
     return;
   }
-  modal('<h3>' + c[0] + '</h3><div class="field"><label>' + esc(c[1]) + '</label><input id="gx1"></div>' +
-    '<div class="field"><label>' + esc(c[2]) + '</label><input id="gx2"></div>' +
-    '<div class="field"><label>' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
-    '<div class="field"><label>Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
+  modal('<h3>' + c[0] + '</h3><div class="field"><label for="gx1">' + esc(c[1]) + '</label><input id="gx1"></div>' +
+    '<div class="field"><label for="gx2">' + esc(c[2]) + '</label><input id="gx2"></div>' +
+    '<div class="field"><label for="gx3">' + esc(c[3]) + '</label><textarea id="gx3"></textarea></div>' +
+    '<div class="field"><label for="gxdate">Date</label><input id="gxdate" type="date" value="' + todayStr() + '"></div>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSaveLog(\'' + kind + '\')">Save</button>' +
     '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
 }
@@ -357,6 +360,18 @@ window.gxRenameBedRecords = function (oldName, newName) {
   var changed = false;
   X.harvest.forEach(function (x) { if (x.bed === oldName) { x.bed = newName; changed = true; } });
   if (changed) saveX();
+};
+/* Season archive bridge: garden-season-archive.js reads/writes seasons
+ * through here so the in-memory enhancements state stays the single copy —
+ * a direct localStorage write would be overwritten by the next saveX(). */
+window.gxSeasonStore = {
+  seasons: function () { return arr(X.seasons); },
+  harvest: function () { return arr(X.harvest); },
+  saveSeasons: function (list) {
+    X.seasons = window.GardenSeasons ? window.GardenSeasons.normalizeSeasons(list) : arr(list);
+    saveX();
+    return X.seasons;
+  }
 };
 window.gxEditHarvest = function (index) {
   if (index < 0 || !X.harvest[index]) return;
@@ -437,8 +452,16 @@ function seedInventory() {
   modal('<h3>'+lineIcon('seed')+'Seed Inventory</h3><p class="small">Track what you have before buying more.</p>' +
     '<div class="actions"><button class="gxbtn primary" onclick="gxSeedAdd()">＋ Add seed</button></div>' +
     '<div class="gxlist">' + (X.seeds.length ? X.seeds.map(function (x, i) {
-      return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || '') + '</span></div>' +
-        '<div class="small">' + esc(x.year || '') + ' · ' + esc(x.notes || '') + '</div>' +
+      var age = window.GardenCalendar ? window.GardenCalendar.seedAgeYears(x.year, new Date().getFullYear()) : null;
+      var ageText = age === null ? (x.year ? 'packet year ' + x.year : 'packet year not recorded')
+        : age === 0 ? "this year's seed (" + x.year + ')' : age + (age === 1 ? ' year' : ' years') + ' old (' + x.year + ')';
+      var planted = plants().some(function (pl) {
+        return window.GardenCalendar
+          ? window.GardenCalendar.normalizeName(pl && pl.name) === window.GardenCalendar.normalizeName(x.name)
+          : String(pl && pl.name || '').toLowerCase() === String(x.name || '').toLowerCase();
+      });
+      return '<div><div class="row"><b>' + esc(x.name) + '</b><span>' + esc(x.qty || 'quantity not recorded') + '</span></div>' +
+        '<div class="small">' + esc(ageText) + ' · ' + (planted ? 'in your garden plan' : 'not in your garden plan yet') + (x.notes ? ' · ' + esc(x.notes) : '') + '</div>' +
         '<button class="gxbtn" onclick="gxSeedDel(' + i + ')">Delete</button></div>';
     }).join('') : '<div class="empty">No seeds tracked. Use Add seed above to record the varieties you have.</div>') + '</div>' +
     '<div class="actions" style="margin-top:12px"><button class="gxbtn" onclick="gardenModalClose()">Close</button></div>');
@@ -447,10 +470,10 @@ window.gxSeeds = seedInventory;
 window.gxSeedAdd = function () {
   if (typeof window.closeSheet === 'function') window.gardenModalClose();
   setTimeout(function () {
-    modal('<h3>Add seed</h3><div class="field"><label>Crop / variety</label><input id="sn"></div>' +
-      '<div class="field"><label>Quantity</label><input id="sq"></div>' +
-      '<div class="field"><label>Seed year</label><input id="sy" type="number" value="' + new Date().getFullYear() + '"></div>' +
-      '<div class="field"><label>Notes</label><textarea id="sx"></textarea></div>' +
+    modal('<h3>Add seed</h3><div class="field"><label for="sn">Crop / variety</label><input id="sn"></div>' +
+      '<div class="field"><label for="sq">Quantity</label><input id="sq"></div>' +
+      '<div class="field"><label for="sy">Seed year</label><input id="sy" type="number" value="' + new Date().getFullYear() + '"></div>' +
+      '<div class="field"><label for="sx">Notes</label><textarea id="sx"></textarea></div>' +
       '<div class="actions"><button class="gxbtn primary" onclick="gxSeedSave()">Save</button>' +
       '<button class="gxbtn" onclick="gardenModalClose()">Cancel</button></div>');
   }, 0);
@@ -603,7 +626,7 @@ window.gxExport = function () {
 
 function normalizeBackupEnhancements(source) {
   if (!isObj(source)) return null;
-  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal'];
+  var keys = ['fertilizer', 'amendments', 'pests', 'harvest', 'seeds', 'reminders', 'photos', 'journal', 'seasons'];
   var recognized = keys.some(function (k) { return Object.prototype.hasOwnProperty.call(source, k); }) ||
     isObj(source.plantsMeta) || isObj(source.stages);
   if (!recognized) return null;
@@ -616,6 +639,7 @@ function normalizeBackupEnhancements(source) {
   var out = baseState();
   keys.forEach(function (k) { out[k] = arr(source[k]); });
   if (!out.amendments.length && arr(source.soil).length) out.amendments = arr(source.soil);
+  if (window.GardenSeasons) out.seasons = window.GardenSeasons.normalizeSeasons(out.seasons);
   out.plantsMeta = isObj(source.plantsMeta) ? source.plantsMeta : (isObj(source.stages) ? source.stages : {});
   return out;
 }
@@ -656,6 +680,70 @@ window.gxCsv = function (kind) {
       toastMsg('Journal CSV exported');
     }
   } catch (e) { toastMsg('CSV export failed. Check storage access and try again.'); }
+};
+/* Calendar (.ics) + print season plan: export-only, dates the app only
+ * estimates stay labelled as estimates (garden-calendar.js). */
+function frostOpts() {
+  var host = S(), settings = (host && host.settings) || {};
+  var pair = null;
+  try {
+    if (window.GV4 && window.GV4.frostFor) pair = window.GV4.frostFor(settings.zone || '7b/8a');
+  } catch (e) { pair = null; }
+  if (!Array.isArray(pair)) return null;
+  return {
+    last: pair[0], first: pair[1],
+    lastIsOverride: !!settings.frostLast, firstIsOverride: !!settings.frostFirst
+  };
+}
+window.gxCalendar = function () {
+  try {
+    if (!window.GardenCalendar) throw new Error('calendar helpers unavailable');
+    var result = window.GardenCalendar.plantsToEvents(plants(), {
+      today: todayStr(), frost: frostOpts()
+    });
+    if (!result.events.length) {
+      toastMsg('Nothing to export yet: add a sowing or harvest date to a crop first.');
+      return;
+    }
+    downloadText('garden-season-' + todayStr() + '.ics',
+      window.GardenCalendar.buildIcs(result.events, {}), 'text/calendar');
+    toastMsg('Calendar exported: ' + result.events.length + ' events' +
+      (result.undated ? ' (' + result.undated + (result.undated === 1 ? ' crop' : ' crops') +
+        ' with no dates left out)' : ''));
+  } catch (e) { toastMsg('Calendar export failed. Check storage access and try again.'); }
+};
+window.gxPrintPlan = function () {
+  try {
+    if (!window.GardenCalendar) throw new Error('calendar helpers unavailable');
+    var host = S(), settings = (host && host.settings) || {};
+    var frost = frostOpts();
+    var rows = window.GardenCalendar.seasonPlanRows(plants());
+    var body = rows.length ? rows.map(function (r) {
+      var seed = window.GardenCalendar.seedStatusFor(r.name, X.seeds, {});
+      var seedText = seed.status === 'owned' || seed.status === 'out' ? seed.label
+        : seed.status === 'none-recorded' ? 'None in inventory — may need to order'
+        : 'Inventory not recorded (unknown)';
+      return '<tr><td><b>' + esc(r.name) + '</b>' + (r.bed ? '<br>' + esc(r.bed) : '') + '</td>' +
+        '<td>' + esc(r.stage) + '</td>' +
+        '<td>' + esc(r.sowDate || 'Not recorded') + '</td>' +
+        '<td>' + esc(r.harvestDate ? r.harvestDate + ' (estimate)' : 'Not recorded') + '</td>' +
+        '<td>' + esc(seedText) + '</td></tr>';
+    }).join('') : '<tr><td colspan="5">No crops in the garden yet. Add crops, then print the plan.</td></tr>';
+    var frostText = frost
+      ? ' Last frost ~' + frost.last + (frost.lastIsOverride ? ' (your date)' : ' (estimate)') +
+        ', first frost ~' + frost.first + (frost.firstIsOverride ? ' (your date)' : ' (estimate)') + '.'
+      : '';
+    var el = document.getElementById('season-print');
+    if (!el) { el = document.createElement('div'); el.id = 'season-print'; document.body.appendChild(el); }
+    el.innerHTML = '<h1>Garden season plan</h1><p>Zone ' + esc(settings.zone || '7b/8a') +
+      ' · printed ' + todayStr() + '.' + esc(frostText) +
+      ' Harvest dates are estimates; weather and the crop itself decide.</p>' +
+      '<table><thead><tr><th>Crop</th><th>Stage</th><th>Sow / plant</th>' +
+      '<th>Target first harvest</th><th>Seeds</th></tr></thead><tbody>' + body + '</tbody></table>';
+    var cleanup = function () { el.remove(); window.removeEventListener('afterprint', cleanup); };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+  } catch (e) { toastMsg('Print plan failed. Try again.'); }
 };
 window.gxBackupNudgeDismiss = function () {
   try {
@@ -711,7 +799,7 @@ window.gxImport = function () {
         try { soilNow = JSON.parse(localStorage.getItem('garden-ai-soil-v1') || 'null'); } catch (e) { soilNow = null; }
         var incoming = B ? B.summarize(j) : null;
         var current = B ? B.summarize({ garden: S(), enhancements: X, soil: soilNow }) : null;
-        var labels = { plants: 'crops', journal: 'journal notes', rain: 'rain records', watering: 'watering records', soilChecks: 'soil checks', harvest: 'harvest records', pests: 'pest records', seeds: 'seed inventory', fertilizer: 'fertilizer records', amendments: 'amendment records', photos: 'photos', beds: 'beds', tests: 'soil tests', inputs: 'soil inputs', compost: 'compost batches', manure: 'manure records' };
+        var labels = { plants: 'crops', journal: 'journal notes', rain: 'rain records', watering: 'watering records', soilChecks: 'soil checks', harvest: 'harvest records', pests: 'pest records', seeds: 'seed inventory', fertilizer: 'fertilizer records', amendments: 'amendment records', photos: 'photos', seasons: 'archived seasons', beds: 'beds', tests: 'soil tests', inputs: 'soil inputs', compost: 'compost batches', manure: 'manure records' };
         var rows = '';
         ['garden', 'enhancements', 'soil'].forEach(function (section) {
           if (!incoming || !incoming[section]) return;

@@ -92,7 +92,7 @@ test('seed-kit and journal switches hide only their entry points', async ({ page
 
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-v6')));
   expect(saved.journal).toHaveLength(1);
-  expect(saved.settings.features).toEqual({ compost: true, seedKit: false, journal: false });
+  expect(saved.settings.features).toEqual({ compost: true, seedKit: false, journal: false, seasonMemory: true });
 });
 
 test('the basics preset hides compost and journal in one tap, keeping records', async ({ page }) => {
@@ -109,7 +109,7 @@ test('the basics preset hides compost and journal in one tap, keeping records', 
   await expect(setup).toHaveCount(0);
 
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('garden-ai-v6')));
-  expect(saved.settings.features).toEqual({ compost: false, seedKit: true, journal: false });
+  expect(saved.settings.features).toEqual({ compost: false, seedKit: true, journal: false, seasonMemory: false });
 
   await page.locator('.nav button[data-tab="more"]').click();
   await expect(page.locator('#feature-settings #preset-basics-settings')).toHaveAttribute('aria-pressed', 'true');

@@ -50,6 +50,9 @@ assert(html.includes("bed.kind==='Grow bag'") && html.includes('function effecti
 assert(html.includes('./garden-location.js') && html.includes('function placeSearch(') && html.includes('id="placeQuery"'), 'friendly place lookup must load and render in Settings');
 assert(html.includes('id="frostLastInput"') && html.includes('frostLogToday'), 'editable frost dates and actual-frost logging must render in Settings');
 assert(html.includes('./garden-backup.js') && html.includes('id="last-backup"') && html.includes("gxCsv(\\'harvest\\')"), 'backup safety surface must load and render');
+assert(html.includes('./garden-calendar.js') && html.includes('onclick="gxCalendar()"') && html.includes('onclick="gxPrintPlan()"') && html.includes('@media print') && html.includes('#season-print'), 'calendar/print export must load, render in More, and carry print CSS');
+assert(read('sw.js').includes('./garden-calendar.js'), 'offline shell must precache the calendar module');
+assert(read('plant-picker.js').includes('seedStatusFor') && read('garden-enhancements.js').includes('window.gxCalendar') && read('garden-enhancements.js').includes('window.gxPrintPlan'), 'seed linkage and calendar/print handlers must be wired');
 assert(html.includes("if(growingPlants().length)a.push({id:'soil'"), 'a garden with nothing in the ground must not ask for a soil check');
 assert(html.includes("if(isPlanned(p))return['Not planted','']"), 'a planned crop is not in the ground and must not ask for a soil check');
 assert(!html.includes("plants:[{id:'tomato'") && html.includes('function isDemoPlant(p)'), 'a fresh install must start with an empty garden, and stored demo crops must be recognised and removed');
@@ -257,7 +260,7 @@ assert(soilWorkspace.includes('function verdictPanel()')&&soilWorkspace.includes
 assert(read('sw.js').includes('./garden-bed-verdict.js'),'offline shell must precache the bed verdict module');
 assert(read('garden-enhancements.js').includes('window.gxQuickHarvest')&&read('garden-enhancements.js').includes('window.gxRecentFor'),'one-tap capture must write into and read the existing harvest and pest records');
 const plotSource = read('garden-plot.js');
-assert(plotSource.includes('stop-color="var(--map-soil-top)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens');
+assert(plotSource.includes('style="stop-color:var(--map-soil-top,#a37f56)"') && plotSource.includes('var(--map-dot-ok-bg)') && plotSource.includes('var(--map-space)'), 'visual garden surfaces and status marks must use the active theme tokens (soil token via style with fallback, never var() in a presentation attribute)');
 assert(!plotSource.includes('fill="#2f2418"') && plotSource.includes('gvp-post'), 'bed furrows must stay a soft overlay and the frame keeps its corner posts');
 
 
@@ -273,6 +276,20 @@ assert(html.includes('function setupCardMarkup()') && html.includes('id="first-r
 assert(html.includes('Free, no account, no ads') && html.includes('setup-trust') &&
   html.includes("featurePresetMarkup('setup')") && html.includes("featurePresetMarkup('settings')"),
   'first run must state the trust promise and offer basics/everything presets, also in Settings');
+/* Season archive + rotation memory. */
+assert(html.includes('./garden-seasons.js') && html.includes('./garden-season-archive.js') &&
+  read('sw.js').includes('./garden-seasons.js') && read('sw.js').includes('./garden-season-archive.js'),
+  'the season-archive modules must load and be precached for offline use');
+assert(html.includes("featureToggleMarkup('seasonMemory')"),
+  'Settings must offer the season-memory switch');
+assert(read('garden-enhancements.js').includes('seasons: []') &&
+  read('garden-enhancements.js').includes('window.gxSeasonStore'),
+  'seasons must live in the enhancements store behind its bridge');
+assert(read('garden-season-archive.js').includes("register('season-archive'") &&
+  read('plant-picker.js').includes('verdictLabelFor') &&
+  read('garden-plot.js').includes('rotationWarningFor'),
+  'season memory must surface in More/Today, the picker and the plot planner');
+
 assert(read('garden-soil.js').includes('function compostOn()') &&
   read('garden-v5.js').includes('function compostOn()') &&
   read('garden-intelligence.js').includes('compostOn') &&

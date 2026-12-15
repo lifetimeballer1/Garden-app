@@ -36,7 +36,8 @@
         seeds: count(enh.seeds),
         fertilizer: count(enh.fertilizer),
         amendments: count(enh.amendments),
-        photos: count(enh.photos)
+        photos: count(enh.photos),
+        seasons: count(enh.seasons)
       } : null,
       soil: soil ? {
         beds: count(soil.beds),
