@@ -78,3 +78,20 @@ test('today tasks drop compost jobs and compost advice when compost is off', () 
   assert.ok(!off.some(t => /compost|pile/i.test(t.n)), 'no compost advice task remains');
   assert.ok(off.some(t => /manure/i.test(t.n)), 'manure safety advice is not compost and stays');
 });
+
+test('presets set every switch in one tap and report honestly', () => {
+  assert.deepEqual(F.applyPreset({}, 'basics'), { compost: false, seedKit: true, journal: false },
+    'basics keeps the seed kit and hides compost and the journal');
+  assert.deepEqual(F.applyPreset({ features: { compost: false } }, 'everything'),
+    { compost: true, seedKit: true, journal: true });
+  assert.equal(F.presetOf({}), 'everything', 'the long-standing default reads as Everything');
+  assert.equal(F.presetOf({ features: F.applyPreset({}, 'basics') }), 'basics');
+  assert.equal(F.presetOf({ features: { compost: false, seedKit: true, journal: true } }), 'custom',
+    'flipping one switch after a preset reads as custom, not as the preset');
+  assert.deepEqual(F.applyPreset({ features: { compost: false } }, 'not-a-preset'),
+    { compost: false, seedKit: true, journal: true }, 'an unknown preset changes nothing');
+  const settings = { features: { compost: true, seedKit: true, journal: true }, piles: [{ id: 'p1' }] };
+  F.applyPreset(settings, 'basics');
+  assert.equal(settings.features.compost, true, 'input is not mutated');
+  assert.deepEqual(settings.piles, [{ id: 'p1' }], 'saved records are untouched');
+});
