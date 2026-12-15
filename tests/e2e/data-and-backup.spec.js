@@ -72,7 +72,8 @@ test('full backup import restores all stores and reloads the app', async ({ page
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(payload))
   });
-  await expect(page.getByText('Restore this backup?')).toBeVisible();
+  // Sheet header copies the h3 text, so query the heading role to stay unambiguous.
+  await expect(page.getByRole('heading', { name: 'Restore this backup?' })).toBeVisible();
   await expect(page.getByText('0 now \u2192 1 in backup').first()).toBeVisible();
   await page.getByRole('button', { name: 'Restore backup' }).click();
   await page.waitForLoadState('load');
