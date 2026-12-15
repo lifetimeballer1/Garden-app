@@ -30,7 +30,8 @@ The work still needed before release (CI gating, functional gaps, accessibility,
 
 ## PWA / offline notes
 
-- `manifest.json` — app name, theme (`#11180f`), standalone display, `icon-192.png` / `icon-512.png` (maskable) + `icon.svg`.
+- `manifest.json` — app name, daylight theme/background (`#F4EFE2`; the page head also declares a dark `#0E1411` `theme-color` for `prefers-color-scheme: dark`), standalone display, `icon-192.png` / `icon-512.png` (maskable) + `icon.svg`. The maskable artwork sits well inside the safe zone (all non-background pixels within ~159px of centre on the 512px icon, vs a ~205px safe radius); its dark background is the icon's own, contrasting with the light splash/background color.
+- No manifest `screenshots` yet — richer install UI needs real captures from a running build/device; do not add placeholder or mocked screenshots.
 - `sw.js` — precaches the app shell (HTML, manifest, icons, enhancement scripts), serves navigations offline with a toolkit-loader guard, passes weather API calls through with a cache fallback, and cleans up old caches on activate.
 - Note: service workers require HTTP(S) — a `file://` open runs the app fine but without the worker. For the full installable/offline experience, use the static-server step above.
 
@@ -38,7 +39,7 @@ The work still needed before release (CI gating, functional gaps, accessibility,
 
 | File | Purpose |
 |---|---|
-| `index.html` | App UI + inline logic (single file, premium dark theme) |
+| `index.html` | App UI + inline logic (single file, daylight + night themes) |
 | `garden-enhancements*.js` | Command Center: growth, logs, alerts, seasonal overview and backups |
 | `garden-v4.js` / `garden-v5.js` | Crop library, frost calendar, soil profile and winter wood-chip pile tracker |
 | `garden-seedkit.js` | The 40-variety seed-kit library, grouped by plant family with zone-based sow and harvest windows |
