@@ -270,6 +270,9 @@ assert(html.includes('id="feature-settings"') && html.includes("featureToggleMar
 assert(html.includes('function setupCardMarkup()') && html.includes('id="first-run-setup"') &&
   html.includes('hadSavedGarden'),
   'a fresh install must get first-run setup and existing gardens must skip it');
+assert(html.includes('Free, no account, no ads') && html.includes('setup-trust') &&
+  html.includes("featurePresetMarkup('setup')") && html.includes("featurePresetMarkup('settings')"),
+  'first run must state the trust promise and offer basics/everything presets, also in Settings');
 assert(read('garden-soil.js').includes('function compostOn()') &&
   read('garden-v5.js').includes('function compostOn()') &&
   read('garden-intelligence.js').includes('compostOn') &&
